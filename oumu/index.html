@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>おうむがえし</title>
-  <meta name="description" content="こえを だすと、インコが おなじ こえで かえす きょうざい">
+  <meta name="description" content="こえを だすと、インコや シマエナガが おなじ こえで かえす きょうざい">
   <meta name="theme-color" content="#f3efe6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -24,6 +24,30 @@
       <span class="home-text">もくじ</span>
     </a>
     <h1 class="title">おうむがえし</h1>
+    <!-- なかま（キャラクター）を えらぶ -->
+    <div class="charas" id="charas" role="radiogroup" aria-label="なかまを えらぶ">
+      <button type="button" class="chara-btn" role="radio" data-chara="inko" aria-label="インコ">
+        <svg viewBox="0 0 60 60" aria-hidden="true">
+          <circle cx="30" cy="30" r="22" fill="#f6dc5c" stroke="#3d3a35" stroke-width="3"/>
+          <path d="M9 24c3-11 12-15 21-15s18 4 21 15c-6-4-13-5-21-5s-15 1-21 5z" fill="#7ccf72" stroke="#3d3a35" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="22" cy="29" r="3.2" fill="#2f2b26"/><circle cx="38" cy="29" r="3.2" fill="#2f2b26"/>
+          <ellipse cx="13" cy="38" rx="4" ry="3" fill="#6aa8e0"/><ellipse cx="47" cy="38" rx="4" ry="3" fill="#6aa8e0"/>
+          <path d="M24 33c0-4 3-6 6-6s6 2 6 6c0 3-3 6-6 8-3-2-6-5-6-8z" fill="#f29a4a" stroke="#3d3a35" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <span class="chara-label">インコ</span>
+      </button>
+      <button type="button" class="chara-btn" role="radio" data-chara="enaga" aria-label="シマエナガ">
+        <svg viewBox="0 0 60 60" aria-hidden="true">
+          <path d="M38 44l12 14 4-3-11-14z" fill="#2f2b26"/>
+          <ellipse cx="30" cy="31" rx="24" ry="22" fill="#fdfcf8" stroke="#3d3a35" stroke-width="3"/>
+          <ellipse cx="11" cy="38" rx="5" ry="8" fill="#ecc7b8"/><ellipse cx="49" cy="38" rx="5" ry="8" fill="#ecc7b8"/>
+          <circle cx="23" cy="27" r="2.6" fill="#2f2b26"/><circle cx="37" cy="27" r="2.6" fill="#2f2b26"/>
+          <ellipse cx="18" cy="33" rx="3" ry="2" fill="#f6c9c4"/><ellipse cx="42" cy="33" rx="3" ry="2" fill="#f6c9c4"/>
+          <path d="M27 30q3-2 6 0l-3 3z" fill="#2f2b26"/>
+        </svg>
+        <span class="chara-label">シマエナガ</span>
+      </button>
+    </div>
     <button type="button" class="btn stop-btn" id="stopBtn" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
       <span id="stopText">とめる</span>
@@ -37,10 +61,12 @@
 
   <!-- こえの かえしかた -->
   <div class="modes" id="modes" role="radiogroup" aria-label="こえの かえしかた"></div>
+  <!-- いぬご・ねこご の ときだけ：どんな いぬ・ねこ か -->
+  <div class="subs" id="subs" role="radiogroup" aria-label="どんな なきごえ" hidden></div>
 
   <main class="stage" id="stage">
     <div class="bird-box">
-      <svg class="bird" id="bird" viewBox="0 0 300 320" aria-hidden="true">
+      <svg class="bird" id="birdInko" viewBox="0 0 300 320" aria-hidden="true">
         <!-- きこえる しるし（きいている とき） -->
         <g class="waves" fill="none" stroke="#7fb2d8" stroke-width="7" stroke-linecap="round">
           <path class="wave w1" d="M248 92q12 18 0 36"/>
@@ -101,6 +127,66 @@
           <text x="246" y="40" font-size="38">z</text>
         </g>
       </svg>
+
+      <!-- シマエナガ（オリジナルの 絵） -->
+      <svg class="bird" id="birdEnaga" viewBox="0 0 300 320" aria-hidden="true" hidden>
+        <g class="waves" fill="none" stroke="#7fb2d8" stroke-width="7" stroke-linecap="round">
+          <path class="wave w1" d="M256 100q12 18 0 36"/>
+          <path class="wave w2" d="M272 88q20 30 0 60"/>
+          <path class="wave w3" d="M288 76q28 42 0 84"/>
+        </g>
+        <!-- ながい しっぽ（とまりぎの うしろ） -->
+        <g class="tail">
+          <path d="M170 238l64 82 16-12-62-80z" fill="#2f2b26" stroke="#3d3a35" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M156 244l46 82 14-8-44-80z" fill="#3d3833" stroke="#3d3a35" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M176 246l58 72M164 252l42 70" stroke="#f4f2ec" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <rect x="40" y="276" width="220" height="16" rx="8" fill="#b88a5e" stroke="#3d3a35" stroke-width="5"/>
+        <g class="body-g">
+          <!-- あし -->
+          <path d="M132 262v20M168 262v20M126 284l6-4 6 4M162 284l6-4 6 4" fill="none" stroke="#4a4038" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="head-g">
+            <!-- まるい からだ -->
+            <path d="M150 92c-56 0-98 38-98 90 0 48 42 86 98 86s98-38 98-86c0-52-42-90-98-90z" fill="#fdfcf8" stroke="#3d3a35" stroke-width="6"/>
+            <path d="M120 96q6-16 16-4q6-16 16-2q8-14 16 2" fill="#fdfcf8" stroke="#3d3a35" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+            <ellipse cx="150" cy="222" rx="56" ry="40" fill="#f5f1e8"/>
+            <!-- かたの うすい もも色 -->
+            <ellipse cx="80" cy="214" rx="20" ry="34" fill="#ecc7b8"/>
+            <ellipse cx="220" cy="214" rx="20" ry="34" fill="#ecc7b8"/>
+            <!-- ほっぺ -->
+            <ellipse cx="108" cy="176" rx="13" ry="8" fill="#f6c9c4"/>
+            <ellipse cx="192" cy="176" rx="13" ry="8" fill="#f6c9c4"/>
+            <g class="eyes">
+              <g class="eye-open">
+                <circle cx="126" cy="156" r="7.5" fill="#2f2b26"/>
+                <circle cx="174" cy="156" r="7.5" fill="#2f2b26"/>
+                <circle cx="128.5" cy="153.5" r="2.2" fill="#fff"/>
+                <circle cx="176.5" cy="153.5" r="2.2" fill="#fff"/>
+              </g>
+              <g class="eye-shut" fill="none" stroke="#2f2b26" stroke-width="4.5" stroke-linecap="round">
+                <path d="M118 157q8 6 16 0M166 157q8 6 16 0"/>
+              </g>
+            </g>
+            <!-- ちいさな くちばし -->
+            <path class="mouth" d="M144 166h12l-6 9z" fill="#a8432f"/>
+            <g class="beak-low-g">
+              <path d="M145 166h10l-5 7z" fill="#2f2b26"/>
+            </g>
+            <path d="M141 165q9-8 18 0l-9 7z" fill="#2f2b26" stroke="#2f2b26" stroke-width="1.5" stroke-linejoin="round"/>
+          </g>
+          <!-- はね（左は ふつう、右は みみに あてる） -->
+          <path class="wing-l" d="M62 176c-12 30-6 64 26 84 8-24 6-62-12-88z" fill="#4a4540" stroke="#3d3a35" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M70 194q-2 28 14 52" fill="none" stroke="#f4f2ec" stroke-width="3" stroke-linecap="round"/>
+          <g class="wing-r-g">
+            <path class="wing-r" d="M238 176c12 30 6 64-26 84-8-24-6-62 12-88z" fill="#4a4540" stroke="#3d3a35" stroke-width="4.5" stroke-linejoin="round"/>
+            <path d="M230 194q2 28-14 52" fill="none" stroke="#f4f2ec" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        </g>
+        <g class="zzz" fill="#7a746a" font-weight="700" font-family="sans-serif">
+          <text x="228" y="80" font-size="30">z</text>
+          <text x="250" y="56" font-size="38">z</text>
+        </g>
+      </svg>
     </div>
   </main>
 
@@ -116,8 +202,8 @@
   <!-- マイクを つかう まえの せつめい -->
   <div class="overlay" id="micAsk">
     <div class="card" role="dialog" aria-modal="true" aria-labelledby="micTitle">
-      <p class="card-title" id="micTitle">インコと おはなし しよう</p>
-      <p class="card-text">インコが きみの こえを まねっこ するよ。<br>
+      <p class="card-title" id="micTitle"><span class="chara-name">インコ</span>と おはなし しよう</p>
+      <p class="card-text"><span class="chara-name">インコ</span>が きみの こえを まねっこ するよ。<br>
         こえを きくために、<b>マイク</b>を つかうよ。</p>
       <p class="card-text">こえは まねっこ したら すぐ けすよ。<br>
         ほぞん しないし、どこにも おくらないよ。</p>
@@ -198,6 +284,7 @@
   </div>
 
   <script src="../shared/koe-switch.js"></script>
+  <script src="./animal.js"></script>
   <script src="./oumu.js"></script>
   <script src="../pwa.js"></script>
 </body>

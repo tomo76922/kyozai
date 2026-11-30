@@ -90,6 +90,44 @@ body {
   border-radius: 10px;
 }
 
+/* なかま（キャラクター）を えらぶ */
+.charas { display: flex; gap: 8px; }
+.chara-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 60px;
+  padding: 4px 14px 4px 6px;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.chara-btn svg { width: 46px; height: 46px; flex: none; }
+.chara-btn[aria-checked="true"] { background: #fbe7a6; border-color: #d2a43a; }
+.chara-btn:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+@media (max-width: 900px) {
+  .chara-label { display: none; }
+  .chara-btn { padding: 4px 8px; }
+}
+@media (max-width: 640px) {
+  .title { display: none; }
+}
+
+/* いぬご・ねこご の なきごえ */
+.subs {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 var(--side) 4px;
+}
+.sub { min-height: 56px; padding: 4px 22px; font-size: clamp(19px, 2.4vw, 23px); background: var(--card); border-color: var(--card-border); }
+.sub[aria-checked="true"] { background: #f9dcc5; border-color: #d0875a; box-shadow: 0 3px 0 #d0875a; }
+
 /* こえの かえしかた */
 .modes {
   display: flex;
@@ -131,6 +169,9 @@ body {
 .bird .head-g { transform-origin: 150px 170px; }
 .bird .wing-r-g { transform-origin: 204px 178px; transition: transform 0.4s ease; }
 .bird .beak-low-g { transform-origin: 150px 118px; }
+.bird.enaga .head-g { transform-origin: 150px 262px; }
+.bird.enaga .wing-r-g { transform-origin: 226px 180px; }
+.bird.enaga .beak-low-g { transform-origin: 150px 166px; }
 .bird .eye-shut, .bird .zzz, .bird .waves { opacity: 0; }
 .bird .waves { transition: opacity 0.3s; }
 .bird .wave { animation: wave 1.4s ease-in-out infinite; }
