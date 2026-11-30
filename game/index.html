@@ -33,6 +33,7 @@
       <h1 class="title">ぴよぴよ ラン</h1>
       <!-- なまえ（イニシャルと いろの マーク）。おすと かえられる -->
       <div class="name-chip" id="nameChip"></div>
+      <button type="button" class="btn music-btn" aria-pressed="true"></button>
       <button type="button" class="btn sound-btn" aria-pressed="true"></button>
       <!-- 先生用：ながおし したときだけ ひらく -->
       <button type="button" class="gear" id="gearBtn" aria-label="せってい（ながおしで ひらく）">
@@ -100,6 +101,7 @@
         </svg>
         <span id="acornNum">0</span>
       </p>
+      <button type="button" class="btn music-btn" aria-pressed="true"></button>
       <button type="button" class="btn sound-btn" aria-pressed="true"></button>
     </div>
 
@@ -260,6 +262,30 @@
         </div>
       </section>
 
+      <section class="set-sec" aria-labelledby="h-oto">
+        <h3 class="set-h" id="h-oto">おと</h3>
+        <p class="set-note">おんがく（BGM）と こうかおん（ジャンプ・どんぐり などの 音）の 大きさを、べつべつに えらべます。
+          おんがくは 画面の「おんがく」ボタンで けしたり ながしたり できます（「おと」ボタンを けすと、どちらも 鳴りません）。</p>
+        <p class="set-label">おんがく（BGM）の 大きさ</p>
+        <div class="set-row" role="group" aria-label="おんがくの 大きさ">
+          <button type="button" class="btn opt-btn" data-bgmvol="1" aria-pressed="false">1 ちいさい</button>
+          <button type="button" class="btn opt-btn" data-bgmvol="2" aria-pressed="false">2</button>
+          <button type="button" class="btn opt-btn" data-bgmvol="3" aria-pressed="true">3</button>
+          <button type="button" class="btn opt-btn" data-bgmvol="4" aria-pressed="false">4</button>
+          <button type="button" class="btn opt-btn" data-bgmvol="5" aria-pressed="false">5 おおきい</button>
+        </div>
+        <p class="set-label">こうかおんの 大きさ</p>
+        <div class="set-row" role="group" aria-label="こうかおんの 大きさ">
+          <button type="button" class="btn opt-btn" data-sevol="1" aria-pressed="false">1 ちいさい</button>
+          <button type="button" class="btn opt-btn" data-sevol="2" aria-pressed="false">2</button>
+          <button type="button" class="btn opt-btn" data-sevol="3" aria-pressed="false">3</button>
+          <button type="button" class="btn opt-btn" data-sevol="4" aria-pressed="true">4</button>
+          <button type="button" class="btn opt-btn" data-sevol="5" aria-pressed="false">5 おおきい</button>
+        </div>
+        <p class="set-note set-note-gap">「こえで あそぶ」ときは、おんがくの 音を マイクが ひろって ジャンプ しないように、はじめは おんがくを けしています。
+          ながしたい ときは「おんがく」ボタンを おしてください（ページを とじると、また けした じょうたいに もどります）。</p>
+      </section>
+
       <section class="set-sec" aria-labelledby="h-koe">
         <h3 class="set-h" id="h-koe">こえで あそぶ</h3>
         <p class="set-note">1かい ジャンプしたあと、つぎの 声に 反応しない 時間です（声が のびて 何度も ジャンプ しないように）。
@@ -301,6 +327,7 @@
   <script src="../shared/koe-switch.js"></script>
   <script src="../shared/qr/qrcode.js"></script>
   <script src="../shared/kiroku.js"></script>
+  <script src="./bgm.js"></script>
   <script src="./game.js"></script>
   <script src="../pwa.js"></script>
 </body>

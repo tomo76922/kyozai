@@ -38,10 +38,11 @@
 
   // むずかしさ（どれでも ステージが すすむほど むずかしく なる しくみは 同じ）
   //   ts：時間の すすみかた（やさしい は ぜんぶ ゆっくり）・speed：はしる はやさ・count：しょうがいぶつの かず
+  //   help：同じ しょうがいぶつに 3かい つづけて ぶつかったら「いま！」と おしえる
   var DIFFS = {
-    easy:   { label: 'やさしい',   ts: 0.75, speed: 1,   count: 0.75, life: false },
-    normal: { label: 'ふつう',     ts: 1,    speed: 1,   count: 1,    life: false },
-    hard:   { label: 'むずかしい', ts: 1,    speed: 1.1, count: 1.2,  life: true }
+    easy:   { label: 'やさしい',   ts: 0.75, speed: 1,   count: 0.75, life: false, help: true },
+    normal: { label: 'ふつう',     ts: 1,    speed: 1,   count: 1,    life: false, help: true },
+    hard:   { label: 'むずかしい', ts: 1,    speed: 1.1, count: 1.2,  life: true,  help: false }
   };
 
   // こえで あそぶ：ジャンプしたあと、つぎの 声に 反応しない 時間（ミリびょう。せっていで かえられる）
@@ -62,7 +63,9 @@
   // ---------- きろく（この iPad の中だけに ほぞん） ----------
   var STORE_KEY = 'piyorun-v1';
   var canSave = true;
-  var rec = { cleared: {}, best: {}, openAll: false, diff: 'normal', sound: true, input: 'yubi', koeCool: 400 };
+  // sound：おと ぜんぶ／bgm：ゆびで あそぶ ときの おんがく／bgmVol・seVol：おんがく と こうかおんの 大きさ（1〜5）
+  var rec = { cleared: {}, best: {}, openAll: false, diff: 'normal', sound: true, input: 'yubi', koeCool: 400, bgm: true, bgmVol: 3, seVol: 4 };
+  function vol5(v, def) { v = Number(v); return v >= 1 && v <= 5 ? Math.round(v) : def; }
 
   (function load() {
     var raw = null;
@@ -81,6 +84,9 @@
       rec.sound = d.sound !== false;
       rec.input = d.input === 'koe' ? 'koe' : 'yubi';
       rec.koeCool = KOE_COOLS.indexOf(Number(d.koeCool)) >= 0 ? Number(d.koeCool) : 400;
+      rec.bgm = d.bgm !== false;
+      rec.bgmVol = vol5(d.bgmVol, 3);
+      rec.seVol = vol5(d.seVol, 4);
     } catch (e) {}
   })();
 
@@ -95,6 +101,12 @@
   var AC = window.AudioContext || window.webkitAudioContext;
   var actx = null;
   var master = null;
+  var seOut = null;     // こうかおん
+  var bgmOut = null;    // おんがく（BGM）
+  var bgm = null;       // bgm.js の 演奏
+  // 大きさ 1〜5 の 音量
+  var SE_GAINS = [0.3, 0.5, 0.75, 1, 1.3];
+  var BGM_GAINS = [0.08, 0.14, 0.22, 0.32, 0.45];   // こうかおんより ひかえめ
 
   function audio() {
     if (!AC) return null;
@@ -104,14 +116,33 @@
         master = actx.createGain();
         master.gain.value = 0.55;
         master.connect(actx.destination);
+        seOut = actx.createGain();
+        seOut.connect(master);
+        bgmOut = actx.createGain();
+        bgmOut.connect(master);
+        applyVolumes();
+        if (window.PiyoBgm) {
+          bgm = PiyoBgm.create({
+            ctx: actx,
+            dest: bgmOut,
+            extra: function () { return !!(S && S.star > 0 && !S.hit && !S.goal); }
+          });
+        }
       }
       if (actx.state !== 'running' && actx.resume) actx.resume();
     } catch (e) { return null; }
     return actx;
   }
 
+  function applyVolumes() {
+    if (!actx) return;
+    seOut.gain.value = SE_GAINS[rec.seVol - 1];
+    bgmOut.gain.value = BGM_GAINS[rec.bgmVol - 1];
+  }
+
   // iPad では、タップした ときに 音の じゅんびを しておかないと、あとで 鳴らせない
   function unlockAudio() {
+    unlockSpeech();
     var c = audio();
     if (!c) return;
     try {
@@ -135,7 +166,7 @@
     g.gain.linearRampToValueAtTime(vol, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
-    g.connect(master);
+    g.connect(seOut);
     osc.start(t);
     osc.stop(t + dur + 0.05);
   }
@@ -188,6 +219,61 @@
     }, 1200);
   }
 
+  // ---------- 読み上げ（「いま！」。iPad の中の 声を つかう） ----------
+  var synth = window.speechSynthesis || null;
+  var jaVoice = null;
+  var speechReady = false;
+  function pickVoice() {
+    if (!synth) return;
+    var ja = (synth.getVoices() || []).filter(function (v) { return /^ja(-|_|$)/i.test(v.lang); });
+    // 端末内の 音声（オフラインで つかえる）を 優先
+    jaVoice = ja.filter(function (v) { return v.localService; })[0] || ja[0] || null;
+  }
+  if (synth) {
+    pickVoice();
+    if (typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', pickVoice);
+    else synth.onvoiceschanged = pickVoice;
+  }
+  function makeUtter(text, volume) {
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP';
+    if (jaVoice) u.voice = jaVoice;
+    u.rate = 1.15;
+    u.volume = volume;
+    return u;
+  }
+  // iPad では、さいしょの 読み上げを タップの 中で しておく
+  function unlockSpeech() {
+    if (speechReady || !synth || !window.SpeechSynthesisUtterance) return;
+    speechReady = true;
+    try { synth.speak(makeUtter(' ', 0)); } catch (e) {}
+  }
+  function say(text) {
+    if (!rec.sound || !synth || !window.SpeechSynthesisUtterance) return;
+    try {
+      synth.cancel();
+      synth.speak(makeUtter(text, Math.min(1, SE_GAINS[rec.seVol - 1])));
+    } catch (e) {}
+  }
+
+  // ---------- おんがく（BGM。曲は bgm.js） ----------
+  // こえで あそぶ ときは、おんがくを マイクが ひろって ジャンプ しないように、ページを ひらくたびに オフから はじめる
+  // （おんがくボタンで オンに できる。オンに しても ページを とじると また オフに もどる）
+  var koeBgm = false;
+  function bgmOn() { return rec.input === 'koe' ? koeBgm : rec.bgm; }
+  function bgmWanted() {
+    return rec.sound && bgmOn() && mode === 'play' && !!S && !paused && !S.goal && !S.over &&
+      document.visibilityState !== 'hidden';
+  }
+  // いまの ようすに あわせて 鳴らす・止める
+  function syncBgm() {
+    if (bgmWanted()) {
+      if (audio() && bgm) bgm.play(S.n - 1);
+    } else if (bgm) {
+      bgm.stop();
+    }
+  }
+
   // ---------- べんりな もの ----------
   function rng(seed) {
     var a = seed >>> 0;
@@ -227,7 +313,7 @@
 
     function makeOb(kind) {
       var k = KINDS[kind];
-      return { kind: kind, x: 0, w: kind === 'puddle' ? def.puddleW : k.w, h: k.h, miss: 0, help: false, sparkled: false };
+      return { kind: kind, x: 0, w: kind === 'puddle' ? def.puddleW : k.w, h: k.h, help: false, auto: false, said: false, sparkled: false };
     }
 
     // しょうがいぶつの まとまり（1つ、または ステージ4から 2つ つづけて）
@@ -333,7 +419,7 @@
     });
 
     items.sort(function (p, q) { return p.x - q.x; });
-    return { n: n, def: def, theme: THEMES[n - 1], obs: obs, items: items, len: len, v: v, ts: diff.ts, life: diff.life };
+    return { n: n, def: def, theme: THEMES[n - 1], obs: obs, items: items, len: len, v: v, ts: diff.ts, life: diff.life, help: diff.help };
   }
 
   // ---------- がめん ----------
@@ -372,6 +458,9 @@
       acorns: 0, oi: 0, ii: 0,
       phase: 0, squash: 0,
       hit: null, goal: null, over: false,
+      wait: 0,                    // もどった あと、はしりだす まで 止まっている 時間
+      lastHit: -1, streak: 0,     // おなじ しょうがいぶつに つづけて ぶつかった 回数
+      cue: null,                  // 「いま！」の 表示
       life: st.life ? LIFE_MAX : 0,
       t: 0, jumped: false
     };
@@ -397,7 +486,7 @@
   }
 
   function tap() {
-    if (mode !== 'play' || paused || !S || S.hit || S.goal) return;
+    if (mode !== 'play' || paused || !S || S.hit || S.goal || S.wait > 0) return;
     if (S.onGround || S.coyote > 0) doJump(false);
     else if (S.feather > 0 && S.airJumps > 0) doJump(true);
     else S.buf = 0.14;   // すこし はやく おしても、ついたら すぐ とぶ
@@ -424,10 +513,19 @@
     if (S.goal) { stepGoal(realDt); return; }
     if (S.hit) { stepHit(realDt); return; }
 
+    // 点滅（ぶつかっても へいき）は ほんとうの 時間で 数える
+    if (S.blink > 0) S.blink -= realDt;
+    if (S.cue) { S.cue.t += realDt; if (S.cue.t > 0.9) S.cue = null; }
+    // もどった あとは すこし 止まってから はしりだす（こころの じゅんび）
+    if (S.wait > 0) {
+      S.wait -= realDt;
+      S.buf = 0;
+      return;
+    }
+
     S.t += dt;
     if (S.feather > 0) S.feather = Math.max(0, S.feather - dt);
     if (S.star > 0) S.star = Math.max(0, S.star - dt);
-    if (S.blink > 0) S.blink -= dt;
     if (S.buf > 0) S.buf -= dt;
     if (S.squash > 0) S.squash -= dt;
     if (S.coyote > 0) S.coyote -= dt;
@@ -435,9 +533,8 @@
     S.x += st.v * dt;
     S.phase += dt * 16;
 
-    // 3かい ぶつかった ところは、ひよこが じぶんで とぶ（てつだい）
-    var next = st.obs[S.oi];
-    if (next && next.help && S.onGround && S.x >= next.x + next.w / 2 - st.v * AIR_TIME / 2) doJump(false);
+    // おなじ しょうがいぶつに 3かい つづけて ぶつかったら、その てまえで「いま！」と おしえる（やさしい・ふつう）
+    helpStep(st);
 
     if (S.buf > 0 && (S.onGround || S.coyote > 0)) doJump(false);
 
@@ -516,13 +613,53 @@
     }
   }
 
+  // 「いま！」の てつだい
+  var CUE_LEAD = 0.25;   // 子どもが 見て・聞いて から とぶまでの 時間を みこして、すこし はやめに 出す（びょう）
+  function jumpPoint(st, o) { return o.x + o.w / 2 - st.v * AIR_TIME / 2; }   // ここで とぶと ちょうど こえられる
+  function helpStep(st) {
+    if (!st.help) return;
+    var k = S.oi;
+    while (k < st.obs.length && st.obs[k].x + st.obs[k].w / 2 < S.x) k++;
+    var o = st.obs[k];
+    if (!o || !o.help) return;
+    var jx = jumpPoint(st, o);
+    if (!o.said && S.x >= jx - st.v * st.ts * CUE_LEAD) {
+      o.said = true;
+      S.cue = { t: 0 };
+      say('いま');
+    }
+    // それでも 6かい つづけて ぶつかった ときは、ひよこが じぶんで とぶ（さきへ すすめるように）
+    if (o.auto && S.onGround && S.x >= jx) doJump(false);
+  }
+
+  // ぶつかったあとに もどる ところ：ぶつかった しょうがいぶつの 1つ まえの しょうがいぶつより、さらに てまえ。
+  // 助走できる きょりを とった 安全な ばしょ（すぐ うしろに べつの しょうがいぶつが あって せまいときは、もう1つ まえへ）
+  function backPoint(i) {
+    var obs = S.st.obs;
+    var v = S.st.v;
+    var run = Math.max(260, v * 1.3);       // 助走の きょり
+    var minRun = Math.max(200, v * 0.9);    // これより みじかいと 助走が たりない
+    var j = Math.max(0, i - 1);
+    for (;;) {
+      var t = obs[j];
+      var b = j > 0 ? obs[j - 1] : null;
+      var floor = b ? b.x + b.w + 30 : 200;  // その まえの しょうがいぶつには かさならない
+      if (!b || t.x - floor >= minRun) return Math.max(floor, Math.min(t.x - run, t.x - minRun));
+      j--;
+    }
+  }
+
   var BUMP_WORDS = ['おっとっと', 'よいしょ', 'だいじょうぶ'];
 
   function startHit(i) {
-    var o = S.st.obs[i];
-    o.miss++;
-    if (o.miss >= 3) o.help = true;
-    S.hit = { t: 0, i: i, moved: false, word: BUMP_WORDS[(o.miss - 1) % BUMP_WORDS.length] };
+    var st = S.st;
+    var o = st.obs[i];
+    if (S.lastHit === i) S.streak++;
+    else { S.lastHit = i; S.streak = 1; }
+    if (st.help && S.streak >= 3) o.help = true;
+    if (st.help && S.streak >= 6) o.auto = true;
+    S.cue = null;
+    S.hit = { t: 0, i: i, moved: false, word: BUMP_WORDS[(S.streak - 1) % BUMP_WORDS.length] };
     // むずかしい：ハートが 1つ へる。3かい ぶつかると おしまい
     if (S.st.life) {
       S.life = Math.max(0, S.life - 1);
@@ -531,6 +668,7 @@
         S.over = true;
         S.hit.word = 'あいたた';
         S.feather = S.star = 0;
+        syncBgm();
       }
     }
     S.vy = 0;
@@ -538,7 +676,8 @@
     for (var k = 0; k < 5; k++) addPart('heart', S.x, S.y - 50, (Math.random() - 0.5) * 140, -60 - Math.random() * 60, 0.8, '#f2b8c6');
   }
 
-  // ぶつかったら：すこし まって、ふわっと すこし まえに もどり、すぐ はしりだす
+  // ぶつかったら：すこし まって、ふわっと 安全な ところまで もどり、0.5びょう 止まってから はしりだす。
+  // もどった あとの 2びょうは 点滅して、ぶつかっても へいき
   function stepHit(dt) {
     var h = S.hit;
     h.t += dt;
@@ -548,22 +687,22 @@
       return;
     }
     if (h.t >= 0.75 && !h.moved) {
-      var o = S.st.obs[h.i];
-      var prev = h.i > 0 ? S.st.obs[h.i - 1] : null;
-      var back = Math.max(o.x - S.st.v, prev ? prev.x + prev.w + 40 : 120);
+      var back = backPoint(h.i);
       S.x = S.px = back;
       S.y = S.py = GROUND;
       S.vy = 0;
       S.onGround = true;
       S.buf = 0;
-      S.oi = Math.min(S.oi, h.i);
+      S.oi = 0;
       S.ii = 0;
+      S.st.obs.forEach(function (ob) { ob.said = false; });   // 「いま！」を また 出せるように
       parts = parts.filter(function (p) { return p.type === 'heart'; });
       h.moved = true;
     }
     if (h.t >= 1.0) {
       S.hit = null;
-      S.blink = 0.5;
+      S.wait = 0.5;
+      S.blink = 0.5 + 2;
     }
   }
 
@@ -573,7 +712,14 @@
     S.y = GROUND;
     S.vy = 0;
     S.feather = S.star = 0;
-    sGoal();
+    // おんがくが オンの ときは 短い ファンファーレ、オフの ときは いままでの ゴールの 音
+    if (bgm) bgm.stop();
+    if (rec.sound && bgmOn() && audio() && bgm) {
+      if (koe && koe.isRunning()) koe.ignoreFor(2200);
+      try { bgm.fanfare(S.n - 1); } catch (e) {}
+    } else {
+      sGoal();
+    }
     if (!rec.cleared[S.n]) rec.cleared[S.n] = true;
     if (!(rec.best[S.n] >= S.acorns)) rec.best[S.n] = S.acorns;
     save();
@@ -650,6 +796,7 @@
 
     if (playing) {
       drawHouse(st.len - camX, S.goal);
+      if (st.help) drawJumpMarks(st, camX);
       drawObstacles(st, camX);
       drawItems(st, camX);
     }
@@ -669,6 +816,7 @@
         });
       }
       if (S.hit) drawBubble(cX, meY - 78, S.hit.word, clamp(S.hit.t / 0.12, 0, 1));
+      if (S.cue) drawCue(cX, meY - 92, S.cue.t);
     } else {
       drawChick(cX, meY, { phase: demo.phase, air: false, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, t: demo.phase });
     }
@@ -1229,6 +1377,46 @@
     ctx.restore();
   }
 
+  // 「いま！」を おしえる しょうがいぶつの てまえに、とぶ ところの しるし（きいろい まる）
+  function drawJumpMarks(st, camX) {
+    for (var i = 0; i < st.obs.length; i++) {
+      var o = st.obs[i];
+      if (!o.help) continue;
+      var x = jumpPoint(st, o) - camX;
+      if (x < -60 || x > viewW + 60) continue;
+      ctx.save();
+      ctx.fillStyle = 'rgba(243,207,99,0.55)';
+      ctx.beginPath(); ctx.ellipse(x, GROUND + 4, 30, 9, 0, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#e0a24f';
+      ctx.beginPath();
+      ctx.moveTo(x - 10, GROUND - 26); ctx.lineTo(x + 10, GROUND - 26); ctx.lineTo(x, GROUND - 12);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 「いま！」（ぽんと 大きく 出て、すこしずつ きえる）
+  function drawCue(x, y, t) {
+    var a = t < 0.6 ? 1 : clamp(1 - (t - 0.6) / 0.3, 0, 1);
+    var sc = t < 0.12 ? 0.6 + t / 0.12 * 0.5 : Math.max(1, 1.1 - (t - 0.12) * 0.5);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(clamp(x, 90, viewW - 90), y);
+    ctx.scale(sc, sc);
+    ctx.font = '700 46px ' + FONT;
+    var w = ctx.measureText('いま！').width + 44;
+    roundRect(-w / 2, -70, w, 70, 30);
+    ctx.fillStyle = '#f3cf63';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.5;
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('いま！', 0, -34);
+    ctx.restore();
+  }
+
   function drawParts(camX, front) {
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
@@ -1409,6 +1597,8 @@
     }
     startLoop();
     updateHud();
+    if (bgm) bgm.reset();   // あたらしい ステージは 曲の 頭から
+    syncBgm();
     if (isPortrait()) pause('つづける？');
   }
 
@@ -1424,6 +1614,7 @@
     overEl.hidden = true;
     bannerEl.hidden = true;
     selectEl.hidden = false;
+    syncBgm();
     stopKoe();
     selectMsg.textContent = '';
     renderStages();
@@ -1434,6 +1625,7 @@
     if (mode !== 'play' || paused || (S && (S.goal || S.over))) return;
     paused = true;
     if (koe) koe.enabled = false;
+    syncBgm();   // いちじ ていしの あいだは おんがくを 止める
     pauseTitle.textContent = title || 'やめる？';
     pauseEl.hidden = false;
     document.getElementById('resumeBtn').focus({ preventScroll: true });
@@ -1446,6 +1638,7 @@
     if (koe) koe.enabled = true;
     lastTs = 0;
     acc = 0;
+    syncBgm();
   }
 
   function showGoal() {
@@ -1530,8 +1723,8 @@
   var diffBtns = Array.prototype.slice.call(document.querySelectorAll('.diff-btn'));
   var diffNote = document.getElementById('diffNote');
   var DIFF_NOTES = {
-    easy: 'ゆっくり はしるよ。ぶつかっても すこし まえから やりなおし',
-    normal: 'ぶつかっても すこし まえから やりなおし',
+    easy: 'ゆっくり はしるよ。ぶつかっても すこし まえから やりなおし。おなじ ところで 3かい ぶつかると「いま！」と おしえるよ',
+    normal: 'ぶつかっても すこし まえから やりなおし。おなじ ところで 3かい ぶつかると「いま！」と おしえるよ',
     hard: 'はやくて しょうがいぶつも おおいよ。3かい ぶつかると おしまい'
   };
   function renderDiff() {
@@ -1559,6 +1752,7 @@
       rec.input = b.dataset.input === 'koe' ? 'koe' : 'yubi';
       save();
       renderInput();
+      renderMusic();
     });
   });
 
@@ -1579,6 +1773,34 @@
       save();
       renderSound();
       if (rec.sound) { unlockAudio(); sAcorn(); }
+      renderMusic();
+      syncBgm();
+    });
+  });
+
+  // おんがく（BGM）の オン・オフ
+  var NOTE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="16.5" cy="16" r="2.5" fill="currentColor"/></svg>';
+  var NOTE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="16.5" cy="16" r="2.5" fill="currentColor"/><path d="M3 3l18 18"/></svg>';
+  var musicBtns = Array.prototype.slice.call(document.querySelectorAll('.music-btn'));
+  function renderMusic() {
+    var on = rec.sound && bgmOn();
+    musicBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', on ? 'おんがく あり（おすと けす）' : 'おんがく なし（おすと ながす）');
+      b.innerHTML = (on ? NOTE_ON : NOTE_OFF) + '<span>' + (on ? 'おんがく' : 'おんがく なし') + '</span>';
+    });
+  }
+  musicBtns.forEach(function (b) {
+    b.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    b.addEventListener('click', function () {
+      unlockAudio();
+      var on = !(rec.sound && bgmOn());
+      if (on && !rec.sound) { rec.sound = true; renderSound(); }
+      if (rec.input === 'koe') koeBgm = on;   // こえで あそぶ ときは ほぞん しない
+      else rec.bgm = on;
+      save();
+      renderMusic();
+      syncBgm();
     });
   });
 
@@ -1633,6 +1855,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') {
       pause('つづける？');
+      syncBgm();
       stopLoop();
     } else {
       startLoop();
@@ -1854,13 +2077,39 @@
     var done = [];
     for (var i = 1; i <= STAGE_MAX; i++) if (rec.cleared[i]) done.push(i);
     recNote.textContent = 'クリアした ステージ：' + (done.length ? done.join('・') : 'まだ ありません') +
-      '。けすと、クリアの きろくと どんぐりの かずが ぜんぶ きえます（はやさ と 音の せっていは のこります）。';
+      '。けすと、クリアの きろくと どんぐりの かずが ぜんぶ きえます（むずかしさ と 音の せっていは のこります）。';
     saveWarn.hidden = canSave;
     coolBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.cool) === rec.koeCool)); });
+    bgmVolBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.bgmvol) === rec.bgmVol)); });
+    seVolBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.sevol) === rec.seVol)); });
     var th = koe ? koe.getThreshold() : koeConf.threshold;
     thNote.textContent = 'はんのう する 声の 大きさ：' + Math.round(th * 100) +
       '（こえテストで、メーターを 見ながら かえられます）。この 大きさは、たべもの キャッチ など こえで あそぶ ほかの 教材とも 共通です。';
   }
+
+  // おんがく と こうかおんの 大きさ（べつべつ）
+  var bgmVolBtns = Array.prototype.slice.call(document.querySelectorAll('[data-bgmvol]'));
+  var seVolBtns = Array.prototype.slice.call(document.querySelectorAll('[data-sevol]'));
+  bgmVolBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      rec.bgmVol = vol5(b.dataset.bgmvol, 3);
+      save();
+      unlockAudio();
+      applyVolumes();
+      if (rec.sound && bgm) bgm.preview();
+      renderSettings();
+    });
+  });
+  seVolBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      rec.seVol = vol5(b.dataset.sevol, 4);
+      save();
+      unlockAudio();
+      applyVolumes();
+      sPower();
+      renderSettings();
+    });
+  });
 
   var coolBtns = Array.prototype.slice.call(document.querySelectorAll('[data-cool]'));
   var thNote = document.getElementById('thNote');
@@ -1936,6 +2185,7 @@
 
   // ---------- はじめ ----------
   renderSound();
+  renderMusic();
   renderDiff();
   renderInput();
   renderStages();
