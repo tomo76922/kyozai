@@ -123,6 +123,8 @@
       getThreshold: function () { return threshold; },
       setThreshold: function (v) { threshold = clamp(num(v, threshold), 0.05, 0.95); },
       getCooldown: function () { return cooldown; },
+      setMinDuration: function (ms) { minDuration = Math.max(0, num(ms, minDuration)); },
+      getMinDuration: function () { return minDuration; },
       setCooldown: function (ms) { cooldown = Math.max(0, num(ms, cooldown)); },
       // 教材が 自分で 音を 出す ときなどに、しばらく 反応しないように する
       ignoreFor: function (ms) { ignoreUntil = Math.max(ignoreUntil, now() + ms); },

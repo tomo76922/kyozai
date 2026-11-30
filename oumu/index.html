@@ -104,7 +104,14 @@
     </div>
   </main>
 
-  <p class="status" id="status" aria-live="polite">はじめる を おしてね</p>
+  <div class="bottom">
+    <p class="status" id="status" aria-live="polite">はじめる を おしてね</p>
+    <!-- 「ボタンを おしたら きく」の とき -->
+    <button type="button" class="btn listen-btn" id="listenBtn" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a4 4 0 0 0-4 4v6a4 4 0 0 0 8 0V6a4 4 0 0 0-4-4zM5 11a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 0 1 2 0 7 7 0 0 1-6 6.9V21h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.1A7 7 0 0 1 5 11z"/></svg>
+      <span id="listenText">きいて</span>
+    </button>
+  </div>
 
   <!-- マイクを つかう まえの せつめい -->
   <div class="overlay" id="micAsk">
@@ -127,14 +134,31 @@
     <div class="card set-card" role="dialog" aria-modal="true" aria-labelledby="setTitle">
       <p class="card-title" id="setTitle">せってい（せんせい よう）</p>
       <div class="set-row">
+        <p class="set-label">きく タイミング</p>
+        <div class="opts" id="listenOpts"></div>
+        <p class="set-note">「ずっと きく」は、いつ こえを だしても まねっこ します。
+          「ボタンを おしたら きく」は、下の「きいて」ボタンを おしてから 10びょうの あいだだけ きいて まちます。</p>
+      </div>
+      <div class="set-row">
         <p class="set-label">こえが とまってから かえすまで</p>
         <div class="opts" id="waitOpts"></div>
       </div>
       <div class="set-row">
         <p class="set-label">ろくおんの いちばん ながい じかん</p>
         <div class="opts" id="maxOpts"></div>
-        <p class="set-note">これは 1かいの こえを きく ながさです。きく のは いつでも つづけています（いつ はなしても だいじょうぶ）。
-          ながく はなすと、ここで きめた ながさで きって、すぐ かえします。</p>
+        <p class="set-note">1かいの こえを きく ながさです。ながく はなすと、ここで きめた ながさで きって、すぐ かえします。</p>
+      </div>
+      <div class="set-row">
+        <p class="set-label">はなしはじめを のがさない（こえの まえを ためておく ながさ）</p>
+        <div class="opts" id="preOpts"></div>
+        <p class="set-note">マイクの 音を、いつも この ながさ だけ iPad の メモリに ためておき、こえが はじまったら ろくおんの さいしょに くっつけます。
+          ためた 音は どんどん 上がきされ、ほぞんも 送信も しません。</p>
+      </div>
+      <div class="set-row">
+        <p class="set-label">ものおとを むしする（これより みじかい 音は かえさない）</p>
+        <div class="opts" id="minOpts"></div>
+        <p class="set-note">ドアの 音や ものを おく 音など、みじかい 音に はんのう しないように します。
+          みじかい こえ（「あ」など）が かえってこない ときは、みじかく してください。</p>
       </div>
       <div class="set-row">
         <p class="set-label">こえテスト（はんのう する おおきさ）</p>
@@ -151,9 +175,21 @@
           <button type="button" class="btn adj-btn" id="thUpBtn" aria-label="おおきい こえだけ はんのう するように する">おおきく ▲</button>
         </div>
         <p class="set-note">へやの ものおとで はんのう するときは「おおきく」、こえを だしても はんのう しないときは「ちいさく」。
-          この おおきさは ぴよぴよ ラン・たべもの キャッチ・どっちかな と おなじ せっていです。
-          せっていを ひらいている あいだは、まねっこ しません。</p>
+          この おおきさは ぴよぴよ ラン・たべもの キャッチ・どっちかな と おなじ せっていです。</p>
+        <p class="set-sub">ちいさい こえも ひろう</p>
+        <div class="opts" id="smallOpts"></div>
+        <p class="set-note">「ひろう」に すると、おうむがえし だけ、はんのう する おおきさを すこし さげます。</p>
+        <p class="set-sub">まわりの しずかさに あわせて じどうで かえる</p>
+        <div class="opts" id="autoOpts"></div>
+        <p class="set-note">「かえる」に すると、しずかな へやでは すこし ちいさい こえでも、にぎやかな へやでは すこし おおきい こえで はんのう します。</p>
+        <p class="set-now" id="thNow"></p>
       </div>
+      <div class="set-row">
+        <p class="set-label">しばらく こえが ないとき「おはなし してね」と こえを かける</p>
+        <div class="opts" id="callOpts"></div>
+        <p class="set-note">「ずっと きく」の ときだけ。iPad の よみあげの こえで よびかけます。</p>
+      </div>
+      <p class="set-note">せっていを ひらいている あいだは、まねっこ しません。</p>
       <p class="mic-err" id="setErr" role="alert" hidden></p>
       <div class="card-btns">
         <button type="button" class="btn btn-go" id="setCloseBtn">とじる</button>

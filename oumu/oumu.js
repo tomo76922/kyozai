@@ -1,6 +1,8 @@
 // おうむがえし
 // こえを きいて、こえが おわったら すぐ おなじ こえで かえす。
 // ・こえの はじまり・おわりの はんだんは 共通の 部品（shared/koe-switch.js）の しきい値を つかう
+// ・はなしはじめが きれないように、マイクの 音を いつも 直前の 1びょう ぶん（せっていで 0.5〜2びょう）だけ
+//   メモリに ためておき、こえが はじまったら 録音の さいしょに くっつける。ためた 音は どんどん すてる
 // ・録音は この ページの 中の 一時的な ところに だけ おき、かえしおわったら すぐ けす。保存も 送信も しない
 // ・音の ファイルは つかわない（オフラインで うごく）
 (function () {
@@ -18,24 +20,40 @@
     { id: 'echo', label: 'やまびこ' },
     { id: 'robot', label: 'ロボット' }
   ];
+  var LISTENS = ['always', 'button'];            // ずっと きく ／ ボタンを おしたら きく
   var WAITS = [500, 800, 1000, 1500, 2000];      // こえが とまってから かえすまで（ミリびょう）
   var MAXES = [3, 5, 7, 10];                     // 録音の いちばん ながい じかん（びょう）
+  var PRES = [500, 1000, 1500, 2000];            // こえの まえを ためておく ながさ（ミリびょう）
+  var MINS = [100, 200, 300, 500];               // これより みじかい 音は かえさない（ミリびょう）
+  var CALLS = [0, 1, 2, 3, 4, 5];                // こえを かける までの ふん（0 は しない）
   var REST_MS = 500;                             // かえしおわってから つぎを きくまで
-  var PRE_ROLL = 0.35;                           // こえの はじまりの すこし まえも いれる（びょう）
+  var BUTTON_LISTEN_MS = 10000;                  // ボタンを おしてから きく じかん
   var TAIL_KEEP = 0.2;                           // こえの おわりの あとに のこす（びょう）
-  var MIN_VOICE = 0.12;                          // これより みじかい 音は かえさない（びょう）
+  var LEAD_KEEP = 0.3;                           // こえの はじまりの まえに のこす（びょう）
+  var SMALL_DOWN = 0.12;                         // 「ちいさい こえも ひろう」で さげる ぶん
+  var AUTO_RANGE = 0.1;                          // 自動で かえる はば（上にも 下にも）
+  var AUTO_MARGIN = 0.22;                        // まわりの 音より これだけ 大きいと こえと みる
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function $(id) { return document.getElementById(id); }
+  function now() { return performance.now(); }
+  function pick(list, v, d) { return list.indexOf(v) >= 0 ? v : d; }
 
   // ---------- ほぞん（この iPad の中だけ） ----------
-  var conf = { mode: 'normal', wait: 800, maxSec: 10 };
+  var conf = { mode: 'normal', listen: 'always', wait: 800, maxSec: 10, pre: 1000, minVoice: 200,
+               small: false, auto: false, call: 0 };
   try {
     var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (d) {
       if (MODES.some(function (m) { return m.id === d.mode; })) conf.mode = d.mode;
-      if (WAITS.indexOf(d.wait) >= 0) conf.wait = d.wait;
-      if (MAXES.indexOf(d.maxSec) >= 0) conf.maxSec = d.maxSec;
+      conf.listen = pick(LISTENS, d.listen, conf.listen);
+      conf.wait = pick(WAITS, d.wait, conf.wait);
+      conf.maxSec = pick(MAXES, d.maxSec, conf.maxSec);
+      conf.pre = pick(PRES, d.pre, conf.pre);
+      conf.minVoice = pick(MINS, d.minVoice, conf.minVoice);
+      conf.small = d.small === true;
+      conf.auto = d.auto === true;
+      conf.call = pick(CALLS, d.call, conf.call);
     }
   } catch (e) {}
   function save() {
@@ -47,6 +65,8 @@
   var statusEl = $('status');
   var stopBtn = $('stopBtn');
   var stopText = $('stopText');
+  var listenBtn = $('listenBtn');
+  var listenText = $('listenText');
   var micAsk = $('micAsk');
   var micErr = $('micErr');
   var settingsEl = $('settings');
@@ -55,23 +75,32 @@
 
   var STATUS_TEXT = {
     off: 'はじめる を おしてね',
+    wait: 'まってるよ',
     listen: 'おはなし してね',
     record: 'きいてるよ',
     play: 'まねっこ するよ',
     rest: 'まねっこ するよ',
+    call: 'おはなし してね',
     paused: 'とまってるよ',
     setting: 'せってい ちゅう'
   };
+  var LOOK = { rest: 'play', call: 'play', setting: 'paused' };
   var state = 'off';
+  var birdCls = '';
   function setState(s) {
     state = s;
-    var cls = s === 'rest' ? 'play' : s === 'setting' ? 'paused' : s;
-    bird.setAttribute('class', 'bird is-' + cls);
+    var cls = LOOK[s] || s;
+    birdCls = 'bird is-' + cls;
+    bird.setAttribute('class', birdCls);
     statusEl.className = 'status is-' + cls;
     statusEl.textContent = STATUS_TEXT[s];
-    if (s !== 'play' && s !== 'rest') { bodyG.style.transform = ''; beakG.style.transform = ''; }
+    if (s !== 'play' && s !== 'rest' && s !== 'call') { bodyG.style.transform = ''; beakG.style.transform = ''; }
     if (koe) koe.enabled = (s === 'listen');
+    if (s !== 'listen') listenUntil = 0;
+    renderListenBtn();
+    keepAwake(micOn() && s !== 'paused' && s !== 'off');
   }
+  function micOn() { return !!(koe && koe.isRunning() && ctx); }
 
   // かえしかたの ボタン
   var modesEl = $('modes');
@@ -107,41 +136,114 @@
     modesEl.children[i].focus();
   });
 
+  // ---------- 画面を くらく しない（きいている あいだ） ----------
+  var wakeLock = null, wakePending = false, wakeWant = false;
+  function keepAwake(on) {
+    wakeWant = on;
+    if (!('wakeLock' in navigator)) return;
+    if (on) {
+      if (wakeLock || wakePending) return;
+      wakePending = true;
+      navigator.wakeLock.request('screen').then(function (lock) {
+        wakePending = false;
+        if (!wakeWant) { lock.release().catch(function () {}); return; }
+        wakeLock = lock;
+        lock.addEventListener('release', function () { if (wakeLock === lock) wakeLock = null; });
+      }).catch(function () { wakePending = false; });
+    } else if (wakeLock) {
+      var l = wakeLock;
+      wakeLock = null;
+      l.release().catch(function () {});
+    }
+  }
+  // マイクを つかっている あいだは、新しい版への 自動の 再読み込みを しない（pwa.js が 見る）
+  window.kyozaiBusy = function () { return micOn(); };
+
+  // ---------- よみあげ（「おはなし してね」と こえを かける） ----------
+  var synth = window.speechSynthesis || null;
+  var jaVoice = null, speechReady = false;
+  function pickVoice() {
+    if (!synth) return;
+    var ja = (synth.getVoices() || []).filter(function (v) { return /^ja(-|_|$)/i.test(v.lang); });
+    jaVoice = ja.filter(function (v) { return v.localService; })[0] || ja[0] || null;   // 端末内の 声を 優先
+  }
+  if (synth) {
+    pickVoice();
+    if (typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', pickVoice);
+    else synth.onvoiceschanged = pickVoice;
+  }
+  function makeUtter(text, volume) {
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP';
+    if (jaVoice) u.voice = jaVoice;
+    u.rate = 1;
+    u.pitch = 1.3;
+    u.volume = volume;
+    return u;
+  }
+  // iPad では、さいしょの よみあげを タップの 中で しておく
+  function unlockSpeech() {
+    if (speechReady || !synth || !window.SpeechSynthesisUtterance) return;
+    speechReady = true;
+    try { synth.speak(makeUtter(' ', 0)); } catch (e) {}
+  }
+
   // ---------- マイク ----------
   var koe = null;
   var ctx = null;
   var proc = null, procSink = null;
-  var pre = [];          // こえの まえの 音（すこしだけ）
+  var pre = [];          // こえの まえの 音（メモリの 中だけ。ふるい ものから すてる）
+  var preLv = [];        // pre の かたまりごとの 大きさ
   var preLen = 0;
   var rec = null;        // 録音ちゅうの 音の かたまり
+  var recLv = null;
   var recLen = 0;
+  var recPre = 0;        // rec の うち、ためておいた ぶんの ながさ
   var lastLoud = 0;      // さいごに こえが あった ところ（rec の なかの ばしょ）
   var loudLen = 0;       // こえが あった ながさ
   var quietSince = 0;
   var restTimer = 0;
   var playing = null;    // かえしている 音
+  var calling = null;    // こえかけ ちゅう
+  var lastVoiceAt = 0;   // さいごに こえを かえした（または きはじめた）とき
+  var listenUntil = 0;   // 「ボタンを おしたら きく」で きく おわりの とき
+  var lastAudioAt = 0;   // さいごに マイクの 音が とどいた とき
+  var autoRestartAt = 0;
+  var floor = -1;        // まわりの 音の 大きさ（自動で かえる とき）
+  var wantMic = false;   // マイクを つかいたい（とめていない）
 
-  function now() { return performance.now(); }
+  var base = KS ? KS.loadSettings().threshold : 0.5;   // こえテストで きめた しきい値（ほかの 教材と 共通）
+  function baseTh() { return base; }
+  // いま つかう しきい値（ちいさい こえも ひろう・自動で かえる を くわえた もの）
+  function effTh() {
+    var th = baseTh();
+    if (conf.small) th -= SMALL_DOWN;
+    if (conf.auto && floor >= 0) th += clamp(floor + AUTO_MARGIN - th, -AUTO_RANGE, AUTO_RANGE);
+    return clamp(th, 0.06, 0.95);
+  }
+  function applyTh() {
+    if (koe) koe.setThreshold(effTh());
+  }
 
   function makeKoe() {
-    var ks = KS.loadSettings();
     koe = KS.create({
-      threshold: ks.threshold,
+      threshold: effTh(),
       cooldown: 0,
-      minDuration: 80,
+      minDuration: conf.minVoice,
       needQuiet: true,
       onTrigger: function () { if (state === 'listen') startRecord(); },
       onLevel: onLevel,
-      onStop: function () { cleanupAudio(); setState('off'); micAsk.hidden = false; }
+      onStop: onMicLost
     });
   }
 
-  function startMic() {
+  function startMic(auto) {
     if (!KS || !KS.isSupported()) {
       showMicErr(KS ? KS.errorMessage({ name: 'NotSupportedError' }) : 'この ページでは マイクが つかえません。');
       return;
     }
     if (!koe) makeKoe();
+    koe.setMinDuration(conf.minVoice);
     $('micOkBtn').disabled = true;
     koe.start().then(function () {
       $('micOkBtn').disabled = false;
@@ -156,11 +258,16 @@
       proc.connect(procSink);
       procSink.connect(ctx.destination);
       proc.onaudioprocess = onAudio;
+      lastAudioAt = now();
+      wantMic = true;
       micAsk.hidden = true;
       stopBtn.hidden = false;
+      applyTh();
+      if (!settingsEl.hidden) { setState('setting'); placeLine(); return; }
       setPaused(false);
     }, function (err) {
       $('micOkBtn').disabled = false;
+      if (auto) { askAgain(); return; }
       showMicErr(KS.errorMessage(err));
     });
   }
@@ -168,10 +275,29 @@
     micErr.textContent = msg;
     micErr.hidden = false;
   }
+  // じどうで マイクを つなぎなおせなかった とき
+  function askAgain() {
+    stopMic();
+    setState('off');
+    stopBtn.hidden = true;
+    micErr.hidden = true;
+    micAsk.hidden = false;
+  }
+  // マイクが とちゅうで とまった（ほかの アプリが つかった など）：いちど だけ じどうで つなぎなおす
+  function onMicLost() {
+    cleanupAudio();
+    if (wantMic && document.visibilityState === 'visible' && now() - autoRestartAt > 10000) {
+      autoRestartAt = now();
+      setTimeout(function () { startMic(true); }, 1000);
+    } else {
+      askAgain();
+    }
+  }
 
   function cleanupAudio() {
     clearTimeout(restTimer);
     stopPlaying();
+    stopCalling();
     if (proc) { proc.onaudioprocess = null; try { proc.disconnect(); } catch (e) {} }
     if (procSink) { try { procSink.disconnect(); } catch (e) {} }
     proc = procSink = null;
@@ -181,46 +307,63 @@
   function stopMic() {
     cleanupAudio();
     if (koe && koe.isRunning()) koe.stop();
+    keepAwake(false);
   }
 
-  // 録音した 声を けす
+  // ためた 音・録音した 声を けす
   function forget() {
-    pre = []; preLen = 0;
-    rec = null; recLen = 0;
+    pre = []; preLv = []; preLen = 0;
+    rec = null; recLv = null; recLen = 0; recPre = 0;
     lastLoud = 0; loudLen = 0;
   }
 
   // マイクの 音（すこしずつ とどく）
   function onAudio(e) {
+    lastAudioAt = now();
     var input = e.inputBuffer.getChannelData(0);
     var sr = e.inputBuffer.sampleRate;
-    if (state === 'listen') {
-      // こえの はじまりを のがさないように、すこし まえの 音だけ とっておく
-      pre.push(new Float32Array(input));
-      preLen += input.length;
-      while (pre.length > 1 && preLen - pre[0].length >= PRE_ROLL * sr) preLen -= pre.shift().length;
-    } else if (state === 'record' && rec) {
+    if (state === 'listen' || state === 'wait') {
       var chunk = new Float32Array(input);
-      var th = koe.getThreshold();
-      if (KS.levelOf(chunk) >= th * 0.92) {
-        lastLoud = recLen + chunk.length;
-        loudLen += chunk.length;
+      var lv = KS.levelOf(chunk);
+      // まわりの 音の 大きさを みる（さがる ときは はやく、あがる ときは ゆっくり）
+      if (floor < 0) floor = lv;
+      else if (lv < floor) floor += (lv - floor) * 0.3;
+      else floor += (lv - floor) * 0.003;
+      if (state === 'listen') {
+        // はなしはじめを のがさないように、直前の 音だけ ためておく（ふるい ものから すてる）
+        pre.push(chunk);
+        preLv.push(lv);
+        preLen += chunk.length;
+        while (pre.length > 1 && preLen - pre[0].length >= conf.pre / 1000 * sr) {
+          preLen -= pre.shift().length;
+          preLv.shift();
+        }
       }
-      rec.push(chunk);
-      recLen += chunk.length;
-      if (recLen >= conf.maxSec * sr) finishRecord();
-    } else if (preLen) {
-      pre = []; preLen = 0;
+    } else if (state === 'record' && rec) {
+      var c = new Float32Array(input);
+      var l = KS.levelOf(c);
+      if (l >= effTh() * 0.92) {
+        lastLoud = recLen + c.length;
+        loudLen += c.length;
+      }
+      rec.push(c);
+      recLv.push(l);
+      recLen += c.length;
+      if (recLen - recPre >= conf.maxSec * sr) finishRecord();
     }
+    if (state !== 'listen' && preLen) { pre = []; preLv = []; preLen = 0; }
   }
 
   function startRecord() {
     rec = pre;
-    recLen = preLen;
+    recLv = preLv;
+    recLen = recPre = preLen;
     lastLoud = recLen;
-    loudLen = 0;
-    pre = []; preLen = 0;
+    // こえと はんだん された ぶん（minDuration）は もう ためた 音の 中に ある
+    loudLen = Math.round(koe.getMinDuration() / 1000 * (ctx ? ctx.sampleRate : 44100));
+    pre = []; preLv = []; preLen = 0;
     quietSince = 0;
+    stopTilt();
     setState('record');
   }
 
@@ -236,28 +379,46 @@
     if (!settingsEl.hidden) drawMeter(shown, th);
   }
 
+  function afterTurn() {
+    // つぎは どう まつか
+    if (state === 'paused' || state === 'setting' || state === 'off') return;
+    if (conf.listen === 'button') setState('wait');
+    else { lastVoiceAt = now(); setState('listen'); }
+  }
+
   function finishRecord() {
     if (state !== 'record') return;
     var sr = ctx ? ctx.sampleRate : 44100;
     var chunks = rec || [];
+    var lvs = recLv || [];
     var total = recLen;
-    rec = null; recLen = 0;
-    if (!ctx || loudLen < MIN_VOICE * sr) {   // ものおとだけ だった
-      chunks = null;
+    rec = null; recLv = null; recLen = 0;
+    if (!ctx || loudLen < conf.minVoice / 1000 * sr) {   // みじかい ものおと だけ だった
+      chunks = lvs = null;
       forget();
-      setState('listen');
+      if (conf.listen === 'button' && listenUntilSaved > now()) { setState('listen'); listenUntil = listenUntilSaved; }
+      else if (conf.listen === 'button') setState('wait');
+      else setState('listen');
       return;
     }
-    var end = Math.min(total, lastLoud + Math.round(TAIL_KEEP * sr));
-    var data = new Float32Array(end);
-    var pos = 0;
-    for (var i = 0; i < chunks.length && pos < end; i++) {
-      var c = chunks[i];
-      var n = Math.min(c.length, end - pos);
-      data.set(n === c.length ? c : c.subarray(0, n), pos);
-      pos += n;
+    // ためておいた 音の うち、こえの まえの しずかな ところは みじかく する（かえすのが おそく ならないように）
+    var quiet = Math.max(effTh() * 0.55, floor >= 0 ? floor + 0.06 : 0);
+    var startAt = 0, pos0 = 0;
+    for (var k = 0; k < lvs.length; k++) {
+      if (lvs[k] >= quiet) { startAt = Math.max(0, pos0 - Math.round(LEAD_KEEP * sr)); break; }
+      pos0 += chunks[k].length;
     }
-    chunks = null;
+    var end = Math.min(total, lastLoud + Math.round(TAIL_KEEP * sr));
+    if (startAt >= end) startAt = 0;
+    var data = new Float32Array(end - startAt);
+    var pos = 0, src = 0;
+    for (var i = 0; i < chunks.length && src < end; i++) {
+      var c = chunks[i];
+      var a = Math.max(0, startAt - src), b = Math.min(c.length, end - src);
+      if (b > a) { data.set(c.subarray(a, b), pos); pos += b - a; }
+      src += c.length;
+    }
+    chunks = lvs = null;
     forget();
     play(data, sr);
   }
@@ -349,7 +510,7 @@
     p.raf = requestAnimationFrame(function step(ts) {
       if (playing !== p) return;
       p.raf = requestAnimationFrame(step);
-      animate(p, ts);
+      animate(p, ts, readLevel(p));
     });
   }
 
@@ -409,10 +570,7 @@
     return used < input.length / 4 ? input : out.subarray(0, used);
   }
 
-  // くちばしと からだを こえの 大きさに あわせて うごかす
-  function animate(p, ts) {
-    var dt = p.lastTs ? Math.min((ts - p.lastTs) / 1000, 0.1) : 0;
-    p.lastTs = ts;
+  function readLevel(p) {
     var data = p.buf;
     if (p.an.getFloatTimeDomainData) p.an.getFloatTimeDomainData(data);
     else {
@@ -420,7 +578,13 @@
       p.an.getByteTimeDomainData(b);
       for (var i = 0; i < b.length; i++) data[i] = (b[i] - 128) / 128;
     }
-    var lv = clamp((KS.levelOf(data) - 0.25) / 0.6, 0, 1);
+    return clamp((KS.levelOf(data) - 0.25) / 0.6, 0, 1);
+  }
+
+  // くちばしと からだを こえの 大きさに あわせて うごかす
+  function animate(p, ts, lv) {
+    var dt = p.lastTs ? Math.min((ts - p.lastTs) / 1000, 0.1) : 0;
+    p.lastTs = ts;
     p.bounce += dt * (4 + lv * 8);
     beakG.style.transform = 'translateY(' + (lv * 16).toFixed(1) + 'px)';
     var y = -Math.abs(Math.sin(p.bounce * Math.PI)) * (6 + lv * 16);
@@ -445,83 +609,244 @@
   function endPlay(p) {
     if (playing !== p) return;
     stopPlaying();       // かえした こえは ここで けす
-    setState('rest');
-    clearTimeout(restTimer);
-    restTimer = setTimeout(function () {
-      if (state === 'rest') setState('listen');
-    }, REST_MS);
+    restThen(afterTurn);
   }
+  // かえした 音を マイクが ひろわないように、すこし まってから つぎへ
+  function restThen(fn, text) {
+    setState('rest');
+    if (text) statusEl.textContent = text;
+    clearTimeout(restTimer);
+    restTimer = setTimeout(function () { if (state === 'rest') fn(); }, REST_MS);
+  }
+
+  // ---------- しばらく こえが ないとき「おはなし してね」 ----------
+  function startCall() {
+    setState('call');
+    stopTilt();
+    var c = { raf: 0, timer: 0, bounce: 0, lastTs: 0, t0: now() };
+    calling = c;
+    var done = function () {
+      if (calling !== c) return;
+      stopCalling();
+      restThen(function () { lastVoiceAt = now(); setState('listen'); }, STATUS_TEXT.call);
+    };
+    var spoke = false;
+    if (synth && window.SpeechSynthesisUtterance) {
+      try {
+        synth.cancel();
+        var u = makeUtter('おはなし してね', 1);
+        u.onend = done;
+        u.onerror = done;
+        synth.speak(u);
+        spoke = true;
+      } catch (e) {}
+    }
+    if (!spoke) chime();
+    c.timer = setTimeout(done, spoke ? 4000 : 1200);    // よみあげが おわらない とき の ための よび
+    c.raf = requestAnimationFrame(function step(ts) {
+      if (calling !== c) return;
+      c.raf = requestAnimationFrame(step);
+      var t = (ts - c.t0) / 1000;
+      animate(c, ts, t < 1.6 ? 0.5 + 0.5 * Math.sin(t * 18) : 0);
+    });
+  }
+  function stopCalling() {
+    var c = calling;
+    if (!c) return;
+    calling = null;
+    cancelAnimationFrame(c.raf);
+    clearTimeout(c.timer);
+    try { if (synth) synth.cancel(); } catch (e) {}
+  }
+  // よみあげが つかえない とき：やさしい 音（その場で つくる）
+  function chime() {
+    if (!ctx) return;
+    [660, 880].forEach(function (f, i) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      var t = ctx.currentTime + i * 0.22;
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + 0.55);
+    });
+  }
+
+  // ---------- ときどき くびを かしげる・まばたき ----------
+  var tiltTimer = 0, tiltEnd = 0, blinkTimer = 0;
+  function stopTilt() {
+    clearTimeout(tiltEnd);
+    bird.classList.remove('do-tilt', 'tilt-left');
+  }
+  function scheduleTilt() {
+    clearTimeout(tiltTimer);
+    tiltTimer = setTimeout(function () {
+      if (state === 'listen' && !bird.classList.contains('do-tilt')) {
+        if (Math.random() < 0.35) bird.classList.add('tilt-left');
+        bird.classList.add('do-tilt');
+        tiltEnd = setTimeout(stopTilt, 1900);
+      }
+      scheduleTilt();
+    }, 3500 + Math.random() * 4500);
+  }
+  function scheduleBlink() {
+    clearTimeout(blinkTimer);
+    blinkTimer = setTimeout(function () {
+      if (state !== 'paused' && state !== 'setting') {
+        bird.classList.add('do-blink');
+        setTimeout(function () {
+          bird.classList.remove('do-blink');
+          // ときどき 2かい つづけて
+          if (Math.random() < 0.3) setTimeout(function () {
+            bird.classList.add('do-blink');
+            setTimeout(function () { bird.classList.remove('do-blink'); }, 140);
+          }, 180);
+        }, 150);
+      }
+      scheduleBlink();
+    }, 2200 + Math.random() * 4300);
+  }
+  scheduleTilt();
+  scheduleBlink();
+
+  // ---------- 「ボタンを おしたら きく」 ----------
+  var listenUntilSaved = 0;
+  function renderListenBtn() {
+    var show = conf.listen === 'button' && micOn() && state !== 'paused' && state !== 'off' && state !== 'setting';
+    listenBtn.hidden = !show;
+    if (!show) return;
+    var on = state === 'listen';
+    listenBtn.disabled = !(state === 'wait' || state === 'listen');
+    listenBtn.classList.toggle('is-on', on);
+    if (on && listenUntil) {
+      listenText.textContent = 'きいてるよ（のこり ' + Math.max(0, Math.ceil((listenUntil - now()) / 1000)) + '）';
+    } else {
+      listenText.textContent = 'きいて';
+    }
+  }
+  listenBtn.addEventListener('click', function () {
+    if (!micOn() || !(state === 'wait' || state === 'listen')) return;
+    setState('listen');
+    listenUntil = listenUntilSaved = now() + BUTTON_LISTEN_MS;
+    renderListenBtn();
+  });
+
+  // ---------- 1びょう ごとの みまわり（ずっと まっていても とまらないように） ----------
+  setInterval(function () {
+    if (!micOn()) return;
+    var t = now();
+    // iPad が 音の しくみを 止めていたら うごかしなおす
+    if (ctx.state !== 'running' && ctx.resume) { try { ctx.resume(); } catch (e) {} }
+    // マイクの 音が とどかなく なったら つなぎなおす
+    if (t - lastAudioAt > 4000 && document.visibilityState === 'visible') {
+      if (t - autoRestartAt > 10000) {
+        autoRestartAt = t;
+        stopMic();
+        startMic(true);
+      } else {
+        askAgain();
+      }
+      return;
+    }
+    if (conf.auto) applyTh();
+    if (wakeWant && !wakeLock) keepAwake(true);
+    if (state === 'listen' && conf.listen === 'button') {
+      if (listenUntil && t >= listenUntil) { listenUntil = listenUntilSaved = 0; setState('wait'); return; }
+      renderListenBtn();
+    }
+    // しばらく こえが ないとき
+    if (state === 'listen' && conf.listen === 'always' && conf.call > 0 && t - lastVoiceAt >= conf.call * 60000) {
+      startCall();
+    }
+  }, 1000);
 
   // ---------- とめる ----------
   function setPaused(on) {
     clearTimeout(restTimer);
-    if (on) {
-      if (state === 'record') { rec = null; recLen = 0; }
-      stopPlaying();
-      forget();
-      setState('paused');
-    } else {
-      setState('listen');
-    }
+    stopPlaying();
+    stopCalling();
+    stopTilt();
+    forget();
     stopBtn.setAttribute('aria-pressed', String(on));
     stopText.textContent = on ? 'はじめる' : 'とめる';
     stopBtn.querySelector('svg').innerHTML = on
       ? '<path d="M7 4.5v15l13-7.5z"/>'
       : '<rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/>';
+    if (on) setState('paused');
+    else if (conf.listen === 'button') setState('wait');
+    else { lastVoiceAt = now(); setState('listen'); }
   }
   stopBtn.addEventListener('click', function () {
-    if (!koe || !koe.isRunning()) { micAsk.hidden = false; return; }
+    if (!micOn()) { micAsk.hidden = false; return; }
     setPaused(state !== 'paused');
   });
 
   $('micOkBtn').addEventListener('click', function () {
     micErr.hidden = true;
-    startMic();
+    unlockSpeech();
+    startMic(false);
   });
 
-  // ほかの 画面に かわったら マイクを とめる（もどったら「はじめる」から）
+  // ほかの 画面に かわったら マイクを とめる。もどったら じどうで つなぎなおす（だめなら「はじめる」から）
+  var resumeAfterShow = false;
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden' && koe && koe.isRunning()) {
-      stopMic();
-      setState('off');
-      stopBtn.hidden = true;
-      settingsEl.hidden = true;
-      micAsk.hidden = false;
+    if (document.visibilityState === 'hidden') {
+      if (micOn()) {
+        resumeAfterShow = state !== 'paused';
+        stopMic();
+        setState('off');
+        stopBtn.hidden = true;
+      }
+    } else if (resumeAfterShow && wantMic) {
+      resumeAfterShow = false;
+      autoRestartAt = now();
+      startMic(true);
     }
   });
-  window.addEventListener('pagehide', stopMic);
+  window.addEventListener('pagehide', function () { wantMic = false; stopMic(); });
 
   // ---------- 先生用 せってい（ながおし） ----------
   var gearBtn = $('gearBtn');
   var gearHint = $('gearHint');
   var holdTimer = 0, hintTimer = 0, opened = false;
   var stateBeforeSet = 'listen';
+  var optGroups = [];
 
-  function makeOpts(el, list, key, label) {
-    list.forEach(function (v) {
+  function secLabel(ms) { return String(ms / 1000) + 'びょう'; }
+  function makeOpts(id, key, items, after) {
+    var el = $(id);
+    items.forEach(function (it) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn opt';
-      b.textContent = label(v);
-      b.dataset.v = v;
+      b.textContent = it[1];
       b.addEventListener('click', function () {
-        conf[key] = v;
+        conf[key] = it[0];
         if (!save()) {
           $('setErr').textContent = 'この iPad では せっていを ほぞん できません。ページを とじると もとに もどります。';
           $('setErr').hidden = false;
         }
         renderOpts();
+        if (after) after();
       });
       el.appendChild(b);
     });
+    optGroups.push({ el: el, key: key, items: items });
   }
-  function secLabel(ms) { return String(ms / 1000) + 'びょう'; }
-  makeOpts($('waitOpts'), WAITS, 'wait', secLabel);
-  makeOpts($('maxOpts'), MAXES, 'maxSec', function (s) { return s + 'びょう'; });
+  makeOpts('listenOpts', 'listen', [['always', 'ずっと きく'], ['button', 'ボタンを おしたら きく']]);
+  makeOpts('waitOpts', 'wait', WAITS.map(function (v) { return [v, secLabel(v)]; }));
+  makeOpts('maxOpts', 'maxSec', MAXES.map(function (v) { return [v, v + 'びょう']; }));
+  makeOpts('preOpts', 'pre', PRES.map(function (v) { return [v, secLabel(v)]; }));
+  makeOpts('minOpts', 'minVoice', MINS.map(function (v) { return [v, secLabel(v)]; }),
+    function () { if (koe) koe.setMinDuration(conf.minVoice); });
+  makeOpts('smallOpts', 'small', [[false, 'ひろわない'], [true, 'ひろう']], function () { applyTh(); placeLine(); });
+  makeOpts('autoOpts', 'auto', [[false, 'かえない'], [true, 'かえる']], function () { applyTh(); placeLine(); });
+  makeOpts('callOpts', 'call', CALLS.map(function (v) { return [v, v ? v + 'ふん ごと' : 'かけない']; }));
   function renderOpts() {
-    [['waitOpts', 'wait'], ['maxOpts', 'maxSec']].forEach(function (a) {
-      Array.prototype.forEach.call($(a[0]).children, function (b) {
-        b.setAttribute('aria-pressed', String(Number(b.dataset.v) === conf[a[1]]));
+    optGroups.forEach(function (g) {
+      Array.prototype.forEach.call(g.el.children, function (b, i) {
+        b.setAttribute('aria-pressed', String(g.items[i][0] === conf[g.key]));
       });
     });
   }
@@ -529,16 +854,17 @@
   function openSettings() {
     renderOpts();
     $('setErr').hidden = true;
-    stateBeforeSet = state === 'paused' ? 'paused' : state === 'off' ? 'off' : 'listen';
+    stateBeforeSet = state;
     if (state !== 'off') {
       clearTimeout(restTimer);
-      if (state === 'record') { rec = null; recLen = 0; }
       stopPlaying();
+      stopCalling();
+      stopTilt();
       forget();
       setState('setting');
     }
     lampCount = 0;
-    $('lampText').textContent = koe && koe.isRunning() ? 'まってるよ' : 'マイクを はじめると うごくよ';
+    $('lampText').textContent = micOn() ? 'まってるよ' : 'マイクを はじめると うごくよ';
     placeLine();
     settingsEl.hidden = false;
     $('setCloseBtn').focus({ preventScroll: true });
@@ -546,10 +872,7 @@
   function closeSettings() {
     if (settingsEl.hidden) return;
     settingsEl.hidden = true;
-    if (state === 'setting') {
-      if (stateBeforeSet === 'paused') setState('paused');
-      else setState('listen');
-    }
+    if (state === 'setting') setPaused(stateBeforeSet === 'paused');
     gearBtn.focus({ preventScroll: true });
   }
   $('setCloseBtn').addEventListener('click', closeSettings);
@@ -599,11 +922,16 @@
   var meterEl = meterFill.parentNode;
   var lamp = $('lamp');
   var lampCount = 0, lampTimer = 0, wasOver = false;
-  function currentTh() { return koe ? koe.getThreshold() : KS.loadSettings().threshold; }
   function placeLine() {
-    var th = currentTh();
+    var th = effTh();
     meterLine.style.left = (th * 100) + '%';
-    $('thValue').textContent = Math.round(th * 100);
+    $('thValue').textContent = Math.round(baseTh() * 100);
+    var note = '';
+    if (conf.small || conf.auto) {
+      note = 'いま はんのう する おおきさ：' + Math.round(th * 100) +
+        '（' + [conf.small ? 'ちいさい こえも ひろう' : '', conf.auto ? 'じどうで かえる' : ''].filter(Boolean).join('・') + ' を くわえた もの）';
+    }
+    $('thNow').textContent = note;
   }
   function drawMeter(lv, th) {
     meterFill.style.width = (lv * 100).toFixed(1) + '%';
@@ -617,15 +945,17 @@
       lampTimer = setTimeout(function () { lamp.classList.remove('is-on'); }, 500);
     }
     wasOver = !!over;
+    if (conf.auto) placeLine();
   }
   function stepThreshold(dv) {
-    var th = clamp(Math.round((currentTh() + dv) * 100) / 100, 0.1, 0.9);
-    if (koe) koe.setThreshold(th);
+    var th = clamp(Math.round((baseTh() + dv) * 100) / 100, 0.1, 0.9);
+    base = th;
     // ほかの こえの 教材と おなじ ところに ほぞん
     if (!KS.saveSettings({ threshold: th })) {
       $('setErr').textContent = 'この iPad では せっていを ほぞん できません。ページを とじると もとに もどります。';
       $('setErr').hidden = false;
     }
+    applyTh();
     placeLine();
   }
   $('thUpBtn').addEventListener('click', function () { stepThreshold(0.05); });
