@@ -18,8 +18,16 @@
     { id: 'slow', label: 'ゆっくり' },
     { id: 'fast', label: 'はやい' },
     { id: 'echo', label: 'やまびこ' },
-    { id: 'robot', label: 'ロボット' }
+    { id: 'robot', label: 'ロボット' },
+    { id: 'dog', label: 'いぬご' },
+    { id: 'cat', label: 'ねこご' }
   ];
+  // いぬご・ねこご の なきごえ（animal.js）
+  var SUBS = {
+    dog: { key: 'dog', items: [['puppy', 'こいぬ'], ['bigdog', 'おおきい いぬ']] },
+    cat: { key: 'cat', items: [['kitten', 'こねこ'], ['adultcat', 'おとな ねこ']] }
+  };
+  var CHARAS = { inko: 'インコ', enaga: 'シマエナガ' };
   var LISTENS = ['always', 'button'];            // ずっと きく ／ ボタンを おしたら きく
   var WAITS = [500, 800, 1000, 1500, 2000];      // こえが とまってから かえすまで（ミリびょう）
   var MAXES = [3, 5, 7, 10];                     // 録音の いちばん ながい じかん（びょう）
@@ -41,7 +49,7 @@
 
   // ---------- ほぞん（この iPad の中だけ） ----------
   var conf = { mode: 'normal', listen: 'always', wait: 800, maxSec: 10, pre: 1000, minVoice: 200,
-               small: false, auto: false, call: 0 };
+               small: false, auto: false, call: 0, chara: 'inko', dog: 'puppy', cat: 'kitten' };
   try {
     var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (d) {
@@ -54,6 +62,9 @@
       conf.small = d.small === true;
       conf.auto = d.auto === true;
       conf.call = pick(CALLS, d.call, conf.call);
+      if (CHARAS[d.chara]) conf.chara = d.chara;
+      conf.dog = pick(['puppy', 'bigdog'], d.dog, conf.dog);
+      conf.cat = pick(['kitten', 'adultcat'], d.cat, conf.cat);
     }
   } catch (e) {}
   function save() {
@@ -61,7 +72,7 @@
   }
 
   // ---------- がめん ----------
-  var bird = $('bird');
+  var bird = null, bodyG = null, beakG = null;
   var statusEl = $('status');
   var stopBtn = $('stopBtn');
   var stopText = $('stopText');
@@ -70,8 +81,6 @@
   var micAsk = $('micAsk');
   var micErr = $('micErr');
   var settingsEl = $('settings');
-  var bodyG = bird.querySelector('.body-g');
-  var beakG = bird.querySelector('.beak-low-g');
 
   var STATUS_TEXT = {
     off: 'はじめる を おしてね',
@@ -90,7 +99,7 @@
   function setState(s) {
     state = s;
     var cls = LOOK[s] || s;
-    birdCls = 'bird is-' + cls;
+    birdCls = 'bird ' + conf.chara + ' is-' + cls;
     bird.setAttribute('class', birdCls);
     statusEl.className = 'status is-' + cls;
     statusEl.textContent = STATUS_TEXT[s];
@@ -101,6 +110,35 @@
     keepAwake(micOn() && s !== 'paused' && s !== 'off');
   }
   function micOn() { return !!(koe && koe.isRunning() && ctx); }
+
+  // ---------- なかま（キャラクター） ----------
+  var charaBtns = Array.prototype.slice.call(document.querySelectorAll('.chara-btn'));
+  function setChara(id) {
+    conf.chara = CHARAS[id] ? id : 'inko';
+    var el = conf.chara === 'enaga' ? $('birdEnaga') : $('birdInko');
+    if (bird && bird !== el) { bodyG.style.transform = ''; beakG.style.transform = ''; }
+    [$('birdInko'), $('birdEnaga')].forEach(function (b) { if (b !== el) b.setAttribute('hidden', ''); });
+    bird = el;
+    bird.removeAttribute('hidden');
+    bodyG = bird.querySelector('.body-g');
+    beakG = bird.querySelector('.beak-low-g');
+    bird.setAttribute('class', 'bird ' + conf.chara + ' is-' + (LOOK[state] || state));
+    charaBtns.forEach(function (b) {
+      var on = b.dataset.chara === conf.chara;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.chara-name'), function (n) { n.textContent = CHARAS[conf.chara]; });
+  }
+  charaBtns.forEach(function (b, i) {
+    b.addEventListener('click', function () { setChara(b.dataset.chara); save(); });
+    b.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      var nb = charaBtns[(i + 1) % charaBtns.length];
+      setChara(nb.dataset.chara); save(); nb.focus();
+    });
+  });
+  setChara(conf.chara);
 
   // かえしかたの ボタン
   var modesEl = $('modes');
@@ -124,7 +162,45 @@
       b.setAttribute('aria-checked', String(on));
       b.tabIndex = on ? 0 : -1;
     });
+    renderSubs();
   }
+  // いぬご・ねこご を えらんだ ときだけ、どんな いぬ・ねこ かの ボタンを 出す
+  var subsEl = $('subs');
+  var subsFor = '';
+  function renderSubs() {
+    var sub = SUBS[conf.mode];
+    subsEl.hidden = !sub;
+    if (!sub) { subsFor = ''; return; }
+    if (subsFor !== conf.mode) {
+      subsFor = conf.mode;
+      subsEl.innerHTML = '';
+      sub.items.forEach(function (it) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn sub';
+        b.setAttribute('role', 'radio');
+        b.dataset.v = it[0];
+        b.textContent = it[1];
+        b.addEventListener('click', function () { conf[sub.key] = it[0]; save(); renderSubs(); });
+        subsEl.appendChild(b);
+      });
+    }
+    Array.prototype.forEach.call(subsEl.children, function (b) {
+      var on = b.dataset.v === conf[sub.key];
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+  }
+  subsEl.addEventListener('keydown', function (e) {
+    var sub = SUBS[conf.mode];
+    if (!sub || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    var i = sub.items.findIndex(function (it) { return it[0] === conf[sub.key]; });
+    i = (i + 1) % sub.items.length;
+    conf[sub.key] = sub.items[i][0];
+    save();
+    renderSubs();
+    subsEl.children[i].focus();
+  });
   renderModes();
   modesEl.addEventListener('keydown', function (e) {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -430,6 +506,11 @@
     var mode = conf.mode;
     if (mode === 'slow') data = stretch(data, sr, 0.65);
     else if (mode === 'fast') data = stretch(data, sr, 1.5);
+    else if ((mode === 'dog' || mode === 'cat') && window.OumuAnimal) {
+      // こえの くぎり・高さ・大きさ だけを よみとって、なきごえを つくる（もとの こえは すぐ すてる）
+      var made = OumuAnimal.synth(data, sr, mode === 'dog' ? conf.dog : conf.cat);
+      data = made.data;
+    }
 
     var buf = ctx.createBuffer(1, data.length, sr);
     buf.getChannelData(0).set(data);
@@ -586,7 +667,7 @@
     var dt = p.lastTs ? Math.min((ts - p.lastTs) / 1000, 0.1) : 0;
     p.lastTs = ts;
     p.bounce += dt * (4 + lv * 8);
-    beakG.style.transform = 'translateY(' + (lv * 16).toFixed(1) + 'px)';
+    beakG.style.transform = 'translateY(' + (lv * (conf.chara === 'enaga' ? 7 : 16)).toFixed(1) + 'px)';
     var y = -Math.abs(Math.sin(p.bounce * Math.PI)) * (6 + lv * 16);
     var sq = 1 + lv * 0.04;
     bodyG.style.transform = 'translateY(' + y.toFixed(1) + 'px) scale(' + (1 / sq).toFixed(3) + ',' + sq.toFixed(3) + ')';
