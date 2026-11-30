@@ -48,9 +48,9 @@ body {
   outline-offset: 3px;
 }
 
-.sound-btn { gap: 6px; padding: 6px 18px; }
-.sound-btn svg { width: 1.3em; height: 1.3em; flex: none; }
-.sound-btn[aria-pressed="false"] { background: var(--card); border-color: var(--card-border); color: var(--muted); }
+.sound-btn, .music-btn { gap: 6px; padding: 6px 18px; }
+.sound-btn svg, .music-btn svg { width: 1.3em; height: 1.3em; flex: none; }
+.sound-btn[aria-pressed="false"], .music-btn[aria-pressed="false"] { background: var(--card); border-color: var(--card-border); color: var(--muted); }
 
 /* ---------- ステージえらび ---------- */
 .select {
@@ -65,8 +65,8 @@ body {
 .header {
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto auto auto;
-  grid-template-areas: "home title name sound gear";
+  grid-template-columns: auto 1fr auto auto auto auto;
+  grid-template-areas: "home title name music sound gear";
   align-items: center;
   gap: 12px 16px;
   width: 100%;
@@ -74,6 +74,17 @@ body {
 }
 .header .home-btn { grid-area: home; min-height: 60px; }
 .header .sound-btn { grid-area: sound; }
+.header .music-btn { grid-area: music; }
+.header .sound-btn, .header .music-btn { padding: 6px 14px; }
+.gear { white-space: nowrap; }
+/* せまい 画面では、おんがく・おと ボタンは 絵だけに する */
+@media (max-width: 1100px) {
+  .header { gap: 10px 12px; }
+  .header .sound-btn span, .header .music-btn span,
+  .hud-top .sound-btn span, .hud-top .music-btn span { display: none; }
+  .header .sound-btn, .header .music-btn,
+  .hud-top .sound-btn, .hud-top .music-btn { min-width: 64px; padding: 6px 12px; }
+}
 .header .name-chip { grid-area: name; }
 .title {
   grid-area: title;
@@ -285,7 +296,7 @@ body {
   padding: 12px var(--side) 0;
 }
 .hud-top .home-btn { min-height: 60px; flex: none; }
-.hud-top .sound-btn { flex: none; }
+.hud-top .sound-btn, .hud-top .music-btn { flex: none; }
 
 .progress {
   flex: 1 1 auto;
@@ -693,6 +704,8 @@ body {
 }
 .set-status { font-size: 18px; font-weight: 700; color: #4e8a63; }
 .set-note-gap { margin-top: 18px; }
+.set-label { margin: 18px 0 0; font-size: 18px; font-weight: 700; }
+.set-label + .set-row { margin-top: 8px; }
 .opt-btn[aria-pressed="false"] { background: var(--card); border-color: var(--card-border); }
 #openAllBtn[aria-pressed="false"] { background: var(--card); border-color: var(--card-border); }
 .btn-reset { background: #fbe9e4; border-color: #e0a99c; }
