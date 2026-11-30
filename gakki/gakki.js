@@ -192,8 +192,8 @@
   var mode = 'start';
   var how = 'finger';
   var sel = rec.insts.slice();
-  var screens = { start: $('startEl'), pick: $('pickEl'), prep: $('prepEl'), play: $('playEl') };
-  var TITLES = { start: 'がっき', pick: 'がっきを えらぶ', prep: 'じゅんび', play: 'えんそう' };
+  var screens = { start: $('startEl'), pick: $('pickEl'), prep: $('prepEl'), play: $('playEl'), otprep: $('otPrepEl') };
+  var TITLES = { start: 'がっき', pick: 'がっきを えらぶ', prep: 'じゅんび', play: 'えんそう', otprep: 'ワンタッチ えんそう' };
   function show(m) {
     mode = m;
     Object.keys(screens).forEach(function (k) { screens[k].hidden = k !== m; });
@@ -245,6 +245,13 @@
   each('.how', function (b) {
     b.addEventListener('click', function () {
       Oto.unlock();
+      if (b.getAttribute('data-how') === 'onetouch') {
+        // ワンタッチ えんそう（onetouch.js）
+        stopCam();
+        show('otprep');
+        OneTouch.render();
+        return;
+      }
       how = b.getAttribute('data-how');
       if (how === 'eye') {
         useCam(function () { openPick(); }, function () { stopCam(); toast('ゆびで えんそう する ことも できるよ'); });
@@ -958,6 +965,7 @@
   // ---------- もどる・もくじ ----------
   $('backBtn').addEventListener('click', function () {
     if (mode === 'pick') { stopPickEye(); stopCam(); if (eye) eye.showPreview(null); show('start'); }
+    else if (mode === 'otprep') { show('start'); }
     else if (mode === 'prep') { openPick(); }
     else if (mode === 'play') {
       if (playing()) ask({ title: 'やめる？', sub: 'えんそうを やめて、じゅんびに もどります。', yes: 'やめる', no: 'つづける', onYes: function () { leavePlay(); openPrep(); } });
@@ -1082,10 +1090,18 @@
   });
 
   // えんそうの とちゅうで ページを 読みなおさない
-  window.kyozaiBusy = function () { return playing() || mode === 'pick' && P.on || mode === 'play' && how === 'eye'; };
+  window.kyozaiBusy = function () { return playing() || mode === 'pick' && P.on || mode === 'play' && how === 'eye' || OneTouch.isPlaying(); };
   window.addEventListener('pagehide', function () { stopCam(); keepAwake(false); });
 
   // ---------- はじめ ----------
   renderVol();
+  OneTouch.init({
+    INSTS: INSTS,
+    ART: ART,
+    KEY_COLORS: KEY_COLORS,
+    NOTE_NAMES: Oto.NOTE_NAMES,
+    inst: inst,
+    onBack: function () { show('otprep'); OneTouch.render(); }
+  });
   show('start');
 })();

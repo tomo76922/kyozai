@@ -63,6 +63,62 @@
         <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 24s8-14 21-14 21 14 21 14-8 14-21 14S3 24 3 24z"/><circle cx="24" cy="24" r="7"/><circle cx="24" cy="24" r="2" fill="currentColor"/></svg>
         <span>めで<small>（カメラ）</small></span>
       </button>
+      <button type="button" class="choice how" data-how="onetouch">
+        <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="19"/><path d="M24 15v18M17 26l7 7 7-7"/></svg>
+        <span>ワンタッチ<small>どこを さわっても なる</small></span>
+      </button>
+    </div>
+  </main>
+
+  <!-- ワンタッチ えんそう：じゅんび（せんせいが えらぶ） -->
+  <main class="screen prep ot-prep" id="otPrepEl" hidden>
+    <div class="prep-box">
+      <p class="prep-note ot-lead">画面の どこを さわっても、曲の つぎの 音が 鳴ります。目が 見えない・見えにくい 子も つかえます。</p>
+      <section class="sec">
+        <h2 class="sec-h">がっき</h2>
+        <div class="opts" id="otInsts"></div>
+      </section>
+      <section class="sec">
+        <h2 class="sec-h">きょく</h2>
+        <div class="opts" id="otSongs"></div>
+      </section>
+      <section class="sec">
+        <h2 class="sec-h">1かい さわると</h2>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-ot-unit="note" aria-pressed="false">1かいで 1おと<small>ゆびを ふれている あいだ のびる</small></button>
+          <button type="button" class="btn opt-btn" data-ot-unit="phrase" aria-pressed="false">1かいで 1フレーズ<small>うたの 1ぎょうが ながれる</small></button>
+        </div>
+      </section>
+      <section class="sec" id="otBpmSec" hidden>
+        <h2 class="sec-h">フレーズの はやさ</h2>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-ot-bpm="60" aria-pressed="false">ゆっくり</button>
+          <button type="button" class="btn opt-btn" data-ot-bpm="80" aria-pressed="false">ふつう</button>
+          <button type="button" class="btn opt-btn" data-ot-bpm="100" aria-pressed="false">はやい</button>
+        </div>
+      </section>
+      <section class="sec">
+        <h2 class="sec-h">ばんそう<small>（1おとごとに あう わおんを ちいさく）</small></h2>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-ot-accomp="0" aria-pressed="false">ばんそう なし</button>
+          <button type="button" class="btn opt-btn" data-ot-accomp="1" aria-pressed="false">ばんそう あり</button>
+        </div>
+      </section>
+      <section class="sec">
+        <h2 class="sec-h">しばらく さわらないとき「さわってね」と こえを かける</h2>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-ot-remind="0" aria-pressed="false">オフ</button>
+          <button type="button" class="btn opt-btn" data-ot-remind="10" aria-pressed="false">10びょう</button>
+          <button type="button" class="btn opt-btn" data-ot-remind="20" aria-pressed="false">20びょう</button>
+          <button type="button" class="btn opt-btn" data-ot-remind="30" aria-pressed="false">30びょう</button>
+        </div>
+      </section>
+      <p class="prep-note">えんそうの 画面には ボタンが ありません。もどるときは、画面の <b>みぎうえの すみを 3びょう ながおし</b> してください。
+        外付けの スイッチ（スペースキー・エンターキー）でも 鳴らせます。iPad の VoiceOver は オフに して つかってください。</p>
+      <button type="button" class="btn btn-main big-btn" id="otGo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+        <span>はじめる</span>
+      </button>
     </div>
   </main>
 
@@ -244,6 +300,17 @@
     </div>
   </main>
 
+  <!-- ワンタッチ えんそう：画面の どこを さわっても 鳴る（ボタンは おかない） -->
+  <div class="ot-play" id="otPlay" hidden aria-label="ワンタッチ えんそう。どこでも さわってね">
+    <div class="ot-name" id="otName" aria-live="off"></div>
+    <p class="ot-sub" id="otSub"></p>
+    <div class="ot-prog" aria-hidden="true"><i id="otProg"></i></div>
+    <div class="ot-corner" id="otCorner" aria-hidden="true">
+      <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" class="ot-ring-bg"/><circle cx="50" cy="50" r="40" class="ot-ring" id="otRing" pathLength="1"/></svg>
+      <span>もどる</span>
+    </div>
+  </div>
+
   <!-- かくにん -->
   <div class="overlay" id="askEl" hidden>
     <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="askTitle">
@@ -335,6 +402,7 @@
   <script src="../shared/shisen.js"></script>
   <script src="./oto.js"></script>
   <script src="./otogame.js"></script>
+  <script src="./onetouch.js"></script>
   <script src="./gakki.js"></script>
   <script src="../pwa.js"></script>
 </body>

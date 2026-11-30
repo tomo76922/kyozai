@@ -397,7 +397,100 @@
     return self;
   }
 
+  // ---------- ワンタッチ えんそう：指を ふれている 間 のびる 音 ----------
+  // 音量の うごき：すっと 立ち上がり → すこし 小さく なり → ゆっくり 消えていく（はなすと すぐ しぜんに 消える）
+  function holdEnv(t, v, d1, tc1, tail, dest) {
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.setTargetAtTime(v, t, 0.004);
+    g.gain.setTargetAtTime(v * d1, t + 0.03, tc1);
+    g.gain.setTargetAtTime(0.0001, t + 0.9, tail);
+    g.connect(dest || master);
+    return g;
+  }
+  function holdOsc(type, freq, t, g, gain, wave, detune) {
+    var o = ctx.createOscillator();
+    if (wave) o.setPeriodicWave(wave); else o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (detune) o.detune.setValueAtTime(detune, t);
+    var og = ctx.createGain();
+    og.gain.value = gain;
+    o.connect(og);
+    og.connect(g);
+    o.start(t);
+    return o;
+  }
+  // kind：'piano' / 'mokkin' / 'soft'（やさしい メロディ）/ 'pad'（伴奏の 和音） / 'bass'
+  // もどりちの release(ms) で 消す（ms：performance.now() の 時こく。なければ すぐ）
+  function hold(kind, freq, ms, vol) {
+    if (!ensure()) return { release: function () {} };
+    var t = at(ms), v = vol, g, oscs = [];
+    if (kind === 'piano') {
+      g = holdEnv(t, v, 0.4, 0.35, 5, master);
+      var f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.Q.value = 0.5;
+      f.frequency.setValueAtTime(Math.min(freq * 9, 9000), t);
+      f.frequency.setTargetAtTime(Math.max(freq * 2.4, 600), t + 0.01, 0.5);
+      f.connect(g);
+      oscs.push(holdOsc(null, freq, t, f, 0.7, pianoWave, 0));
+      oscs.push(holdOsc(null, freq, t, f, 0.3, pianoWave, 2.5));
+      noise(t, v * 0.08, 0.025, 'highpass', 2500, 0);
+    } else if (kind === 'mokkin') {
+      g = holdEnv(t, v, 0.35, 0.25, 2.2, master);
+      oscs.push(holdOsc('sine', freq, t, g, 1));
+      tone('sine', freq * 3.0, t, v * 0.22, 0.001, 0.12);
+      noise(t, v * 0.35, 0.025, 'bandpass', Math.min(freq * 2, 3000), 1.5);
+    } else if (kind === 'bass') {
+      g = holdEnv(t, v, 0.6, 0.5, 3, master);
+      oscs.push(holdOsc('sine', freq, t, g, 1));
+      oscs.push(holdOsc('triangle', freq, t, g, 0.3));
+    } else {   // soft / pad
+      g = holdEnv(t, v, kind === 'pad' ? 0.7 : 0.8, 0.5, 4, master);
+      var lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = kind === 'pad' ? 1800 : 2600;
+      lp.connect(g);
+      oscs.push(holdOsc('triangle', freq, t, lp, 1));
+      if (kind === 'soft') oscs.push(holdOsc('sine', freq * 2, t, lp, 0.12));
+    }
+    var done = false;
+    var safety = setTimeout(function () { api.release(); }, 15000);   // はなされなくても 15びょうで 止める
+    var api = {
+      release: function (rms) {
+        if (done) return;
+        done = true;
+        clearTimeout(safety);
+        var rt = rms == null ? ctx.currentTime : at(rms);
+        g.gain.cancelScheduledValues(rt);
+        g.gain.setTargetAtTime(0.0001, rt, kind === 'piano' ? 0.12 : 0.09);
+        oscs.forEach(function (o) { try { o.stop(rt + 1.2); } catch (e) {} });
+      }
+    };
+    return api;
+  }
+  // 和音（伴奏）を のばして 鳴らす。root：ド・ファ・ソ
+  function holdChord(root, ms) {
+    var parts = (CHORD[root] || CHORD['ド']).map(function (f) { return hold('pad', f, ms, 0.03); });
+    parts.push(hold('bass', BASS[root] || BASS['ド'], ms, 0.12));
+    return { release: function (rms) { parts.forEach(function (p) { p.release(rms); }); } };
+  }
+
+  // やさしい はくしゅ（さいごまで ひけたとき）
+  function applause(ms) {
+    if (!ensure()) return;
+    var t0 = at(ms);
+    for (var i = 0; i < 70; i++) {
+      var dt = Math.pow(Math.random(), 1.6) * 2.4;
+      var fade = 1 - dt / 2.6;
+      noise(t0 + dt, (0.05 + Math.random() * 0.05) * fade, 0.035 + Math.random() * 0.03, 'bandpass', 900 + Math.random() * 1600, 0.9);
+    }
+  }
+
   global.Oto = {
+    hold: hold,
+    holdChord: holdChord,
+    applause: applause,
     unlock: unlock,
     setVolume: setVolume,
     play: play,
