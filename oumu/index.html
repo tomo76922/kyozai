@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>おうむがえし</title>
+  <meta name="description" content="こえを だすと、インコが おなじ こえで かえす きょうざい">
+  <meta name="theme-color" content="#f3efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="きょうざい">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="./oumu.css">
+</head>
+<body>
+  <header class="header">
+    <a class="home-btn" href="../" aria-label="もくじに もどる">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+      <span class="home-text">もくじ</span>
+    </a>
+    <h1 class="title">おうむがえし</h1>
+    <button type="button" class="btn stop-btn" id="stopBtn" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
+      <span id="stopText">とめる</span>
+    </button>
+    <!-- 先生用：ながおし したときだけ ひらく -->
+    <div class="gear-wrap">
+      <button type="button" class="gear" id="gearBtn" aria-label="せってい（ながおしで ひらく）"><span>せってい</span></button>
+      <p class="gear-hint" id="gearHint" role="status" hidden>ながく おして ください</p>
+    </div>
+  </header>
+
+  <!-- こえの かえしかた -->
+  <div class="modes" id="modes" role="radiogroup" aria-label="こえの かえしかた"></div>
+
+  <main class="stage" id="stage">
+    <div class="bird-box">
+      <svg class="bird" id="bird" viewBox="0 0 300 320" aria-hidden="true">
+        <!-- きこえる しるし（きいている とき） -->
+        <g class="waves" fill="none" stroke="#7fb2d8" stroke-width="7" stroke-linecap="round">
+          <path class="wave w1" d="M248 92q12 18 0 36"/>
+          <path class="wave w2" d="M264 80q20 30 0 60"/>
+          <path class="wave w3" d="M280 68q28 42 0 84"/>
+        </g>
+        <!-- しっぽ（とまりぎの うしろ） -->
+        <path d="M160 240l40 74 18-10-34-70z" fill="#3f78ad" stroke="#3d3a35" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M146 244l26 76 20-6-22-74z" fill="#4f8fc4" stroke="#3d3a35" stroke-width="5" stroke-linejoin="round"/>
+        <!-- とまりぎ -->
+        <rect x="40" y="276" width="220" height="16" rx="8" fill="#b88a5e" stroke="#3d3a35" stroke-width="5"/>
+        <g class="body-g">
+          <!-- からだ -->
+          <path d="M150 112c-50 0-82 44-82 92 0 46 34 74 82 74s82-28 82-74c0-48-32-92-82-92z" fill="#7ccf72" stroke="#3d3a35" stroke-width="6"/>
+          <path d="M150 168c-28 0-46 22-46 50 0 26 20 44 46 44s46-18 46-44c0-28-18-50-46-50z" fill="#b6e59c"/>
+          <!-- あし -->
+          <path d="M126 270l-6 14M138 270l0 14M162 270l0 14M174 270l6 14" stroke="#e59a72" stroke-width="7" stroke-linecap="round"/>
+          <!-- はね（左は ふつう、右は みみに あてる） -->
+          <path class="wing-l" d="M84 176c-10 30-6 66 24 86 10-24 10-62-4-90z" fill="#5fb35a" stroke="#3d3a35" stroke-width="5" stroke-linejoin="round"/>
+          <g class="wing-r-g">
+            <path class="wing-r" d="M216 176c10 30 6 66-24 86-10-24-10-62 4-90z" fill="#5fb35a" stroke="#3d3a35" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M200 200q8 16 4 34M208 196q6 14 4 28" fill="none" stroke="#3f8a3c" stroke-width="3.5" stroke-linecap="round"/>
+          </g>
+          <!-- あたま -->
+          <g class="head-g">
+            <circle cx="150" cy="104" r="70" fill="#f6dc5c" stroke="#3d3a35" stroke-width="6"/>
+            <path d="M84 84c10-36 40-50 66-50s56 14 66 50c-20-12-42-16-66-16s-46 4-66 16z" fill="#7ccf72" stroke="#3d3a35" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M140 36q-4-22 10-28q2 16 6 28" fill="#7ccf72" stroke="#3d3a35" stroke-width="5" stroke-linejoin="round"/>
+            <!-- ほっぺ -->
+            <ellipse cx="96" cy="128" rx="14" ry="11" fill="#6aa8e0"/>
+            <ellipse cx="204" cy="128" rx="14" ry="11" fill="#6aa8e0"/>
+            <!-- め -->
+            <g class="eyes">
+              <g class="eye-open">
+                <circle cx="118" cy="100" r="13" fill="#2f2b26"/>
+                <circle cx="182" cy="100" r="13" fill="#2f2b26"/>
+                <circle cx="122" cy="95" r="4.5" fill="#fff"/>
+                <circle cx="186" cy="95" r="4.5" fill="#fff"/>
+              </g>
+              <g class="eye-shut" fill="none" stroke="#2f2b26" stroke-width="6" stroke-linecap="round">
+                <path d="M105 102q13 10 26 0M169 102q13 10 26 0"/>
+              </g>
+            </g>
+            <!-- くちばし（下は うごく） -->
+            <!-- くちの なか と したの くちばし（ふだんは うえの くちばしに かくれる） -->
+            <path class="mouth" d="M136 120h28l-14 22z" fill="#a8432f"/>
+            <g class="beak-low-g">
+              <path d="M138 118h24q-2 18-12 26q-10-8-12-26z" fill="#e8823e" stroke="#3d3a35" stroke-width="4.5" stroke-linejoin="round"/>
+            </g>
+            <path d="M126 112c0-14 10-20 24-20s24 6 24 20c0 10-14 22-24 30-10-8-24-20-24-30z" fill="#f29a4a" stroke="#3d3a35" stroke-width="5" stroke-linejoin="round"/>
+            <circle cx="141" cy="104" r="2.6" fill="#3d3a35"/>
+            <circle cx="159" cy="104" r="2.6" fill="#3d3a35"/>
+          </g>
+        </g>
+        <!-- ねむっている（とめている）とき -->
+        <g class="zzz" fill="#7a746a" font-weight="700" font-family="sans-serif">
+          <text x="224" y="64" font-size="30">z</text>
+          <text x="246" y="40" font-size="38">z</text>
+        </g>
+      </svg>
+    </div>
+  </main>
+
+  <p class="status" id="status" aria-live="polite">はじめる を おしてね</p>
+
+  <!-- マイクを つかう まえの せつめい -->
+  <div class="overlay" id="micAsk">
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="micTitle">
+      <p class="card-title" id="micTitle">インコと おはなし しよう</p>
+      <p class="card-text">インコが きみの こえを まねっこ するよ。<br>
+        こえを きくために、<b>マイク</b>を つかうよ。</p>
+      <p class="card-text">こえは まねっこ したら すぐ けすよ。<br>
+        ほぞん しないし、どこにも おくらないよ。</p>
+      <p class="card-note">このあと「マイクの 使用を 許可しますか」と 出たら「許可」を おしてください。</p>
+      <p class="mic-err" id="micErr" role="alert" hidden></p>
+      <div class="card-btns">
+        <button type="button" class="btn btn-go" id="micOkBtn">はじめる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 先生用 せってい -->
+  <div class="overlay" id="settings" hidden>
+    <div class="card set-card" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <p class="card-title" id="setTitle">せってい（せんせい よう）</p>
+      <div class="set-row">
+        <p class="set-label">こえが とまってから かえすまで</p>
+        <div class="opts" id="waitOpts"></div>
+      </div>
+      <div class="set-row">
+        <p class="set-label">ろくおんの いちばん ながい じかん</p>
+        <div class="opts" id="maxOpts"></div>
+        <p class="set-note">これは 1かいの こえを きく ながさです。きく のは いつでも つづけています（いつ はなしても だいじょうぶ）。
+          ながく はなすと、ここで きめた ながさで きって、すぐ かえします。</p>
+      </div>
+      <div class="set-row">
+        <p class="set-label">こえテスト（はんのう する おおきさ）</p>
+        <div class="test-meter-row">
+          <div class="meter" aria-hidden="true">
+            <div class="meter-fill" id="meterFill"></div>
+            <div class="meter-line" id="meterLine"><span>ここで はんのう</span></div>
+          </div>
+          <div class="lamp" id="lamp"><span class="lamp-dot" aria-hidden="true"></span><span id="lampText">まってるよ</span></div>
+        </div>
+        <div class="adjust">
+          <button type="button" class="btn adj-btn" id="thDownBtn" aria-label="ちいさい こえでも はんのう するように する">ちいさく ▼</button>
+          <span class="adj-value" id="thValue">50</span>
+          <button type="button" class="btn adj-btn" id="thUpBtn" aria-label="おおきい こえだけ はんのう するように する">おおきく ▲</button>
+        </div>
+        <p class="set-note">へやの ものおとで はんのう するときは「おおきく」、こえを だしても はんのう しないときは「ちいさく」。
+          この おおきさは ぴよぴよ ラン・たべもの キャッチ・どっちかな と おなじ せっていです。
+          せっていを ひらいている あいだは、まねっこ しません。</p>
+      </div>
+      <p class="mic-err" id="setErr" role="alert" hidden></p>
+      <div class="card-btns">
+        <button type="button" class="btn btn-go" id="setCloseBtn">とじる</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../shared/koe-switch.js"></script>
+  <script src="./oumu.js"></script>
+  <script src="../pwa.js"></script>
+</body>
+</html>

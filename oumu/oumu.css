@@ -1,0 +1,250 @@
+/* おうむがえし */
+html, body { height: 100%; }
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--side) 6px;
+}
+.title {
+  margin: 0;
+  font-size: clamp(24px, 3.4vw, 34px);
+  white-space: nowrap;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  font-size: clamp(20px, 2.6vw, 26px);
+  font-weight: 700;
+  color: var(--text);
+  border-radius: 999px;
+  min-height: 60px;
+  padding: 6px 24px;
+  cursor: pointer;
+  white-space: nowrap;
+  background: var(--btn);
+  border: 3px solid var(--btn-border);
+}
+.btn:active { background: var(--btn-on); }
+.btn svg { width: 1.2em; height: 1.2em; flex: none; fill: currentColor; }
+.btn:focus-visible, .gear:focus-visible {
+  outline: 4px solid var(--active-border);
+  outline-offset: 3px;
+}
+
+.stop-btn { margin-left: auto; min-height: 64px; }
+.stop-btn[aria-pressed="true"] { background: #f7ead6; border-color: #d2ad74; }
+
+/* せってい（ながおし） */
+.gear-wrap { position: relative; margin-left: auto; }
+.stop-btn:not([hidden]) + .gear-wrap { margin-left: 0; }
+.gear {
+  position: relative;
+  overflow: hidden;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border: 2px solid var(--card-border);
+  border-radius: 10px;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+}
+.gear > span { position: relative; z-index: 1; }
+.gear::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--active);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.gear.is-pressing::before { transform: scaleX(1); transition: transform 1s linear; }
+.gear-hint {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 15px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--card);
+  border: 2px solid var(--card-border);
+  border-radius: 10px;
+}
+
+/* こえの かえしかた */
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px var(--side);
+}
+.mode {
+  min-height: 64px;
+  padding: 6px 20px;
+  background: var(--card);
+  border-color: var(--card-border);
+}
+.mode[aria-checked="true"] {
+  background: #fbe7a6;
+  border-color: #d2a43a;
+  box-shadow: 0 3px 0 #d2a43a;
+}
+
+/* インコ */
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px var(--side);
+}
+.bird-box {
+  height: 100%;
+  max-height: 62vh;
+  aspect-ratio: 300 / 320;
+  max-width: 100%;
+}
+.bird { width: 100%; height: 100%; display: block; overflow: visible; }
+.bird .body-g, .bird .head-g, .bird .wing-r-g, .bird .beak-low-g { transform-box: view-box; }
+.bird .body-g { transform-origin: 150px 284px; }
+.bird .head-g { transform-origin: 150px 170px; }
+.bird .wing-r-g { transform-origin: 204px 178px; transition: transform 0.4s ease; }
+.bird .beak-low-g { transform-origin: 150px 118px; }
+.bird .eye-shut, .bird .zzz, .bird .waves { opacity: 0; }
+.bird .waves { transition: opacity 0.3s; }
+.bird .wave { animation: wave 1.4s ease-in-out infinite; }
+.bird .w2 { animation-delay: 0.2s; }
+.bird .w3 { animation-delay: 0.4s; }
+@keyframes wave { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+/* まばたき（ふつうの とき） */
+.bird .eye-open { animation: blink 4.5s infinite; }
+.bird .eye-shut { animation: blink-shut 4.5s infinite; }
+@keyframes blink { 0%, 95%, 100% { opacity: 1; } 96%, 99% { opacity: 0; } }
+@keyframes blink-shut { 0%, 95%, 100% { opacity: 0; } 96%, 99% { opacity: 1; } }
+
+/* きいている：くびを かしげて、はねを みみに あてる */
+.is-listen .head-g, .is-record .head-g { animation: tilt 2.4s ease-in-out infinite; }
+.is-listen .wing-r-g, .is-record .wing-r-g { transform: rotate(-58deg) translate(-6px, -4px); }
+.is-listen .waves { opacity: 0.6; }
+.is-record .waves { opacity: 1; }
+.is-record .wave { animation-duration: 0.6s; }
+.is-record .head-g { animation: tilt-close 1.2s ease-in-out infinite; }
+@keyframes tilt { 0%, 100% { transform: rotate(6deg); } 50% { transform: rotate(14deg); } }
+@keyframes tilt-close { 0%, 100% { transform: rotate(12deg) translateX(4px); } 50% { transform: rotate(16deg) translateX(6px); } }
+
+/* とめている：ねむる */
+.is-paused .eye-open { animation: none; opacity: 0; }
+.is-paused .eye-shut { animation: none; opacity: 1; }
+.is-paused .zzz { opacity: 1; animation: zzz 2.4s ease-in-out infinite; }
+@keyframes zzz { 0%, 100% { transform: translateY(0); opacity: 0.4; } 50% { transform: translateY(-8px); opacity: 1; } }
+
+/* いまの ようす */
+.status {
+  margin: 0;
+  padding: 8px var(--side) calc(18px + env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: clamp(36px, 6.4vw, 64px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.status.is-record { color: #2f6fa8; }
+.status.is-play { color: #c0622a; }
+.status.is-paused { color: var(--muted); }
+
+/* ダイアログ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(61, 58, 53, 0.45);
+  overflow-y: auto;
+}
+.card {
+  width: min(640px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 24px 28px;
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+.card-title { margin: 0 0 12px; font-size: clamp(26px, 3.6vw, 34px); font-weight: 700; text-align: center; }
+.card-text { margin: 0 0 12px; font-size: clamp(21px, 2.8vw, 26px); line-height: 1.6; }
+.card-note, .set-note { margin: 8px 0; font-size: 16px; line-height: 1.6; color: var(--muted); }
+.card-btns { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+.btn-go { min-height: 72px; padding: 8px 48px; font-size: clamp(24px, 3vw, 30px); background: #fbe7a6; border-color: #d2a43a; }
+.mic-err { margin: 10px 0 0; padding: 10px 14px; font-size: 18px; line-height: 1.6; background: #fbe3df; border-radius: 12px; }
+
+.set-card { width: min(720px, 100%); }
+.set-row { margin: 0 0 18px; padding-bottom: 14px; border-bottom: 2px dashed var(--card-border); }
+.set-label { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { min-height: 56px; padding: 4px 18px; font-size: 20px; background: var(--card); border-color: var(--card-border); }
+.opt[aria-pressed="true"] { background: #fbe7a6; border-color: #d2a43a; }
+
+.test-meter-row { display: flex; align-items: center; gap: 16px; }
+.meter {
+  position: relative;
+  flex: 1;
+  height: 40px;
+  border-radius: 12px;
+  background: #ece6da;
+  border: 3px solid var(--card-border);
+  overflow: hidden;
+}
+.meter-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #8cc9a0; }
+.meter.is-over .meter-fill { background: #e9a24a; }
+.meter-line { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #c0392b; }
+.meter-line span {
+  position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+  font-size: 13px; font-weight: 700; color: #c0392b; white-space: nowrap;
+}
+.lamp { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; min-width: 8.5em; }
+.lamp-dot { width: 26px; height: 26px; border-radius: 50%; background: #ddd5c6; border: 3px solid var(--card-border); }
+.lamp.is-on .lamp-dot { background: #f2b33d; border-color: #c98d1c; }
+.adjust { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
+.adj-btn { min-height: 56px; font-size: 20px; }
+.adj-value { min-width: 2.4em; text-align: center; font-size: 28px; font-weight: 700; }
+
+/* よこが せまい・ひくい 画面 */
+@media (max-width: 560px) {
+  .title { font-size: 22px; }
+  .stop-btn { padding: 6px 16px; }
+  .mode { min-height: 56px; padding: 4px 14px; font-size: 19px; }
+}
+@media (max-height: 640px) {
+  .modes { gap: 8px; }
+  .mode { min-height: 52px; }
+  .status { font-size: clamp(30px, 5vw, 48px); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bird .wave, .bird .head-g, .bird .zzz { animation: none !important; }
+}
