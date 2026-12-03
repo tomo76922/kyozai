@@ -457,7 +457,8 @@
 
   // せってい ボタン（ながおしで ひらく）と、まつ 時間だけの せってい 画面
   // gearBtn：<button class="md-gear">、hintEl：「ながく おして ください」
-  function bindGear(gearBtn, hintEl, onOpen, onClose) {
+  // opts.section：まつ 時間の かわりに 入れる まとまり（あれば。.mondaiRender が あれば ひらく たびに よぶ）
+  function bindGear(gearBtn, hintEl, onOpen, onClose, opts) {
     var HOLD_MS = 1000;
     var holdTimer = 0;
     var hintTimer = 0;
@@ -472,7 +473,7 @@
     dlg.innerHTML = '<div class="md-set-inner"><div class="md-set-head">' +
       '<h2 class="md-set-title">せってい（せんせい よう）</h2>' +
       '<button type="button" class="md-btn md-set-close">とじる</button></div></div>';
-    var sec = settingsSection();
+    var sec = (opts && opts.section) || settingsSection();
     dlg.querySelector('.md-set-inner').appendChild(sec);
     document.body.appendChild(dlg);
     var closeBtn = dlg.querySelector('.md-set-close');
@@ -480,7 +481,7 @@
     gearBtn.style.setProperty('--hold', HOLD_MS + 'ms');
 
     function open() {
-      sec.mondaiRender();
+      if (sec.mondaiRender) sec.mondaiRender();
       dlg.hidden = false;
       dlg.scrollTop = 0;
       document.body.classList.add('md-is-settings');
