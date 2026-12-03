@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>なぞりがき</title>
-  <meta name="description" content="ひらがな・カタカナ・すうじを、かきじゅんどおりに ゆびで なぞる きょうざい">
+  <meta name="description" content="ひらがな・カタカナ・すうじや、せんせいが いれた もじを、かきじゅんどおりに ゆびで なぞる きょうざい">
   <meta name="theme-color" content="#f3efe6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -15,6 +15,7 @@
   <link rel="icon" href="../icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
   <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="../shared/mondai.css">
   <link rel="stylesheet" href="./nazori.css">
 </head>
 <body>
@@ -31,11 +32,18 @@
               aria-controls="listView" aria-selected="false" tabindex="-1">カタカナ</button>
       <button type="button" class="tab" role="tab" id="tab-num" data-set="num"
               aria-controls="listView" aria-selected="false" tabindex="-1">すうじ</button>
+      <button type="button" class="tab" role="tab" id="tab-custom" data-set="custom"
+              aria-controls="customView" aria-selected="false" tabindex="-1">もじを いれる</button>
     </div>
     <div class="seg thick" role="group" aria-label="せんの ふとさ">
       <button type="button" class="seg-btn" id="thinBtn" aria-pressed="true">ふつう</button>
       <button type="button" class="seg-btn" id="thickBtn" aria-pressed="false">ふとい</button>
     </div>
+    <!-- 先生用：ながおし したときだけ ひらく -->
+    <button type="button" class="md-gear" id="gearBtn" aria-label="せってい（ながおしで ひらく）">
+      <span>せってい</span>
+    </button>
+    <p class="md-gear-hint" id="gearHint" role="status" hidden>ながく おして ください</p>
   </header>
 
   <p class="notice" id="notice" hidden></p>
@@ -47,6 +55,32 @@
         <div class="chars" id="chars" aria-label="もじを えらんでね"></div>
       </div>
     </section>
+
+    <!-- もじを いれる：せんせいが れんしゅう する もじを いれる。
+         いれた もじは ほぞん しない（form も name も つかわない。URL や りれきにも のこさない） -->
+    <section class="section" id="customView" role="tabpanel" aria-labelledby="tab-custom" hidden>
+      <div class="list-card custom-card">
+        <label class="custom-h" for="customInput">れんしゅう する もじを、じゅんばんに いれてください</label>
+        <p class="custom-note">ひらがな・カタカナ・すうじ（が・ぱ などの もじ、ゃ・ゅ・ょ・っ、のばす ぼう「ー」も つかえます）。20もじ まで。
+          いれた もじは この iPad に ほぞん しません。「おわる」や「もくじ」で すぐ けします。</p>
+        <div class="custom-row">
+          <input type="text" class="custom-input" id="customInput"
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                 enterkeyhint="go" maxlength="40" aria-describedby="customErr"
+                 data-1p-ignore data-lpignore="true" data-form-type="other">
+          <button type="button" class="btn" id="customClear">けす</button>
+        </div>
+        <div class="custom-preview" id="customPreview" aria-hidden="true"></div>
+        <p class="custom-err" id="customErr" role="alert" hidden></p>
+        <button type="button" class="btn start-btn" id="startBtn" disabled>はじめる</button>
+      </div>
+    </section>
+
+    <!-- いれた もじの ならびと、いま なんもじめか -->
+    <div class="seq" id="seqBar" hidden>
+      <p class="seq-count" id="seqCount"></p>
+      <ol class="seq-chars" id="seqChars"></ol>
+    </div>
 
     <!-- なぞる がめん -->
     <section class="section trace" id="traceView" hidden>
@@ -73,6 +107,19 @@
         </div>
       </div>
     </section>
+
+    <!-- さいごまで かけた -->
+    <section class="section end-view" id="endView" hidden>
+      <div class="end-card">
+        <svg class="end-hana" viewBox="0 0 109 109" aria-hidden="true" focusable="false"><g class="hana" id="endHanaG"></g></svg>
+        <p class="end-word" id="endWord" aria-hidden="true"></p>
+        <p class="end-praise" role="status">ぜんぶ かけたね！</p>
+        <div class="end-btns">
+          <button type="button" class="btn" id="againBtn">もういちど</button>
+          <button type="button" class="btn end-btn" id="endBtn">おわる</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="credit">
@@ -81,6 +128,7 @@
     から 必要な もじの 線と ばんごうの 位置を 取り出して 使っています
   </footer>
 
+  <script src="../shared/mondai.js"></script>
   <script src="./strokes.js"></script>
   <script src="./nazori.js"></script>
   <script src="../pwa.js"></script>

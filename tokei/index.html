@@ -46,7 +46,13 @@
     <section class="section" id="sec-move" role="tabpanel" aria-labelledby="tab-move">
       <div class="toolbar">
         <p class="hint">ながい はりを ゆびで うごかしてね</p>
-        <button type="button" class="btn" id="showBtn" aria-pressed="true">じこくを かくす</button>
+        <div class="toolbar-r">
+          <div class="seg" role="group" aria-label="はりの とまりかた">
+            <button type="button" class="seg-btn step-btn" data-step="1" aria-pressed="true">1ぷんずつ</button>
+            <button type="button" class="seg-btn step-btn" data-step="10" aria-pressed="false">10ぷんずつ</button>
+          </div>
+          <button type="button" class="btn" id="showBtn" aria-pressed="true">じこくを かくす</button>
+        </div>
       </div>
       <div class="stage">
         <div class="clock-box">
@@ -62,8 +68,9 @@
         <div class="seg" role="group" aria-label="むずかしさ">
           <button type="button" class="seg-btn" data-level="0" aria-pressed="true">ちょうど</button>
           <button type="button" class="seg-btn" data-level="1" aria-pressed="false">ちょうど・はん</button>
-          <button type="button" class="seg-btn" data-level="2" aria-pressed="false">5ふんごと</button>
-          <button type="button" class="seg-btn" data-level="3" aria-pressed="false">1ぷんごと</button>
+          <button type="button" class="seg-btn" data-level="2" aria-pressed="false">10ぷんごと</button>
+          <button type="button" class="seg-btn" data-level="3" aria-pressed="false">5ふんごと</button>
+          <button type="button" class="seg-btn" data-level="4" aria-pressed="false">1ぷんごと</button>
         </div>
       </div>
       <div class="quiz-body">

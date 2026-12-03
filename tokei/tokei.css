@@ -130,6 +130,7 @@ main {
   color: var(--muted);
 }
 .seg { display: flex; flex-wrap: wrap; gap: 10px; }
+.toolbar-r { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .seg-btn { padding: 8px 16px; font-size: clamp(20px, 2.6vw, 26px); min-height: 60px; }
 
 /* 時計を見せる 大きなカード */
