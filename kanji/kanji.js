@@ -672,10 +672,17 @@
 
   // おてほんを かいた 字の 位置・大きさに 合わせる 変換 { k：大きさ, dx, dy }。
   // なぞる ときは そのまま。みて かく・おぼえて かく ときは、それまでに かけた 画から もとめる
+  // u：大きさの 見つもりの あやふやさ（かけた 画が まだ せまい ところに かたまっている ときは 大きい）。
+  // ct：かけた 画の おてほんでの まんなか（そこから 遠い 画ほど、位置の ずれを 多めに ゆるす）
   function fitT() {
-    if (stage === 1 || !pairs.length) return { k: 1, dx: 0, dy: 0 };
-    var T = [], U = [], uL = 0, tL = 0;
-    pairs.forEach(function (p) { T = T.concat(p.t); U = U.concat(p.u); uL += p.uLen; tL += p.tLen; });
+    if (stage === 1 || !pairs.length) return { k: 1, dx: 0, dy: 0, u: 0, ct: null };
+    var T = [], U = [], uL = 0, tL = 0, uL2 = 0, tL2 = 0;
+    pairs.forEach(function (p) {
+      T = T.concat(p.t); U = U.concat(p.u);
+      uL += p.uLen; tL += p.tLen;
+      // 点のような 短い 画は、ゆびの ふるえで 長さが かわりやすいので、長い 画が あれば そちらで
+      if (p.tLen >= 18) { uL2 += p.uLen; tL2 += p.tLen; }
+    });
     var ct = centroid(T), cu = centroid(U);
     var num = 0, den = 0;
     for (var i = 0; i < T.length; i++) {
@@ -684,14 +691,16 @@
       den += tx * tx + ty * ty;
     }
     // 大きさは、かいた 線の 長さの ひ から。かけた 画が ひろがって いれば、位置の ずれからの 見つもりも まぜる
-    var k = clamp(uL / tL, 0.5, 1.35);
-    var spread = den / T.length;
-    if (spread > 150) {
-      var w = Math.min(0.5, (spread - 150) / 600);
+    var k = tL2 ? uL2 / tL2 : uL / tL;
+    k = clamp(k, 0.5, 1.35);
+    var spread = Math.sqrt(den / T.length);
+    if (spread > 12) {
+      var w = Math.min(0.6, (spread - 12) / 30);
       k = (1 - w) * k + w * clamp(num / den, 0.5, 1.35);
     }
     k = clamp(k, 0.5, 1.35);
-    return { k: k, dx: cu.x - k * ct.x, dy: cu.y - k * ct.y };
+    var u = clamp(0.4 - spread / 60, 0.1, 0.4) * (tL2 ? 1 : 1.25);
+    return { k: k, dx: cu.x - k * ct.x, dy: cu.y - k * ct.y, u: u, ct: ct };
   }
 
   // 1つの画と くらべる。{ ok, why（ちがう 理由）, score（小さいほど にている） }
@@ -707,7 +716,12 @@
       var cu = centroid(resample(user, 20)), ct = centroid(resample(tp, 20));
       var ox = cu.x - ct.x, oy = cu.y - ct.y;
       pen = Math.sqrt(ox * ox + oy * oy);
-      var lim = first ? 42 : 14 * k;
+      var lim = 42;
+      if (!first) {
+        // 大きさの 見つもりが あやふやな ときは、かけた 画から 遠い 画ほど 位置の ずれを 多めに ゆるす
+        var far = T.ct ? dist(centroid(s.pts), T.ct) : 0;
+        lim = 14 * k + T.u * far * k;
+      }
       if (pen > lim) return { ok: false, why: 'off', score: 999 + pen };
       tp = tp.map(function (p) { return { x: p.x + ox, y: p.y + oy }; });
     }
