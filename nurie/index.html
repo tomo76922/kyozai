@@ -83,39 +83,67 @@
 
   <!-- ぬる -->
   <main class="screen paint" id="paintEl" hidden>
+    <!-- めで ぬる：いまの だんかい（1 どこを ぬる？ → 2 なにいろ？ → 3 これで いい？） -->
+    <ol class="steps" id="steps" hidden aria-live="polite">
+      <li class="step" data-step="1"><b>1</b><span>どこを ぬる？</span></li>
+      <li class="step" data-step="2"><b>2</b><span>なにいろ？</span></li>
+      <li class="step" data-step="3"><b>3</b><span>これで いい？</span></li>
+    </ol>
+
     <div class="stage" id="stage">
-      <!-- めで ぬる：ひだり＝いろを かえる -->
+      <!-- めで ぬる：ひだりの えらぶ ボタン -->
       <div class="side side-l" id="sideL" hidden>
         <p class="side-arrow" aria-hidden="true">
           <svg viewBox="0 0 40 40"><path d="M25 8 12 20l13 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           ひだり</p>
-        <div class="ring-box">
+        <button type="button" class="choose" id="chooseL">
           <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" class="ring-bg"/><circle cx="50" cy="50" r="46" class="ring-fg" id="ringL" pathLength="1"/></svg>
-          <span class="cur-swatch" id="curSwatch"></span>
-        </div>
-        <p class="cur-name" id="curName" aria-live="polite"></p>
-        <p class="side-say">いろを かえる</p>
+          <span class="choose-face" id="faceL"></span>
+        </button>
+        <p class="choose-label" id="labelL"></p>
       </div>
 
       <div class="canvas-box" id="canvasBox">
         <svg class="pic" id="picSvg" viewBox="0 0 400 400" role="img" aria-label="ぬりえ"></svg>
+        <div class="fx" id="fx" aria-hidden="true"></div>
+        <div class="maru-pop" id="maruPop" aria-hidden="true" hidden></div>
         <p class="cam-msg" id="camMsg" role="status" hidden></p>
+        <!-- いちじ ていし -->
+        <div class="rest" id="restEl" hidden>
+          <p class="rest-title">ひと やすみ</p>
+          <button type="button" class="btn btn-main rest-btn" id="resumeBtn">つづける</button>
+        </div>
       </div>
 
-      <!-- めで ぬる：みぎ＝ひかっている ところを ぬる -->
+      <!-- めで ぬる：みぎの えらぶ ボタン -->
       <div class="side side-r" id="sideR" hidden>
         <p class="side-arrow" aria-hidden="true">みぎ
           <svg viewBox="0 0 40 40"><path d="M15 8l13 12-13 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
-        <div class="ring-box">
+        <button type="button" class="choose" id="chooseR">
           <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" class="ring-bg"/><circle cx="50" cy="50" r="46" class="ring-fg" id="ringR" pathLength="1"/></svg>
-          <span class="brush" aria-hidden="true">
-            <svg viewBox="0 0 48 48"><path d="M30 6l12 12-16 16-12-12z" fill="#fffdf7" stroke="#3d3a35" stroke-width="3" stroke-linejoin="round"/><path d="M14 22l12 12-4 4c-4 4-10 4-14 6 2-4 2-10 6-14z" id="brushTip" stroke="#3d3a35" stroke-width="3" stroke-linejoin="round"/></svg>
-          </span>
-        </div>
-        <p class="cur-name">&nbsp;</p>
-        <p class="side-say">ひかっている ところを ぬる</p>
+          <span class="choose-face" id="faceR"></span>
+        </button>
+        <p class="choose-label" id="labelR"></p>
       </div>
       <div class="cam-prev" id="camPrev" hidden></div>
+    </div>
+
+    <!-- めで ぬる：せんせい よう の 小さな ボタン -->
+    <div class="eye-bar" id="eyeBar" hidden>
+      <button type="button" class="btn small-btn" id="stepBackBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>ひとつ まえ</span>
+      </button>
+      <p class="eye-state" id="eyeState" role="status"></p>
+      <span class="timer" id="timerEl" hidden aria-hidden="true">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="ring-bg"/><circle cx="50" cy="50" r="42" class="timer-fg" id="timerFg" pathLength="1"/></svg>
+        <b id="timerText"></b>
+      </span>
+      <button type="button" class="btn small-btn" id="otherBtn" hidden>ほかの いろ</button>
+      <button type="button" class="btn small-btn" id="pauseBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
+        <span>いちじ ていし</span>
+      </button>
     </div>
 
     <div class="palette" id="palette" role="radiogroup" aria-label="いろ"></div>
@@ -194,21 +222,42 @@
     <div class="dlg set-dlg" role="dialog" aria-modal="true" aria-labelledby="setTitle">
       <p class="dlg-title" id="setTitle">せってい（せんせい よう）</p>
 
-      <h3 class="set-h">めで ぬる：ひかる はやさ（1つの ばしょが ひかる じかん）</h3>
-      <div class="opts" id="speedOpts">
-        <button type="button" class="btn opt-btn" data-speed="1.5" aria-pressed="false">はやい<small>1.5びょう</small></button>
-        <button type="button" class="btn opt-btn" data-speed="2.5" aria-pressed="false">ふつう<small>2.5びょう</small></button>
-        <button type="button" class="btn opt-btn" data-speed="4" aria-pressed="false">ゆっくり<small>4びょう</small></button>
-        <button type="button" class="btn opt-btn" data-speed="6" aria-pressed="false">とても ゆっくり<small>6びょう</small></button>
+      <h3 class="set-h">めで ぬる：えらびかた</h3>
+      <div class="opts">
+        <button type="button" class="btn opt-btn" data-pickhow="dwell" aria-pressed="false">みつめて えらぶ</button>
+        <button type="button" class="btn opt-btn" data-pickhow="long" aria-pressed="false">ながく みたほう</button>
+      </div>
+      <p class="set-note" id="pickHowNote"></p>
+
+      <h3 class="set-h">みつめて えらぶ：おなじ ほうを みつづける じかん</h3>
+      <div class="opts">
+        <button type="button" class="btn opt-btn" data-dwellsec="1" aria-pressed="false">1びょう</button>
+        <button type="button" class="btn opt-btn" data-dwellsec="1.5" aria-pressed="false">1.5びょう</button>
+        <button type="button" class="btn opt-btn" data-dwellsec="2" aria-pressed="false">2びょう</button>
+        <button type="button" class="btn opt-btn" data-dwellsec="3" aria-pressed="false">3びょう</button>
+        <button type="button" class="btn opt-btn" data-dwellsec="4" aria-pressed="false">4びょう</button>
       </div>
 
-      <h3 class="set-h">めで ぬる：みつづける じかん（みぎ・ひだりを これだけ みたら きまる）</h3>
+      <h3 class="set-h">ながく みたほう：はかる じかん</h3>
       <div class="opts">
-        <button type="button" class="btn opt-btn" data-dwell="0.5" aria-pressed="false">0.5びょう</button>
-        <button type="button" class="btn opt-btn" data-dwell="0.8" aria-pressed="false">0.8びょう</button>
-        <button type="button" class="btn opt-btn" data-dwell="1" aria-pressed="false">1びょう</button>
-        <button type="button" class="btn opt-btn" data-dwell="1.5" aria-pressed="false">1.5びょう</button>
+        <button type="button" class="btn opt-btn" data-longsec="5" aria-pressed="false">5びょう</button>
+        <button type="button" class="btn opt-btn" data-longsec="8" aria-pressed="false">8びょう</button>
+        <button type="button" class="btn opt-btn" data-longsec="10" aria-pressed="false">10びょう</button>
+        <button type="button" class="btn opt-btn" data-longsec="12" aria-pressed="false">12びょう</button>
+        <button type="button" class="btn opt-btn" data-longsec="15" aria-pressed="false">15びょう</button>
       </div>
+
+      <h3 class="set-h">なにいろ？：どちらも えらばない ときに つぎの 2しょくに かえる</h3>
+      <div class="opts">
+        <button type="button" class="btn opt-btn" data-autonext="0" aria-pressed="false">かえない</button>
+        <button type="button" class="btn opt-btn" data-autonext="6" aria-pressed="false">6びょう</button>
+        <button type="button" class="btn opt-btn" data-autonext="10" aria-pressed="false">10びょう</button>
+        <button type="button" class="btn opt-btn" data-autonext="15" aria-pressed="false">15びょう</button>
+        <button type="button" class="btn opt-btn" data-autonext="20" aria-pressed="false">20びょう</button>
+      </div>
+
+      <h3 class="set-h">めで ぬる で つかう いろ（6いろまで）<span class="set-count" id="eyeColorCount"></span></h3>
+      <div class="opts eye-colors" id="eyeColorOpts"></div>
 
       <h3 class="set-h">めで ぬる：はんだんに つかう もの</h3>
       <div class="opts">

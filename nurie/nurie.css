@@ -226,40 +226,165 @@ body.is-painting .gear { display: none; }
   white-space: nowrap;
 }
 
-/* めで ぬる：はしの 大きな 表示 */
+/* めで ぬる：いまの だんかい */
+.steps {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: clamp(6px, 1.2vw, 14px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  font-size: clamp(16px, 1.9vw, 20px);
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 999px;
+  opacity: 0.7;
+  word-break: keep-all;
+}
+.step b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 50%;
+  background: var(--card-border);
+  color: var(--text);
+}
+.step.is-now {
+  flex: 0 1 auto;
+  padding: 8px 28px;
+  font-size: clamp(28px, 4vw, 44px);
+  color: var(--text);
+  background: #fff3df;
+  border: 4px solid var(--lit);
+  opacity: 1;
+}
+.step.is-now b { background: var(--lit); color: #fff; }
+.step.is-past b { background: var(--btn-on); }
+
+/* めで ぬる：ひだり・みぎ の 大きな えらぶ ボタン */
 .side {
   flex: none;
-  width: clamp(120px, 15vw, 190px);
+  width: clamp(150px, 19vw, 250px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   padding: 10px 6px;
   background: var(--card);
   border: 3px solid var(--card-border);
-  border-radius: 24px;
+  border-radius: 28px;
   text-align: center;
 }
 .side.is-look { border-color: var(--lit); background: #fff3df; }
+.side.is-chosen { border-color: var(--gold); background: #fbe9b7; }
 .side-arrow { display: flex; align-items: center; gap: 2px; margin: 0; font-size: clamp(18px, 2vw, 22px); font-weight: 700; color: var(--muted); }
 .side-arrow svg { width: 1.6em; height: 1.6em; }
-.side-say, .side-arrow, .cur-name { word-break: keep-all; overflow-wrap: anywhere; }
-.side-say { margin: 0; font-size: clamp(16px, 1.9vw, 20px); font-weight: 700; line-height: 1.35; }
-.ring-box { position: relative; width: clamp(100px, 12.5vw, 160px); aspect-ratio: 1; }
+.side-arrow, .choose-label { word-break: keep-all; overflow-wrap: anywhere; }
+.choose {
+  position: relative;
+  width: clamp(128px, 16.5vw, 220px);
+  aspect-ratio: 1;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.choose:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
 .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring circle { fill: none; stroke-width: 7; }
+.ring circle, .timer circle { fill: none; stroke-width: 7; }
 .ring-bg { stroke: rgba(61, 58, 53, 0.12); }
 .ring-fg { stroke: var(--lit); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.cur-swatch, .brush {
+.choose-face {
   position: absolute;
-  inset: 14%;
+  inset: 13%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
-  border: 4px solid var(--ink);
+  border: 5px solid var(--ink);
+  background: var(--card);
 }
-.brush { border: none; display: flex; align-items: center; justify-content: center; }
-.brush svg { width: 80%; height: 80%; }
-.cur-name { margin: 0; font-size: clamp(22px, 2.6vw, 30px); font-weight: 700; min-height: 1.3em; }
+.choose-face svg { width: 62%; height: 62%; }
+.side.is-chosen .choose-face { box-shadow: 0 0 0 8px var(--gold); }
+.choose-label { margin: 0; font-size: clamp(22px, 2.7vw, 32px); font-weight: 700; line-height: 1.3; min-height: 2.6em; }
+
+/* めで ぬる：せんせい よう の 小さな ボタン */
+.eye-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.small-btn { min-height: 48px; padding: 4px 16px; font-size: clamp(16px, 1.8vw, 19px); background: var(--card); border-color: var(--card-border); }
+.small-btn[aria-pressed="true"] { background: var(--active); border-color: var(--active-border); }
+.eye-state { flex: 1 1 auto; margin: 0; font-size: clamp(18px, 2.2vw, 24px); font-weight: 700; text-align: center; min-width: 8em; }
+.timer { position: relative; width: 52px; height: 52px; flex: none; }
+.timer svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.timer-fg { stroke: var(--btn-border); stroke-dasharray: 1; stroke-dashoffset: 0; }
+.timer b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+
+/* いちじ ていし */
+.rest {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: rgba(243, 239, 230, 0.88);
+  border-radius: 24px;
+}
+.rest-title { margin: 0; font-size: clamp(34px, 5vw, 52px); font-weight: 700; }
+.rest-btn { min-height: 84px; padding: 8px 48px; font-size: clamp(26px, 3.4vw, 34px); }
+
+/* ぬった とき：はなまると キラキラ */
+.fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.spark {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  animation: spark 1.1s ease-out forwards;
+}
+.spark svg { width: 100%; height: 100%; }
+@keyframes spark {
+  0% { transform: translate(0, 0) scale(0.3) rotate(0); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(90deg); opacity: 0; }
+}
+.maru-pop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: clamp(120px, 22vmin, 200px);
+  height: clamp(120px, 22vmin, 200px);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.maru-pop svg { width: 100%; height: 100%; }
+
+.set-note { margin: 0; font-size: clamp(15px, 1.8vw, 18px); color: var(--muted); line-height: 1.5; }
+.set-count { margin-left: 8px; color: var(--text); }
+.eye-colors .opt-btn { gap: 8px; }
+.eye-colors i { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--ink); flex: none; }
+
 .cam-prev {
   position: absolute;
   right: 6px;
@@ -399,10 +524,10 @@ body.is-painting .home-btn { padding: 6px 16px; }
 
 /* たて むき：はしの 表示を ほそく、パレットは 7こずつ 2だん */
 @media (max-aspect-ratio: 1/1) {
-  .side { width: clamp(92px, 12vw, 120px); justify-content: flex-start; padding-top: 24px; }
-  .side-arrow { flex-direction: column; }
-  .ring-box { width: clamp(80px, 10.5vw, 104px); }
-  .cur-name { font-size: clamp(18px, 2.4vw, 24px); }
+  .side { width: clamp(118px, 17vw, 150px); }
+  .choose { width: clamp(104px, 15vw, 136px); }
+  .choose-label { font-size: clamp(18px, 2.6vw, 24px); }
+  .step:not(.is-now) span { display: none; }
   .palette { display: grid; grid-template-columns: repeat(7, auto); justify-content: center; gap: 10px 12px; }
   .pal { width: clamp(56px, 8.4vw, 80px); height: clamp(56px, 8.4vw, 80px); }
 }
@@ -420,6 +545,7 @@ body.is-painting .home-btn { padding: 6px 16px; }
   .back-btn span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .spark { animation-duration: 0.01s; }
   .hm-line { animation: none; stroke-dashoffset: 0; }
   .pal { transition: none; }
 }
