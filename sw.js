@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v46';
+var CACHE_VERSION = 'v52';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -90,6 +90,12 @@ var ASSETS = [
   './nazori/nazori.css',
   './nazori/strokes.js',
   './nazori/nazori.js',
+  // かんじれんしゅう（書き順と 読みの データ kanji/data/ は 下の KANJI_CACHE に 入れる）
+  './kanji/',
+  './kanji/index.html',
+  './kanji/kanji.css',
+  './kanji/list.js',
+  './kanji/kanji.js',
   // しんけいすいじゃく
   './shinkei/',
   './shinkei/index.html',
@@ -114,6 +120,12 @@ var ASSETS = [
   './shogi/shogi.css',
   './shogi/rules.js',
   './shogi/shogi.js',
+  // おうむがえし
+  './oumu/',
+  './oumu/index.html',
+  './oumu/oumu.css',
+  './oumu/animal.js',
+  './oumu/oumu.js',
   // ぬりえ
   './nurie/',
   './nurie/index.html',
@@ -168,6 +180,31 @@ var SHISEN_ASSETS = [
 ];
 function isShisen(url) { return new URL(url).pathname.indexOf(SHISEN_DIR) !== -1; }
 
+// かんじれんしゅうの 書き順と 読みの データ（学年ごと。ぜんぶで 約1MB）。
+// 大きいので ASSETS には 入れず、その 学年を はじめて ひらいた ときに べつの 保存場所に 入れる。
+// そのあとは オフラインでも 動き、教材の 版（CACHE_VERSION）を 上げても 取り直さない。
+// kanji/data/ の ファイルを 作りなおした ときだけ、KANJI_CACHE の 名前を 変えてください。
+var KANJI_CACHE = 'kyozai-kanji-data-1';
+var KANJI_DIR = '/kanji/data/';
+function isKanjiData(url) { return new URL(url).pathname.indexOf(KANJI_DIR) !== -1; }
+
+self.addEventListener('message', function (event) {
+  if (!event.data || event.data.type !== 'cache-kanji') return;
+  var g = Number(event.data.grade);
+  if (!(g >= 1 && g <= 6)) return;
+  var full = new URL('./kanji/data/g' + g + '.json', self.registration.scope).href;
+  event.waitUntil(
+    caches.open(KANJI_CACHE).then(function (cache) {
+      return cache.match(full).then(function (hit) {
+        if (hit) return;
+        return fetch(full, { cache: 'reload' }).then(function (res) {
+          if (res && res.ok) return cache.put(full, res);
+        }).catch(function () {});
+      });
+    })
+  );
+});
+
 self.addEventListener('message', function (event) {
   if (!event.data || event.data.type !== 'cache-shisen') return;
   event.waitUntil(
@@ -209,6 +246,10 @@ self.addEventListener('activate', function (event) {
         if (key.indexOf('kyozai-shisen-') === 0 && key !== SHISEN_CACHE) {
           return caches.delete(key);
         }
+        // かんじの データも、名前が 変わった（データを 作りなおした）ときだけ けす
+        if (key.indexOf('kyozai-kanji-data-') === 0 && key !== KANJI_CACHE) {
+          return caches.delete(key);
+        }
       }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -240,7 +281,7 @@ function networkFirst(request) {
       key.search = '';
       key.hash = '';
       var copy = res.clone();
-      caches.open(isShisen(request.url) ? SHISEN_CACHE : CACHE_NAME).then(function (cache) { cache.put(key.href, copy); });
+      caches.open(isShisen(request.url) ? SHISEN_CACHE : (isKanjiData(request.url) ? KANJI_CACHE : CACHE_NAME)).then(function (cache) { cache.put(key.href, copy); });
     }
     return res;
   }).catch(function () {
@@ -256,6 +297,17 @@ self.addEventListener('fetch', function (event) {
   // しせん用の 大きな ファイルは、保存してあれば それを つかう（中身は 版の 名前で きまっている）
   if (isShisen(req.url)) {
     event.respondWith(caches.open(SHISEN_CACHE).then(function (cache) {
+      var key = new URL(req.url);
+      key.search = '';
+      key.hash = '';
+      return cache.match(key.href).then(function (hit) { return hit || networkFirst(req); });
+    }));
+    return;
+  }
+
+  // かんじの データも、保存してあれば それを つかう（中身は KANJI_CACHE の 名前で きまっている）
+  if (isKanjiData(req.url)) {
+    event.respondWith(caches.open(KANJI_CACHE).then(function (cache) {
       var key = new URL(req.url);
       key.search = '';
       key.hash = '';
