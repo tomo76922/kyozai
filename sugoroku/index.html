@@ -54,12 +54,39 @@
       </div>
     </section>
 
+    <!-- とちゅうの ゲーム（この iPad に 保存してある とき） -->
+    <section class="resume" id="resumeCard" hidden aria-labelledby="hResume">
+      <h2 class="resume-h" id="hResume">とちゅうの ゲームが あるよ</h2>
+      <div class="resume-who" id="resumeWho"></div>
+      <button type="button" class="btn go-btn resume-btn" id="contBtn">つづきから</button>
+    </section>
+
     <section class="sec" aria-labelledby="hWho">
       <h2 class="sec-h" id="hWho">あそぶ ひと</h2>
       <div class="whos" id="whos" role="group" aria-labelledby="hWho"></div>
     </section>
 
+    <section class="sec" aria-labelledby="hCpu">
+      <h2 class="sec-h" id="hCpu">コンピュータ</h2>
+      <div class="whos cpus" id="cpus" role="group" aria-labelledby="hCpu"></div>
+    </section>
+
+    <section class="sec" aria-labelledby="hHow">
+      <h2 class="sec-h" id="hHow">ゆびの ほかに</h2>
+      <div class="hows" role="group" aria-labelledby="hHow">
+        <button type="button" class="choice how" id="howKoe" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <span class="how-t"><b>こえで</b><span>サイコロを ふる</span></span>
+        </button>
+        <button type="button" class="choice how" id="howMe" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="how-t"><b>めで</b><span>わかれみちを えらぶ</span></span>
+        </button>
+      </div>
+    </section>
+
     <button type="button" class="btn go-btn" id="goBtn">はじめる</button>
+    <p class="note" id="newNote" hidden>はじめると、とちゅうの ゲームは きえます</p>
   </main>
 
   <!-- あそぶ がめん -->
@@ -73,11 +100,12 @@
       <div class="legend" id="legend" aria-label="マスの いみ"></div>
       <!-- 分かれ道（横の らんの 上に 出す。地図は 見えたまま） -->
       <div class="choice-layer" id="choiceLayer" hidden>
-        <p class="choice-title">どっちに いく？</p>
+        <p class="choice-title" id="choiceTitle">どっちに いく？</p>
         <div class="choice-btns">
           <button type="button" class="way-btn way-left" id="wayL"></button>
           <button type="button" class="way-btn way-right" id="wayR"></button>
         </div>
+        <p class="eye-state" id="eyeState" hidden><span class="eye-bar"><span class="eye-fill" id="eyeFill"></span></span><span id="eyeText"></span></p>
       </div>
     </aside>
   </main>
@@ -88,6 +116,7 @@
       <span class="dice-who" id="diceWho"></span>
       <span class="dice-box" id="diceBox"></span>
       <span class="dice-text" id="diceText">タップして サイコロを ふろう</span>
+      <span class="koe-meter" id="koeMeter" hidden aria-hidden="true"><span class="koe-fill" id="koeFill"></span><span class="koe-line" id="koeLine"></span></span>
     </button>
   </div>
 
@@ -129,6 +158,7 @@
   <div class="layer quit-layer" id="quitLayer" hidden>
     <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="quitTitle">
       <p class="dlg-title" id="quitTitle">やめる？</p>
+      <p class="dlg-sub">やめても、つぎに「つづきから」で あそべるよ</p>
       <div class="dlg-btns">
         <button type="button" class="btn btn-main" id="resumeBtn">つづける</button>
         <button type="button" class="btn" id="quitStartBtn">はじめの がめん</button>
@@ -137,9 +167,25 @@
     </div>
   </div>
 
+  <!-- マイクの せつめい -->
+  <div class="layer quit-layer" id="micAsk" hidden>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="micTitle">
+      <p class="dlg-title" id="micTitle">マイクを つかいます</p>
+      <p class="dlg-sub">こえで サイコロを ふる ために、iPad の マイクで こえの 大きさだけを はかります。こえは ろくおんも ほぞんも せず、どこにも おくりません。</p>
+      <p class="dlg-err" id="micErr" hidden></p>
+      <div class="dlg-btns">
+        <button type="button" class="btn" id="micNoBtn">やめる</button>
+        <button type="button" class="btn btn-main" id="micOkBtn">マイクを つかう</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="toast" id="toast" role="status" hidden></p>
   <div class="fx" id="fx" aria-hidden="true"></div>
 
   <script src="../shared/mondai.js"></script>
+  <script src="../shared/koe-switch.js"></script>
+  <script src="../shared/shisen.js"></script>
   <script src="./art.js"></script>
   <script src="./map.js"></script>
   <script src="./sound.js"></script>

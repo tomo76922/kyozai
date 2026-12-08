@@ -362,7 +362,7 @@ body.is-playing .title { font-size: clamp(22px, 2.6vw, 30px); }
   border: 4px solid var(--active-border);
   border-radius: 24px;
 }
-.choice-title { margin: 0; text-align: center; font-size: clamp(28px, 3.4vw, 38px); font-weight: 700; }
+.choice-title { margin: 0; text-align: center; font-size: clamp(24px, 2.7vw, 34px); font-weight: 700; }
 .choice-btns { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
 .way-btn {
   display: flex;
@@ -575,4 +575,140 @@ body.is-playing .title { font-size: clamp(22px, 2.6vw, 30px); }
   .piece.is-turn .piece-ring, .hi { animation: none; }
   .dice-box.is-rolling { animation: none; }
   .msg-card, .msg-stamp, .dice-num { animation: none; }
+}
+
+/* ===== 2回め：コンピュータ・こえ・め・つづきから ===== */
+
+/* コンピュータの コマ（右下に 小さな パソコンの しるし） */
+.token { position: relative; overflow: visible; }
+.token > svg:first-child { border-radius: 50%; overflow: hidden; }
+.token .cpu-mark {
+  position: absolute;
+  right: -8px;
+  bottom: -6px;
+  width: 52%;
+  height: 52%;
+}
+.token.mini .cpu-mark { right: -6px; bottom: -4px; }
+.cpu-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  font-size: 0.68em;
+  font-weight: 700;
+  vertical-align: 0.15em;
+  color: #fff;
+  background: #7a746a;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* はじめの がめん */
+.cpus .choice { min-height: 100px; }
+.choice:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
+.who-none { font-size: 30px; font-weight: 700; color: var(--muted); line-height: 44px; }
+.hows { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(10px, 2vw, 18px); }
+.how { flex-direction: row; gap: 14px; min-height: 96px; }
+.how > svg { width: 46px; height: 46px; flex: none; color: var(--muted); }
+.how[aria-pressed="true"] > svg { color: var(--text); }
+.how-t { display: flex; flex-direction: column; align-items: flex-start; }
+.how-t b { font-size: clamp(24px, 3vw, 30px); }
+.how-t span { font-size: clamp(16px, 1.9vw, 19px); color: var(--muted); }
+.how[aria-pressed="true"] .how-t b::after { content: " ✓"; }
+.resume {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 16px 20px 20px;
+  background: #fbf0cc;
+  border: 4px solid #d9b850;
+  border-radius: 28px;
+}
+.resume-h { margin: 0; font-size: clamp(24px, 3vw, 30px); }
+.resume-who { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 18px; }
+.resume-course { width: 100%; margin: 0; text-align: center; font-size: 20px; font-weight: 700; color: var(--muted); }
+.resume-p { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700; }
+.resume-p .token.mini { margin-left: 0; }
+.resume-btn { background: #f5e2a0; border-color: #c9a434; }
+.start .note { margin: -10px 0 0; font-size: 16px; color: var(--muted); }
+
+/* サイコロ：コンピュータ・こえの メーター */
+.dice-btn.is-cpu { cursor: default; }
+.dice-btn.is-cpu:active { transform: none; }
+.dice-who .cpu-tag { font-size: 0.55em; }
+.koe-meter {
+  position: relative;
+  display: block;
+  width: min(520px, 70vw);
+  height: 22px;
+  background: #fffdf7;
+  border: 3px solid var(--pc);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.koe-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--pc);
+  opacity: 0.55;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.koe-meter.is-over .koe-fill { opacity: 0.9; }
+.koe-line { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #3d3a35; }
+
+/* 分かれ道：コンピュータ・めで */
+.choice-layer.is-cpu .way-btn { cursor: default; }
+.way-btn.is-picked { background: #fff6dc; transform: scale(1.04); box-shadow: 0 0 0 6px rgba(227, 180, 63, 0.6); }
+.way-btn.is-look { background: #fff6dc; box-shadow: 0 0 0 8px rgba(227, 180, 63, 0.7); }
+/* めで えらぶ ときは、ボタンを 画面の 左はしと 右はしに 大きく ならべる（地図は 上に 見える） */
+.choice-layer.is-eye {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 30;
+  height: min(52vh, 480px);
+  padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border-radius: 28px 28px 0 0;
+  border-width: 4px 0 0;
+  box-shadow: 0 -6px 0 rgba(61, 58, 53, 0.15);
+}
+.choice-layer.is-eye .choice-btns { gap: 30vw; }
+.eye-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 700;
+}
+.eye-bar { flex: 1 1 auto; height: 14px; background: #fffdf7; border: 2px solid var(--card-border); border-radius: 999px; overflow: hidden; }
+.eye-fill { display: block; height: 100%; background: var(--active-border); transform-origin: left center; transform: scaleX(0); }
+
+/* ダイアログの 文・おしらせ */
+.dlg-sub { margin: 0; font-size: clamp(18px, 2.2vw, 21px); line-height: 1.6; color: var(--text); }
+.dlg-err { margin: 0; font-size: 18px; font-weight: 700; color: #b3401f; }
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 50;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 12px 24px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(61, 58, 53, 0.92);
+  border-radius: 999px;
+}
+
+/* せってい */
+.set-th { align-items: center; }
+.set-th-v { min-width: 3em; text-align: center; font-size: 28px; }
+.set-gap { margin-top: 14px; }
+
+@media (max-width: 700px) {
+  .hows { grid-template-columns: 1fr; }
 }

@@ -1,6 +1,8 @@
 // とちぎ たびすごろく
 // ・サイコロを ふって、でんしゃで とちぎけんの 駅を たびしながら ゴールを めざす。お金は 使わない
-// ・あそぶ 人は 1〜4人。名前は 入れず、色と どうぶつの コマで 区別する
+// ・あそぶ 人は 1〜4人。名前は 入れず、色と どうぶつの コマで 区別する。たりない ときは コンピュータの コマを 入れられる
+// ・サイコロは ゆびの ほかに こえ（shared/koe-switch.js）でも ふれる。分かれ道は め（shared/shisen.js）でも えらべる
+// ・とちゅうで やめても、この iPad に 保存して つづきから あそべる
 // ・駅に とまると、その 地域の 名産品を 大きく 出して 読み上げ、スタンプが もらえる（勝ち負けには 関係ない）
 // ・地図・駅・マスは map.js、絵は art.js、音は sound.js
 // ・記録や せっていは この iPad の中（ブラウザの保存領域）にだけ 保存する
@@ -9,11 +11,14 @@
 
   var A = window.SugoArt, M = window.SugoMap, SND = window.SugoSound;
   var STORE_KEY = 'sugoroku-v1';
+  var SAVE_KEY = 'sugoroku-save-v1';   // とちゅうの ゲーム
   var NUM = ['', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく'];
   var RANK = ['', 'いちばん', 'にばん', 'さんばん', 'よんばん'];
 
   // ---------- 保存（せってい） ----------
-  var pref = { sound: true, bgm: true, players: 2, start: 'utsunomiya', goal: 'nikko' };
+  // players：あそぶ 人の 数／cpus：コンピュータの 数／koe：こえで サイコロ／me：めで 分かれ道
+  // meSec：めで えらぶ ときに はかる 秒数／meShow：見ている ほうを 光らせる
+  var pref = { sound: true, bgm: true, players: 2, cpus: 0, koe: false, me: false, meSec: 5, meShow: true, start: 'utsunomiya', goal: 'nikko' };
   (function () {
     try {
       var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
@@ -21,6 +26,11 @@
       if (typeof d.sound === 'boolean') pref.sound = d.sound;
       if (typeof d.bgm === 'boolean') pref.bgm = d.bgm;
       if (d.players >= 1 && d.players <= 4) pref.players = d.players | 0;
+      if (d.cpus >= 0 && d.cpus <= 3) pref.cpus = Math.min(d.cpus | 0, 4 - pref.players);
+      pref.koe = d.koe === true;
+      pref.me = d.me === true;
+      if ([3, 5, 8].indexOf(d.meSec) >= 0) pref.meSec = d.meSec;
+      if (typeof d.meShow === 'boolean') pref.meShow = d.meShow;
       if (M.STATIONS[d.start]) pref.start = d.start;
       if (M.STATIONS[d.goal] && d.goal !== pref.start) pref.goal = d.goal;
     } catch (e) {}
@@ -106,9 +116,18 @@
   // ---------- コマ・人 ----------
   function who(p) { return A.ANIMALS[p.animal]; }
   function whoText(p) { return who(p).color + 'の ' + who(p).name; }
+  var CPU_MARK = '<svg class="cpu-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="#fffdf7" stroke="#3d3a35" stroke-width="2.2"/><path d="M9 20h6M12 16v4" stroke="#3d3a35" stroke-width="2.2" stroke-linecap="round"/><circle cx="9" cy="10" r="1.6" fill="#3d3a35"/><circle cx="15" cy="10" r="1.6" fill="#3d3a35"/></svg>';
   function token(p, cls) {
     var a = who(p);
-    return '<span class="token ' + (cls || '') + '" style="--pc:' + a.fill + ';--pl:' + a.light + '">' + A.animal(p.animal) + '</span>';
+    return '<span class="token ' + (cls || '') + (p.cpu ? ' is-cpu' : '') + '" style="--pc:' + a.fill + ';--pl:' + a.light + '">' + A.animal(p.animal) + (p.cpu ? CPU_MARK : '') + '</span>';
+  }
+  function cpuTag(p) { return p.cpu ? '<span class="cpu-tag">コンピュータ</span>' : ''; }
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { t.hidden = true; }, 3500);
   }
 
   // ---------- はじめの がめん ----------
@@ -121,6 +140,7 @@
     $('startName').textContent = s.kana;
     $('goalName').textContent = g.kana;
   }
+  var cpusEl = $('cpus');
   function renderWhos() {
     var h = '';
     for (var n = 1; n <= 4; n++) {
@@ -130,21 +150,195 @@
         '<span class="who-pics">' + pics + '</span><span class="choice-name">' + n + 'にん</span></button>';
     }
     whosEl.innerHTML = h;
+    // コンピュータ（あわせて 4つまで）
+    h = '';
+    for (var c = 0; c <= 3; c++) {
+      var ok = pref.players + c <= 4;
+      var cp = '';
+      for (var j = 0; j < c; j++) cp += token({ animal: (pref.players + j) % 4, cpu: true }, 'mini');   // えらべない ときも 絵は 出す
+      h += '<button type="button" class="choice who cpu" data-c="' + c + '" aria-pressed="' + (c === pref.cpus) + '"' + (ok ? '' : ' disabled') + '>' +
+        '<span class="who-pics">' + (c ? cp : '<span class="who-none">―</span>') + '</span><span class="choice-name">' + (c ? c + 'こ' : 'なし') + '</span></button>';
+    }
+    cpusEl.innerHTML = h;
+    $('howKoe').setAttribute('aria-pressed', String(pref.koe));
+    $('howMe').setAttribute('aria-pressed', String(pref.me));
   }
   whosEl.addEventListener('click', function (e) {
     var b = e.target.closest('.who');
     if (!b) return;
     pref.players = Number(b.getAttribute('data-n'));
+    pref.cpus = Math.min(pref.cpus, 4 - pref.players);
     savePref();
     renderWhos();
     SND.unlock();
     SND.fx('turn');
   });
+  cpusEl.addEventListener('click', function (e) {
+    var b = e.target.closest('.cpu');
+    if (!b || b.disabled) return;
+    pref.cpus = Number(b.getAttribute('data-c'));
+    savePref();
+    renderWhos();
+    SND.unlock();
+    SND.fx('turn');
+  });
+  $('howKoe').addEventListener('click', function () {
+    if (!pref.koe && !(window.KoeSwitch && KoeSwitch.isSupported())) { toast('この ブラウザでは マイクが つかえません'); return; }
+    pref.koe = !pref.koe; savePref(); renderWhos(); SND.unlock(); SND.fx('turn');
+  });
+  $('howMe').addEventListener('click', function () {
+    if (!pref.me && !(window.Shisen && Shisen.isSupported())) { toast('この ブラウザでは カメラが つかえません'); return; }
+    pref.me = !pref.me; savePref(); renderWhos(); SND.unlock(); SND.fx('turn');
+  });
   $('goBtn').addEventListener('click', function () {
     SND.unlock();
     unlockSpeech();
-    startGame();
+    prepareInputs(function () { startGame(null); });
   });
+  $('contBtn').addEventListener('click', function () {
+    SND.unlock();
+    unlockSpeech();
+    var sv = loadSave();
+    if (!sv) { renderResume(); toast('つづきが よみこめませんでした'); return; }
+    prepareInputs(function () { startGame(sv); });
+  });
+
+  // ---------- とちゅうの ゲームの 保存（この iPad の中だけ） ----------
+  // 保存するのは 駅・コマの 位置・スタンプ・じゅんばん だけ（名前などは ない）
+  function saveGame() {
+    if (!G || G.over) return;
+    var d = {
+      v: 1, start: G.board.start, goal: G.board.goal, turn: G.turn, finished: G.finished, koe: G.koe, me: G.me,
+      players: G.players.map(function (p) {
+        return { animal: p.animal, cpu: !!p.cpu, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
+      })
+    };
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) {}
+  }
+  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+  // 読みこんで、いまの ばんで つかえるか たしかめる（教材が 新しく なって マスが かわった ときは つかわない）
+  function loadSave() {
+    try {
+      var d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      if (!d || d.v !== 1 || !M.STATIONS[d.start] || !M.STATIONS[d.goal] || !Array.isArray(d.players) || !d.players.length || d.players.length > 4) return null;
+      var board = M.build(d.start, d.goal);
+      if (board.start !== d.start || board.goal !== d.goal) return null;
+      var ok = d.players.every(function (p) {
+        if (!Array.isArray(p.trail) || !p.trail.length || p.trail[0] !== board.start) return false;
+        for (var i = 0; i < p.trail.length; i++) {
+          if (!board.squares[p.trail[i]]) return false;
+          if (i && board.squares[p.trail[i - 1]].next.indexOf(p.trail[i]) < 0) return false;
+        }
+        return A.ANIMALS[p.animal] && Array.isArray(p.stamps) && p.stamps.every(function (k) { return !!M.STATIONS[k]; });
+      });
+      if (!ok || !(d.turn >= 0 && d.turn < d.players.length) || d.players.every(function (p) { return p.done; })) return null;
+      d.board = board;
+      return d;
+    } catch (e) { return null; }
+  }
+  function renderResume() {
+    var sv = loadSave();
+    $('resumeCard').hidden = !sv;
+    $('newNote').hidden = !sv;
+    if (!sv) { clearSave(); return; }
+    $('resumeWho').innerHTML =
+      '<p class="resume-course">' + esc(M.STATIONS[sv.start].kana) + ' → ' + esc(M.STATIONS[sv.goal].kana) + '</p>' +
+      sv.players.map(function (p) {
+        var at = p.done ? 'ゴール' : (function () {
+          var id = p.trail[p.trail.length - 1], sq = sv.board.squares[id], n = 0;
+          while (sq.kind !== 'station' && n < 12) { id = sq.next[0]; sq = sv.board.squares[id]; n++; }
+          return (sq.station === id && p.trail[p.trail.length - 1] === id ? '' : '→ ') + M.STATIONS[sq.station].kana;
+        })();
+        return '<span class="resume-p">' + token(p, 'mini') + '<span>' + esc(at) + '</span></span>';
+      }).join('');
+  }
+
+  // ---------- こえで サイコロ（shared/koe-switch.js） ----------
+  // マイクは 声の 大きさだけを はかる（録音も 保存も しない）
+  var KS = window.KoeSwitch || null;
+  var koe = null;
+  var koeWaiter = null;      // こえを まっている ときの つづき
+  if (KS && KS.isSupported()) {
+    koe = KS.create({
+      threshold: KS.loadSettings().threshold,
+      cooldown: KS.loadSettings().cooldown,
+      onTrigger: function () { if (koeWaiter) { var f = koeWaiter; koeWaiter = null; f(); } },
+      onLevel: showLevel,
+      onStop: function () { showLevel(0, koe.getThreshold()); }
+    });
+    koe.enabled = false;
+  }
+  var meterLast = -1;
+  function showLevel(level, th) {
+    var v = Math.round(level * 50) / 50;
+    if (v === meterLast) return;
+    meterLast = v;
+    $('koeFill').style.transform = 'scaleX(' + v + ')';
+    $('koeMeter').classList.toggle('is-over', level >= th);
+  }
+  function placeLine() {
+    if (koe) $('koeLine').style.left = (koe.getThreshold() * 100).toFixed(1) + '%';
+  }
+  var micExplained = false, micNext = null;
+  function askMic(next, errMsg) {
+    micNext = next;
+    $('micErr').hidden = !errMsg;
+    $('micErr').textContent = errMsg || '';
+    $('micOkBtn').textContent = errMsg ? 'もういちど ためす' : 'マイクを つかう';
+    $('micAsk').hidden = false;
+  }
+  $('micNoBtn').addEventListener('click', function () { $('micAsk').hidden = true; micNext = null; });
+  $('micOkBtn').addEventListener('click', function () {
+    micExplained = true;
+    var fn = micNext;
+    SND.unlock();
+    koe.start().then(function () {
+      $('micAsk').hidden = true;
+      micNext = null;
+      placeLine();
+      if (fn) fn();
+    }, function (err) { askMic(fn, KS.errorMessage(err)); });
+  });
+
+  // ---------- めで 分かれ道（shared/shisen.js） ----------
+  // カメラの 映像は ページの 中だけで つかい、保存も 送信も しない
+  var eye = window.Shisen && Shisen.isSupported() ? Shisen.create({}) : null;
+  var calibrated = false;
+  function useCam(next) {
+    eye.setSource(Shisen.loadSettings().source);
+    Shisen.explain({
+      eye: eye,
+      purpose: 'わかれみちを えらぶ',
+      onOk: function () {
+        if (calibrated && eye.canJudge()) { next(); return; }
+        Shisen.calibrate(eye, {
+          speak: true,
+          onDone: function () { calibrated = true; next(); },
+          onCancel: function () { if (eye.isRunning() && !G) eye.stop(); }
+        });
+      }
+    });
+  }
+
+  // はじめる まえに マイク・カメラの じゅんびを する（タップの 中で よぶ）
+  function prepareInputs(next) {
+    function afterKoe() {
+      if (pref.me && eye) useCam(next);
+      else next();
+    }
+    if (pref.koe && koe) {
+      if (koe.isRunning()) { afterKoe(); return; }
+      if (!micExplained) { askMic(afterKoe); return; }
+      koe.start().then(function () { placeLine(); afterKoe(); }, function (err) { askMic(afterKoe, KS.errorMessage(err)); });
+      return;
+    }
+    afterKoe();
+  }
+  function stopInputs() {
+    koeWaiter = null;
+    if (koe) { koe.enabled = false; if (koe.isRunning()) koe.stop(); }
+    if (eye) { eye.showPreview(null); if (eye.isRunning()) eye.stop(); }
+  }
 
   // ---------- 先生用の せってい（スタートと ゴール） ----------
   var setSec = document.createElement('section');
@@ -163,11 +357,53 @@
       group('start', pref.start, pref.goal) +
       '<h3 class="md-set-h set-h2">ゴールの えき</h3>' +
       group('goal', pref.goal, pref.start) +
-      '<div class="set-row"><button type="button" class="md-set-wait" id="setReset">はじめに もどす（うつのみや → にっこう）</button></div>';
+      '<div class="set-row"><button type="button" class="md-set-wait" id="setReset">はじめに もどす（うつのみや → にっこう）</button></div>' +
+      // こえ
+      '<h3 class="md-set-h set-h2">こえで サイコロ</h3>' +
+      '<p class="md-set-note">この 大きさを こえた こえで サイコロを ふります（ほかの 教材と 共通の せってい）。数が 小さい ほど 小さな こえで ふれます。まわりの 音で かってに ふれる ときは 大きく して ください。</p>' +
+      '<div class="md-set-waits set-th"><button type="button" class="md-set-wait" data-th="-1">ちいさい こえでも</button>' +
+      '<b class="set-th-v">' + Math.round((koe ? koe.getThreshold() : (KS ? KS.loadSettings().threshold : 0.5)) * 100) + '</b>' +
+      '<button type="button" class="md-set-wait" data-th="1">おおきい こえだけ</button></div>' +
+      // め
+      '<h3 class="md-set-h set-h2">めで わかれみち</h3>' +
+      '<p class="md-set-note">わかれみちで、ひだりと みぎを みていた じかんを はかり、ながく みていた ほうに すすみます。はかる じかん：</p>' +
+      '<div class="md-set-waits">' + [3, 5, 8].map(function (v) {
+        return '<button type="button" class="md-set-wait" data-mesec="' + v + '" aria-pressed="' + (pref.meSec === v) + '">' + v + 'びょう</button>';
+      }).join('') + '</div>' +
+      '<p class="md-set-note set-gap">みている ほうの ボタンを ひからせる：</p>' +
+      '<div class="md-set-waits"><button type="button" class="md-set-wait" data-meshow="1" aria-pressed="' + pref.meShow + '">ひからせる</button>' +
+      '<button type="button" class="md-set-wait" data-meshow="0" aria-pressed="' + !pref.meShow + '">ひからせない</button></div>' +
+      (window.Shisen ? '<p class="md-set-note set-gap">「あわせる」で 1つの まるを みる じかん：</p><div class="md-set-waits" data-ss-row>' +
+        Shisen.CAL_SECS.map(function (v) { return '<button type="button" class="md-set-wait" data-ss-cal="' + v + '">' + v + 'びょう</button>'; }).join('') + '</div>' +
+        '<div class="set-row"><button type="button" class="md-set-wait" id="setEyeTest">しせんテスト</button></div>' : '');
+    if (window.Shisen && Shisen.renderCalButtons) Shisen.renderCalButtons();
   }
   setSec.mondaiRender = renderSettings;
   setSec.addEventListener('click', function (e) {
-    if (e.target.closest('#setReset')) {
+    var t = e.target;
+    if (t.closest('[data-ss-cal]')) return;   // shisen.js が 保存する
+    var th = t.closest('[data-th]');
+    if (th) {
+      if (!KS) return;
+      var cur = koe ? koe.getThreshold() : KS.loadSettings().threshold;
+      var v = Math.min(0.9, Math.max(0.1, Math.round((cur + 0.05 * Number(th.getAttribute('data-th'))) * 100) / 100));
+      if (koe) koe.setThreshold(v);
+      KS.saveSettings({ threshold: v });
+      renderSettings();
+      return;
+    }
+    var ms = t.closest('[data-mesec]');
+    if (ms) { pref.meSec = Number(ms.getAttribute('data-mesec')); savePref(); renderSettings(); return; }
+    var sh = t.closest('[data-meshow]');
+    if (sh) { pref.meShow = sh.getAttribute('data-meshow') === '1'; savePref(); renderSettings(); return; }
+    if (t.closest('#setEyeTest')) {
+      if (!eye) { toast('この ブラウザでは カメラが つかえません'); return; }
+      useCam(function () {
+        Shisen.openTest(eye, { speak: true, onClose: function () { if (!G && eye.isRunning()) eye.stop(); } });
+      });
+      return;
+    }
+    if (t.closest('#setReset')) {
       pref.start = 'utsunomiya'; pref.goal = 'nikko';
     } else {
       var b = e.target.closest('.set-st');
@@ -366,7 +602,7 @@
     plistEl.innerHTML = G.players.map(function (q, i) {
       return '<li class="pl' + (i === G.turn && !G.over ? ' is-turn' : '') + (q.done ? ' is-done' : '') + '" style="--pc:' + who(q).fill + ';--pl:' + who(q).light + '">' +
         token(q) +
-        '<span class="pl-main"><b class="pl-name">' + esc(whoText(q)) + '</b>' +
+        '<span class="pl-main"><b class="pl-name">' + esc(whoText(q)) + cpuTag(q) + '</b>' +
         '<span class="pl-where">' + esc(placeText(q)) + '</span></span>' +
         (q.rest ? '<span class="pl-tag">やすみ</span>' : '') +
         '<span class="pl-stamp" aria-label="スタンプ ' + q.stamps.length + 'こ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>' + q.stamps.length + '</span>' +
@@ -405,7 +641,7 @@
       msgSkip = end;
       var t0 = Date.now();
       say(opts.say || '').then(function () {
-        var rest = Math.max(600, (opts.min || 2200) - (Date.now() - t0));
+        var rest = G && G.fast ? 500 : Math.max(600, (opts.min || 2200) - (Date.now() - t0));
         setTimeout(end, rest);
       }, function () { end(); });
     }).then(function () { live(g); });
@@ -421,23 +657,45 @@
   var diceLayer = $('diceLayer'), diceBtn = $('diceBtn'), diceBox = $('diceBox'), diceText = $('diceText');
   var diceWaiter = null;
   diceBtn.addEventListener('click', function () {
-    if (!diceWaiter) return;
+    if (!diceWaiter || diceBtn.classList.contains('is-cpu')) return;
     var f = diceWaiter; diceWaiter = null;
     SND.unlock(); unlockSpeech();
     f();
   });
-  async function rollDice(p) {
+  // announce：「〇〇の ばん」の 読み上げ（おわってから こえを きく・コンピュータが ふる）
+  async function rollDice(p, announce) {
     var g = G;
     var a = who(p);
-    $('diceWho').innerHTML = token(p, 'dice-token') + '<span>' + esc(whoText(p)) + 'の ばん</span>';
+    var useKoe = !p.cpu && G.koe && koe && koe.isRunning();
+    $('diceWho').innerHTML = token(p, 'dice-token') + '<span>' + esc(whoText(p)) + 'の ばん</span>' + cpuTag(p);
     diceBtn.style.setProperty('--pc', a.fill);
     diceBtn.style.setProperty('--pl', a.light);
     diceBox.innerHTML = dieSvg(5);
     diceBox.className = 'dice-box';
-    diceText.textContent = 'タップして サイコロを ふろう';
+    diceText.textContent = p.cpu ? 'コンピュータが ふるよ' : useKoe ? 'タップ か こえで サイコロを ふろう' : 'タップして サイコロを ふろう';
     diceBtn.classList.remove('is-rolled');
+    diceBtn.classList.toggle('is-cpu', !!p.cpu);
+    $('koeMeter').hidden = !useKoe;
     diceLayer.hidden = false;
-    await new Promise(function (res) { diceWaiter = res; });
+    await new Promise(function (res) {
+      diceWaiter = res;
+      var go = function () {
+        if (G !== g || diceWaiter !== res) return;
+        if (p.cpu) {
+          setTimeout(function () { if (diceWaiter === res) { diceWaiter = null; res(); } }, 900);
+        } else if (useKoe) {
+          // 読み上げが おわってから きく（iPad の 声を ひろわない ように）
+          koe.ignoreFor(500);
+          koe.enabled = true;
+          SND.duck(true);
+          koeWaiter = function () { if (diceWaiter === res) { diceWaiter = null; res(); } };
+        }
+      };
+      Promise.resolve(announce).then(go, go);
+    });
+    koeWaiter = null;
+    if (koe) koe.enabled = false;
+    $('koeMeter').hidden = true;
     live(g);
     hush();
     diceText.textContent = 'コロコロ…';
@@ -466,7 +724,7 @@
   var wayWaiter = null;
   [wayL, wayR].forEach(function (b) {
     b.addEventListener('click', function () {
-      if (!wayWaiter) return;
+      if (!wayWaiter || choiceLayer.classList.contains('is-cpu')) return;
       var f = wayWaiter; wayWaiter = null;
       f(b === wayL ? 0 : 1);
     });
@@ -495,27 +753,87 @@
       '<span class="way-pic">' + A.item(st.items[0]) + '</span>' +
       '<span class="way-st">' + esc(st.kana) + ' の ほう</span>';
   }
+  // めで えらぶ：ひだり・みぎを 見ていた 時間を たして、ながく 見ていた ほうに きめる（どっちかな と 同じ かんがえかた）
+  var EM = { raf: 0 };
+  function eyeMeasure(onPick) {
+    var T = pref.meSec, el = 0, L = 0, R = 0, last = performance.now(), msg = '';
+    var fill = $('eyeFill'), txt = $('eyeText');
+    $('eyeState').hidden = false;
+    function setMsg(m) { if (m !== msg) { msg = m; txt.textContent = m; } }
+    function tick(t) {
+      EM.raf = requestAnimationFrame(tick);
+      var dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
+      last = t;
+      if (!eye || !eye.isRunning()) { setMsg('カメラが とまったよ。ゆびで えらんでね'); return; }
+      var st = eye.getStatus();
+      if (st === 'loading') { setMsg('じゅんびしています…'); return; }
+      el += dt;
+      var d = st === 'ok' ? eye.getDir() : null;
+      if (d === 'left') L += dt; else if (d === 'right') R += dt;
+      if (pref.meShow) { wayL.classList.toggle('is-look', d === 'left'); wayR.classList.toggle('is-look', d === 'right'); }
+      setMsg(st === 'dark' ? 'へやを あかるく してね' : st === 'noface' ? 'かおが みえないよ' : 'いきたい ほうを みてね  ' + Math.max(0, Math.ceil(T - el)));
+      fill.style.transform = 'scaleX(' + Math.min(1, el / T) + ')';
+      if (el >= T) {
+        // どちらも みじかい・ちがいが すくない ときは きめずに もういちど
+        var min = Math.min(1.2, T * 0.3);
+        if (Math.max(L, R) >= min && Math.abs(L - R) >= Math.min(0.8, T * 0.15)) {
+          stopEye();
+          onPick(L > R ? 0 : 1);
+        } else {
+          el = 0; L = 0; R = 0;
+          say('もういちど みてね').catch(function () {});
+        }
+      }
+    }
+    EM.raf = requestAnimationFrame(tick);
+  }
+  function stopEye() {
+    cancelAnimationFrame(EM.raf);
+    EM.raf = 0;
+    $('eyeState').hidden = true;
+    wayL.classList.remove('is-look');
+    wayR.classList.remove('is-look');
+  }
   async function chooseWay(p, sq) {
     var g = G;
     var ws = waysOf(sq);
+    var useEye = !p.cpu && G.me && eye && eye.isRunning();
     wayL.innerHTML = wayHtml(ws[0], 'l');
     wayR.innerHTML = wayHtml(ws[1], 'r');
+    wayL.classList.remove('is-picked'); wayR.classList.remove('is-picked');
     highlightWays(ws);
+    choiceLayer.classList.toggle('is-eye', !!useEye);
+    choiceLayer.classList.toggle('is-cpu', !!p.cpu);
+    $('choiceTitle').textContent = p.cpu ? 'コンピュータが えらぶよ' : useEye ? 'どっちに いく？ みて えらんでね' : 'どっちに いく？';
     choiceLayer.hidden = false;
     SND.fx('choose');
-    var sayP = say('わかれみち だよ。ひだりは ' + M.STATIONS[ws[0].station].kana + '、みぎは ' + M.STATIONS[ws[1].station].kana + '。どっちに いく？').catch(function () {});
-    var pickI = await new Promise(function (res) { wayWaiter = res; });
+    var sayP = say('わかれみち だよ。ひだりは ' + M.STATIONS[ws[0].station].kana + '、みぎは ' + M.STATIONS[ws[1].station].kana + '。どっちに いく？');
+    var pickI = await new Promise(function (res) {
+      wayWaiter = res;
+      var go = function () {
+        if (G !== g || wayWaiter !== res) return;
+        if (p.cpu) {
+          setTimeout(function () { if (wayWaiter === res) { wayWaiter = null; res(Math.random() < 0.5 ? 0 : 1); } }, 700);
+        } else if (useEye) {
+          eyeMeasure(function (i) { if (wayWaiter === res) { wayWaiter = null; res(i); } });
+        }
+      };
+      sayP.then(go, go);
+    });
+    stopEye();
     live(g);
     hush();
-    void sayP;
+    (pickI === 0 ? wayL : wayR).classList.add('is-picked');
+    SND.fx('turn');
+    say((pickI === 0 ? 'ひだり' : 'みぎ') + '。' + M.STATIONS[ws[pickI].station].kana + 'の ほうに いくよ').catch(function () {});
+    await wait(1100);
     choiceLayer.hidden = true;
     highlightWays(null);
-    SND.fx('turn');
     return ws[pickI].first;
   }
 
   // ---------- うごく ----------
-  function stepDelay() { return reduced ? 260 : 430; }
+  function stepDelay() { return G && G.fast ? 200 : reduced ? 260 : 430; }
   async function moveForward(p, n) {
     var g = G;
     for (var i = 0; i < n; i++) {
@@ -622,6 +940,7 @@
     var g = G;
     while (true) {
       live(g);
+      saveGame();   // ばんの はじめに 保存（とちゅうで やめても ここから つづけられる）
       var p = G.players[G.turn];
       renderSide();
       drawPieces();
@@ -634,9 +953,10 @@
         while (again) {
           again = false;
           SND.fx('turn');
-          say(whoText(p) + 'さんの ばん だよ').catch(function () {});
+          var ann = say(whoText(p) + 'さんの ばん だよ' + (p.cpu ? '。コンピュータが ふるよ' : ''));
+          ann.catch(function () {});
           await wait(G.players.length > 1 ? 900 : 300);
-          var n = await rollDice(p);
+          var n = await rollDice(p, ann);
           await moveForward(p, n);
           var res = null;
           if (p.pos === G.board.goal) res = 'goal';
@@ -648,18 +968,30 @@
       }
       live(g);
       if (G.players.every(function (q) { return q.done; })) { finish(); return; }
+      // 人が みんな ゴールして コンピュータだけ のこった ときも さいごまで つづける（はやく すすむ）
+      G.fast = G.players.every(function (q) { return q.done || q.cpu; });
       // つぎの 人（ゴールした 人は とばす）
       do { G.turn = (G.turn + 1) % G.players.length; } while (G.players[G.turn].done);
     }
   }
 
-  function startGame() {
-    var board = M.build(pref.start, pref.goal);
-    var players = [];
-    for (var i = 0; i < pref.players; i++) {
-      players.push({ animal: i, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
+  // sv：つづきから の とき（loadSave の 結果）
+  function startGame(sv) {
+    var board, players, turn = 0, finished = 0;
+    if (sv) {
+      board = sv.board;
+      players = sv.players.map(function (q) {
+        return { animal: q.animal, cpu: !!q.cpu, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
+      });
+      turn = sv.turn; finished = sv.finished | 0;
+    } else {
+      board = M.build(pref.start, pref.goal);
+      players = [];
+      for (var i = 0; i < pref.players + pref.cpus; i++) {
+        players.push({ animal: i, cpu: i >= pref.players, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
+      }
     }
-    G = { board: board, players: players, turn: 0, finished: 0, over: false };
+    G = { board: board, players: players, turn: turn, finished: finished, over: false, koe: pref.koe && !!koe && koe.isRunning(), me: pref.me && !!eye && eye.isRunning() };
     drawMap(board);
     startEl.hidden = true;
     playEl.hidden = false;
@@ -669,11 +1001,14 @@
     SND.bgm(pref.bgm);
     renderSide();
     drawPieces();
+    if (sv) say('つづきから はじめるよ').catch(function () {});
     turnLoop().catch(function (e) { if (e !== STOP) console.error(e); });
   }
   function stopGame() {
     G = null;
     hush();
+    stopEye();
+    stopInputs();
     diceWaiter = null; wayWaiter = null; msgSkip = null;
     ['diceLayer', 'choiceLayer', 'msgLayer', 'bookLayer', 'resultLayer', 'quitLayer'].forEach(function (id) { $(id).hidden = true; });
     SND.bgm(false);
@@ -687,6 +1022,7 @@
     document.body.classList.remove('is-playing');
     renderCourse();
     renderWhos();
+    renderResume();
   }
   // ゲームの 途中は、新しい 版への 自動の 再読み込みを しない（pwa.js が 見る）
   window.kyozaiBusy = function () { return !!G && !G.over; };
@@ -700,13 +1036,16 @@
   }
   function finish() {
     G.over = true;
+    clearSave();
+    stopEye();
+    stopInputs();
     renderSide();
     var list = G.players.slice().sort(function (a, b) { return a.rank - b.rank; });
     $('resultTitle').textContent = G.players.length === 1 ? 'ゴール！' : 'みんな ゴール！';
     $('resultList').innerHTML = list.map(function (p) {
       return '<li class="res" style="--pc:' + who(p).fill + ';--pl:' + who(p).light + '">' +
         '<div class="res-head">' + (G.players.length > 1 ? '<span class="res-rank">' + p.rank + '<small>ばん</small></span>' : '') +
-        token(p) + '<b class="res-name">' + esc(whoText(p)) + '</b>' +
+        token(p) + '<b class="res-name">' + esc(whoText(p)) + cpuTag(p) + '</b>' +
         '<span class="res-count">スタンプ <b>' + p.stamps.length + '</b>こ</span></div>' +
         '<div class="res-stamps">' + stampRow(p) + '</div></li>';
     }).join('');
@@ -718,7 +1057,10 @@
       ? 'おつかれさま。スタンプを ' + first.stamps.length + 'こ あつめたよ'
       : 'みんな ゴール！ いちばんは ' + whoText(first) + 'さん。あつめた スタンプを みてみよう').catch(function () {});
   }
-  $('againBtn').addEventListener('click', function () { stopGame(); SND.unlock(); unlockSpeech(); startGame(); });
+  $('againBtn').addEventListener('click', function () {
+    stopGame(); SND.unlock(); unlockSpeech();
+    prepareInputs(function () { startGame(null); });
+  });
   $('toStartBtn').addEventListener('click', toStart);
 
   // ---------- スタンプちょう ----------
@@ -801,6 +1143,7 @@
 
   renderCourse();
   renderWhos();
+  renderResume();
   renderSoundBtns();
 
   // テスト用（画面の 確認に つかう）
