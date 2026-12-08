@@ -28,7 +28,13 @@
     // ---------- レーン ----------
     var lanes;
     if (it.keys) {
-      lanes = o.noteNames.map(function (nm, i) { return { label: nm, sound: i, color: o.keyColors[i] }; });
+      // その 曲で つかう 高さだけ けんばんを ならべる（ドから 上の ドは いつも 出す）
+      var lo = Math.min(0, o.song.lo), hi = Math.max(7, o.song.hi);
+      lanes = [];
+      for (var st = lo; st <= hi; st++) {
+        lanes.push({ label: global.Oto.stepName(st), sound: st, color: o.keyColors[((st % 7) + 7) % 7], oct: st < 0 ? 'low' : st > 7 ? 'high' : '' });
+      }
+      var laneBase = lo;
     } else if (it.id === 'taiko') {
       lanes = TAIKO;
     } else {
@@ -40,7 +46,7 @@
     o.song.notes.forEach(function (n) {
       if (L.gap && n.beat - lastBeat < L.gap) return;   // やさしい：あいだを あけて、同時に 見える 丸は 1つだけ
       lastBeat = n.beat;
-      var lane = it.keys ? n.deg : it.id === 'taiko' ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
+      var lane = it.keys ? n.step - laneBase : it.id === 'taiko' ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
       if (lane < 0 || lane >= lanes.length) return;
       notes.push({ t: n.beat * spb, lane: lane, el: null, hit: false, gone: false });
     });
@@ -56,14 +62,13 @@
     // 伴奏（はくごと）
     var backs = [];
     for (var b = 0; b < o.song.beats; b++) {
-      var bn = o.song.bassNotes[Math.floor(b / 2)];
-      backs.push({ t: b * spb, root: bn ? bn.root : 'ド', strong: b % 2 === 0 });
+      backs.push({ t: b * spb, root: global.Oto.rootAt(o.song, b), strong: b % (o.song.unit || 2) === 0 });
     }
 
     // ---------- 画面 ----------
     var box = o.box;
     box.innerHTML = '';
-    box.className = 'game game-' + it.id + ' lanes-' + lanes.length;
+    box.className = 'game game-' + it.id + ' lanes-' + lanes.length + (lanes.length > 9 ? ' lanes-many' : '');
     box.style.setProperty('--accent', it.color);
     var bar = document.createElement('div');
     bar.className = 'g-bar';
@@ -82,7 +87,7 @@
       laneEls.push(le);
       var k = document.createElement('button');
       k.type = 'button';
-      k.className = 'g-key';
+      k.className = 'g-key' + (ln.oct ? ' is-' + ln.oct : '');
       k.style.setProperty('--c', ln.color);
       k.setAttribute('aria-label', it.name + ' ' + ln.label);
       if (lanes.length === 1) k.innerHTML = '<span class="g-key-art">' + o.art + '</span><span class="g-key-name">' + ln.label + '</span>';

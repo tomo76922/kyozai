@@ -621,6 +621,8 @@ body[data-play="end"] .half .half-ring, body[data-play="end"] .half .half-name, 
 .g-key-art svg { height: 100%; width: auto; max-height: 130px; }
 .lanes-1 .g-key { flex-direction: row; justify-content: center; gap: 20px; padding: 8px 20px; background: color-mix(in srgb, var(--c) 45%, #fffdf7); }
 .lanes-1 .g-key-name { font-size: clamp(28px, 4vw, 44px); }
+.lanes-many .g-key-name { font-size: clamp(15px, 1.9vw, 26px); padding: 2px 3px; }
+.lanes-many .g-key { padding-left: 2px; padding-right: 2px; border-width: 3px; }
 .lanes-1 .g-key-art { flex: 0 0 auto; height: 100%; }
 .g-key.is-next { transform: translateY(-6px) scale(1.05); box-shadow: 0 0 0 5px #fffdf7, 0 0 0 10px var(--gold), 0 0 26px rgba(224, 169, 42, 0.8); z-index: 1; }
 .g-key.is-hit { animation: keyhit 0.22s ease-out; }
@@ -684,6 +686,49 @@ body[data-play="end"] .half .half-ring, body[data-play="end"] .half .half-name, 
 .ot-ring { fill: none; stroke: #ffd43b; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
 body.is-onetouch { overflow: hidden; }
 @keyframes ot-pop { 0% { transform: scale(0.82); opacity: 0.4; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
+
+/* ---------- 曲を えらぶ（songpick.js） ---------- */
+.sp { display: flex; flex-direction: column; gap: 10px; }
+.sp-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-tab {
+  min-height: 48px;
+  padding: 4px 16px;
+  font: inherit;
+  font-size: clamp(17px, 2vw, 20px);
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border: 3px solid var(--card-border);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.sp-tab[aria-selected="true"] { color: var(--text); background: var(--card); border-color: var(--active-border); }
+.sp-tab-fav { color: #b57a00; }
+.sp-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.sp-item { display: inline-flex; align-items: stretch; }
+.sp-item .sp-song { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.sp-star {
+  min-width: 52px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 24px;
+  color: #b9b1a2;
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+  cursor: pointer;
+}
+.sp-star[aria-pressed="true"] { color: #e0a92a; }
+.sp-now { margin: 0; font-size: clamp(16px, 1.9vw, 19px); color: var(--muted); }
+.sp-tab:focus-visible, .sp-star:focus-visible { outline: 4px solid var(--active-border); outline-offset: 2px; }
+
+/* ひくい ド より 下・上の ド より 上の けんばん（その 曲で つかう ときだけ 出る） */
+.g-key.is-low { filter: brightness(0.86); }
+.g-key.is-high { filter: brightness(1.08) saturate(0.85); }
+.g-key.is-low .g-key-name::after, .g-key.is-high .g-key-name::before { content: "・"; display: block; line-height: 0.6; font-size: 0.8em; }
+.half-keys i.is-low { filter: brightness(0.86); }
+.half-keys i.is-high { filter: brightness(1.08) saturate(0.85); }
 
 /* スタート・カウントダウン・おしまい */
 .center-layer {
