@@ -60,15 +60,24 @@
     if (!api.inst(cfg.inst)) cfg.inst = api.INSTS[0].id;
     cfg.song = songOf(cfg.song).id;
     var ib = $('otInsts');
-    api.INSTS.forEach(function (it) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn opt-btn ot-inst';
-      b.setAttribute('data-ot-inst', it.id);
-      b.style.setProperty('--accent', it.color);
-      b.innerHTML = api.ART[it.id] + '<span>' + it.name + '</span>';
-      b.addEventListener('click', function () { cfg.inst = it.id; save(); render(); Oto.unlock(); Oto.play(it.id, 0, null, 0.6); });
-      ib.appendChild(b);
+    // なかま（けんばん・ふく・げん・たたく）ごとに ならべる
+    (api.GROUPS || [['all', '']]).forEach(function (g) {
+      if (g[1]) {
+        var lab = document.createElement('span');
+        lab.className = 'ot-group';
+        lab.textContent = g[1];
+        ib.appendChild(lab);
+      }
+      api.INSTS.filter(function (it) { return g[0] === 'all' || it.group === g[0]; }).forEach(function (it) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn opt-btn ot-inst';
+        b.setAttribute('data-ot-inst', it.id);
+        b.style.setProperty('--accent', it.color);
+        b.innerHTML = api.ART[it.id] + '<span>' + it.name + '</span>';
+        b.addEventListener('click', function () { cfg.inst = it.id; save(); render(); Oto.unlock(); Oto.play(it.id, 0, null, 0.6); });
+        ib.appendChild(b);
+      });
     });
     songPick = SongPick.mount($('otSongs'), { get: function () { return cfg.song; }, set: function (id) { cfg.song = id; save(); render(); } });
     each('[data-ot-unit]', function (b) { b.addEventListener('click', function () { cfg.unit = b.getAttribute('data-ot-unit'); save(); render(); }); });
@@ -101,12 +110,10 @@
   function sound(i, ms) {
     var n = P.song.notes[i], it = P.it, parts = [];
     if (it.keys) {
-      var base = it.id === 'piano' ? 261.63 : 523.25;
-      var f = base * Math.pow(2, Oto.stepSemi(n.step) / 12);
-      parts.push(Oto.hold(it.id === 'piano' ? 'piano' : 'mokkin', f, ms, it.id === 'piano' ? 0.42 : 0.45));
+      parts.push(Oto.hold(it.id, Oto.noteFreq(it.id, n.step), ms, it.id === 'mokkin' ? 0.45 : 0.42));
     } else {
       // 音の 高さが ない がっき：その がっきの 音と、メロディを やさしく 小さく
-      var s = it.id === 'taiko' ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
+      var s = it.twoLane ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
       Oto.play(it.id, s, ms);
       parts.push(Oto.hold('soft', n.freq, ms, 0.12));
     }

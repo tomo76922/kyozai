@@ -11,13 +11,33 @@
 
   // ---------- がっき ----------
   var KEY_COLORS = ['#ef7f78', '#f4a45c', '#f1cf48', '#86c873', '#62bddb', '#7f9de6', '#ae8ade', '#ef7f78'];
+  // group：けんばん（kenban）・ふく（fuku）・げん（gen）・たたく（tataku）
+  // keys：音の 高さが ある（けんばんで ひく）。look：けんばんの 見た目（piano／bars＝木や 金ぞくの 板）
+  // 音の 高さが ない がっき：sounds＝2つの 音、jiyu＝めで じゆうで 見つづけた ときの かわりかた（alt：ドン→ドン→カッ／rate：高さ／dyn：大きい・小さい）、
+  // twoLane：おとゲームで 2本の レーン
+  var GROUPS = [['kenban', 'けんばん'], ['fuku', 'ふく'], ['gen', 'げん'], ['tataku', 'たたく']];
   var INSTS = [
-    { id: 'piano', name: 'ピアノ', keys: true, color: '#8fb4d6' },
-    { id: 'mokkin', name: 'もっきん', keys: true, color: '#e0a24f' },
-    { id: 'taiko', name: 'たいこ', color: '#e07a6a', sounds: ['ドン', 'カッ'] },
-    { id: 'suzu', name: 'すず', color: '#e3c06a', sounds: ['シャン', 'シャラシャラ'] },
-    { id: 'castanet', name: 'カスタネット', color: '#d98aa0', sounds: ['タン', 'タタン'] },
-    { id: 'triangle', name: 'トライアングル', color: '#9fc0d8', sounds: ['チーン', 'チリリリ'] }
+    { id: 'piano', name: 'ピアノ', group: 'kenban', keys: true, look: 'piano', color: '#8fb4d6' },
+    { id: 'organ', name: 'オルガン', group: 'kenban', keys: true, look: 'piano', color: '#b39ad8' },
+    { id: 'mokkin', name: 'もっきん', group: 'kenban', keys: true, look: 'bars', color: '#e0a24f' },
+    { id: 'tekkin', name: 'てっきん', group: 'kenban', keys: true, look: 'bars', color: '#a9b4c2' },
+    { id: 'marimba', name: 'マリンバ', group: 'kenban', keys: true, look: 'bars', color: '#c98f5f' },
+    { id: 'recorder', name: 'リコーダー', group: 'fuku', keys: true, look: 'piano', color: '#d9c08a' },
+    { id: 'harmonica', name: 'ハーモニカ', group: 'fuku', keys: true, look: 'piano', color: '#9fc0d8' },
+    { id: 'flute', name: 'フルート', group: 'fuku', keys: true, look: 'piano', color: '#a8c7c0' },
+    { id: 'guitar', name: 'ギター', group: 'gen', keys: true, look: 'piano', color: '#e0a24f' },
+    { id: 'harp', name: 'ハープ', group: 'gen', keys: true, look: 'piano', color: '#e3c06a' },
+    { id: 'violin', name: 'バイオリン', group: 'gen', keys: true, look: 'piano', color: '#c97a5a' },
+    { id: 'koto', name: 'こと', group: 'gen', keys: true, look: 'piano', color: '#b9a07a' },
+    { id: 'taiko', name: 'たいこ', group: 'tataku', color: '#e07a6a', sounds: ['ドン', 'カッ'], jiyu: 'alt', twoLane: true },
+    { id: 'wadaiko', name: 'わだいこ', group: 'tataku', color: '#c8553d', sounds: ['ドーン', 'カッ'], jiyu: 'alt', twoLane: true },
+    { id: 'suzu', name: 'すず', group: 'tataku', color: '#e3c06a', sounds: ['シャン', 'シャラシャラ'], jiyu: 'rate' },
+    { id: 'castanet', name: 'カスタネット', group: 'tataku', color: '#d98aa0', sounds: ['タン', 'タタン'], jiyu: 'dyn' },
+    { id: 'triangle', name: 'トライアングル', group: 'tataku', color: '#9fc0d8', sounds: ['チーン', 'チリリリ'], jiyu: 'rate' },
+    { id: 'tambourine', name: 'タンバリン', group: 'tataku', color: '#e7a6b8', sounds: ['パン', 'シャラシャラ'], jiyu: 'dyn' },
+    { id: 'maracas', name: 'マラカス', group: 'tataku', color: '#86c873', sounds: ['シャッ', 'シャカシャカ'], jiyu: 'dyn' },
+    { id: 'cymbal', name: 'シンバル', group: 'tataku', color: '#d9b45a', sounds: ['ジャーン', 'チッ'], jiyu: 'rate' },
+    { id: 'handbell', name: 'ハンドベル', group: 'tataku', keys: true, look: 'bars', color: '#e0c36a' }
   ];
   // うすい 色（ピアノの けんばん）
   function pastel(hex) {
@@ -41,16 +61,16 @@
       var deg = BOUNCE[i % BOUNCE.length];
       return { sound: deg, label: Oto.NOTE_NAMES[deg], color: KEY_COLORS[deg], key: deg };
     }
-    if (it.id === 'suzu' || it.id === 'triangle') {
+    if (it.jiyu === 'rate') {
       var r = i % RATES.length;
       return { sound: 0, rate: RATES[r], label: it.sounds[0], level: LEVELS[r] };
     }
-    if (it.id === 'taiko') {
+    if (it.jiyu === 'alt') {
       var t = i % 3;
-      return { sound: t === 2 ? 1 : 0, label: t === 2 ? 'カッ' : 'ドン' };
+      return { sound: t === 2 ? 1 : 0, label: it.sounds[t === 2 ? 1 : 0] };
     }
-    // カスタネット：大きい 音と 小さい 音を 順番に
-    return i % 2 === 0 ? { sound: 0, scale: 1, label: 'タン', size: 'big' } : { sound: 0, scale: 0.4, label: 'タン', size: 'small' };
+    // カスタネット など：大きい 音と 小さい 音を 順番に
+    return i % 2 === 0 ? { sound: 0, scale: 1, label: it.sounds[0], size: 'big' } : { sound: 0, scale: 0.4, label: it.sounds[0], size: 'small' };
   }
 
   var ART = {
@@ -97,6 +117,93 @@
       '<path d="M64 52 92 34" stroke="#8d98a5" stroke-width="4.5" stroke-linecap="round"/>' +
       '</svg>'
   };
+  // ふえた がっきの 絵（オリジナル。ページの 中で かく）
+  var S = ' stroke="#3d3a35" stroke-width="3" stroke-linejoin="round"';
+  function svg(inner) { return '<svg viewBox="0 0 100 100" aria-hidden="true">' + inner + '</svg>'; }
+  ART.organ = svg(
+    '<rect x="14" y="10" width="72" height="44" rx="6" fill="#8a6f58"' + S + '/>' +
+    [24, 34, 44, 56, 66, 76].map(function (x, i) { var h = [26, 32, 36, 36, 32, 26][i]; return '<rect x="' + (x - 3) + '" y="' + (50 - h) + '" width="6" height="' + h + '" rx="3" fill="#d9c08a" stroke="#3d3a35" stroke-width="2"/>'; }).join('') +
+    '<rect x="8" y="54" width="84" height="34" rx="5" fill="#6b5442"' + S + '/>' +
+    '<rect x="14" y="60" width="72" height="20" fill="#fffdf7" stroke="#3d3a35" stroke-width="2"/>' +
+    '<path d="M24.3 60v20M34.6 60v20M44.9 60v20M55.1 60v20M65.4 60v20M75.7 60v20" stroke="#3d3a35" stroke-width="1.6"/>' +
+    '<g fill="#3d3a35"><rect x="21" y="60" width="6" height="11"/><rect x="31.5" y="60" width="6" height="11"/><rect x="52" y="60" width="6" height="11"/><rect x="62.3" y="60" width="6" height="11"/><rect x="72.6" y="60" width="6" height="11"/></g>');
+  ART.tekkin = svg(
+    '<path d="M8 40 92 46M8 66 92 60" stroke="#6b7480" stroke-width="5" stroke-linecap="round"/>' +
+    [0, 1, 2, 3, 4, 5].map(function (i) { var h = 48 - i * 5, x = 11 + i * 13.5, y = 53 - h / 2; return '<rect x="' + x + '" y="' + y + '" width="10.5" height="' + h + '" rx="2" fill="' + (i % 2 ? '#c9d2dc' : '#dfe6ee') + '" stroke="#3d3a35" stroke-width="2.5"/><circle cx="' + (x + 5.25) + '" cy="' + (y + 5) + '" r="1.6" fill="#3d3a35"/>'; }).join('') +
+    '<path d="M62 14 84 86" stroke="#c99b6a" stroke-width="3.5" stroke-linecap="round"/><circle cx="60" cy="10" r="6" fill="#fffdf7" stroke="#3d3a35" stroke-width="2.5"/>');
+  ART.marimba = svg(
+    [0, 1, 2, 3, 4, 5].map(function (i) { var x = 12 + i * 13.5, h = 30 - i * 2; return '<rect x="' + (x + 2.5) + '" y="52" width="5.5" height="' + (36 - i * 4) + '" rx="2.5" fill="#b8bcc4" stroke="#3d3a35" stroke-width="2"/>' + '<rect x="' + x + '" y="' + (38 - h / 2 + 8) + '" width="10.5" height="' + h + '" rx="2.5" fill="' + ['#a8673e', '#b5744a', '#a8673e', '#b5744a', '#a8673e', '#b5744a'][i] + '" stroke="#3d3a35" stroke-width="2.5"/>'; }).join('') +
+    '<path d="M10 48h82" stroke="#6b5442" stroke-width="4" stroke-linecap="round"/>' +
+    '<path d="M70 6 52 30" stroke="#c99b6a" stroke-width="3" stroke-linecap="round"/><circle cx="72" cy="5" r="5" fill="#e3c06a" stroke="#3d3a35" stroke-width="2.5"/>');
+  ART.recorder = svg(
+    '<g transform="rotate(35 50 50)">' +
+    '<path d="M44 6h12l-1 10h-10z" fill="#e8dcc0"' + S + '/>' +
+    '<rect x="44" y="16" width="12" height="70" rx="5" fill="#f1e4c4"' + S + '/>' +
+    '<path d="M45 86h10l3 8H42z" fill="#e8dcc0"' + S + '/>' +
+    '<rect x="47" y="20" width="6" height="4" rx="1" fill="#3d3a35"/>' +
+    [34, 42, 50, 58, 66, 74].map(function (y) { return '<circle cx="50" cy="' + y + '" r="2.6" fill="#3d3a35"/>'; }).join('') + '</g>');
+  ART.harmonica = svg(
+    '<rect x="8" y="34" width="84" height="32" rx="6" fill="#dfe6ee"' + S + '/>' +
+    '<rect x="8" y="34" width="84" height="10" rx="5" fill="#b8c2ce" stroke="#3d3a35" stroke-width="2.5"/>' +
+    '<rect x="8" y="56" width="84" height="10" rx="5" fill="#b8c2ce" stroke="#3d3a35" stroke-width="2.5"/>' +
+    [16, 24, 32, 40, 48, 56, 64, 72, 80].map(function (x) { return '<rect x="' + (x - 2) + '" y="46" width="4" height="8" rx="1.5" fill="#3d3a35"/>'; }).join(''));
+  ART.flute = svg(
+    '<g transform="rotate(-18 50 50)">' +
+    '<rect x="4" y="45" width="92" height="10" rx="5" fill="#dfe6ee"' + S + '/>' +
+    '<ellipse cx="18" cy="45" rx="4" ry="2.5" fill="#3d3a35"/>' +
+    [40, 50, 60, 70, 80].map(function (x) { return '<circle cx="' + x + '" cy="50" r="3.4" fill="#b8c2ce" stroke="#3d3a35" stroke-width="2"/>'; }).join('') +
+    '<path d="M34 50h52" stroke="#9aa6b4" stroke-width="1.5"/></g>');
+  ART.guitar = svg(
+    '<g transform="rotate(-35 50 50)">' +
+    '<rect x="45" y="4" width="10" height="44" rx="2" fill="#8a6f58"' + S + '/>' +
+    '<path d="M50 44c-14 0-18 8-14 16-8 4-8 20 4 26 6 3 14 3 20 0 12-6 12-22 4-26 4-8 0-16-14-16z" fill="#e0a24f"' + S + '/>' +
+    '<circle cx="50" cy="62" r="6" fill="#5a4636" stroke="#3d3a35" stroke-width="2"/>' +
+    '<rect x="42" y="76" width="16" height="4" rx="1.5" fill="#5a4636"/>' +
+    '<path d="M48 8v70M52 8v70" stroke="#fffdf7" stroke-width="0.9"/></g>');
+  ART.harp = svg(
+    '<path d="M24 88 22 14c18 0 30 8 40 18 10 10 18 12 22 10L80 88z" fill="#e3c06a"' + S + '/>' +
+    '<path d="M28 84 27 22c14 2 24 9 32 17 9 9 15 12 18 12l-3 33z" fill="#fffdf7" stroke="#3d3a35" stroke-width="2"/>' +
+    [36, 44, 52, 60, 68].map(function (x, i) { return '<path d="M' + x + ' ' + (26 + i * 5) + 'V84" stroke="#c97a5a" stroke-width="1.6"/>'; }).join('') +
+    '<rect x="18" y="84" width="66" height="8" rx="3" fill="#b5744a"' + S + '/>');
+  ART.violin = svg(
+    '<g transform="rotate(-25 50 50)">' +
+    '<rect x="46" y="4" width="8" height="30" rx="2" fill="#5a4636"' + S + '/>' +
+    '<path d="M50 30c-12 0-16 6-13 13-6 3-7 9-5 14-6 4-6 14 2 20 8 6 24 6 32 0 8-6 8-16 2-20 2-5 1-11-5-14 3-7-1-13-13-13z" fill="#c97a5a"' + S + '/>' +
+    '<path d="M42 54c0-4 2-6 2-8M58 54c0-4-2-6-2-8" fill="none" stroke="#3d3a35" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<rect x="44" y="64" width="12" height="3" rx="1" fill="#3d3a35"/></g>' +
+    '<path d="M14 90 90 30" stroke="#8a6f58" stroke-width="3" stroke-linecap="round"/><path d="M17 87 88 31" stroke="#fffdf7" stroke-width="1"/>');
+  ART.koto = svg(
+    '<g transform="rotate(-20 50 50)">' +
+    '<rect x="4" y="38" width="92" height="24" rx="8" fill="#b9a07a"' + S + '/>' +
+    [42, 46, 50, 54, 58].map(function (y) { return '<path d="M8 ' + y + 'H92" stroke="#fffdf7" stroke-width="1.2"/>'; }).join('') +
+    [[26, 42], [38, 46], [50, 50], [62, 54], [74, 58]].map(function (p) { return '<path d="M' + (p[0] - 3) + ' ' + (p[1] + 3) + 'l3-6 3 6z" fill="#fffdf7" stroke="#3d3a35" stroke-width="1.6"/>'; }).join('') + '</g>');
+  ART.wadaiko = svg(
+    '<path d="M22 88 30 70M78 88 70 70" stroke="#6b5442" stroke-width="5" stroke-linecap="round"/>' +
+    '<ellipse cx="50" cy="50" rx="32" ry="28" fill="#8a4a2e"' + S + '/>' +
+    '<ellipse cx="42" cy="50" rx="18" ry="25" fill="#f3e3c3" stroke="#3d3a35" stroke-width="3"/>' +
+    [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { var a = i / 8 * Math.PI * 2; return '<circle cx="' + (42 + Math.cos(a) * 19.5).toFixed(1) + '" cy="' + (50 + Math.sin(a) * 26.5).toFixed(1) + '" r="1.8" fill="#3d3a35"/>'; }).join('') +
+    '<path d="M70 10 50 40M86 16 58 44" stroke="#c99b6a" stroke-width="5" stroke-linecap="round"/>');
+  ART.tambourine = svg(
+    '<circle cx="50" cy="50" r="34" fill="#fffdf7" stroke="#3d3a35" stroke-width="3"/>' +
+    '<circle cx="50" cy="50" r="34" fill="none" stroke="#e7a6b8" stroke-width="9"/>' +
+    '<circle cx="50" cy="50" r="38.5" fill="none" stroke="#3d3a35" stroke-width="2.5"/><circle cx="50" cy="50" r="29.5" fill="none" stroke="#3d3a35" stroke-width="2.5"/>' +
+    [0, 1, 2, 3, 4, 5].map(function (i) { var a = i / 6 * Math.PI * 2 + 0.3; var x = (50 + Math.cos(a) * 34).toFixed(1), y = (50 + Math.sin(a) * 34).toFixed(1); return '<ellipse cx="' + x + '" cy="' + y + '" rx="5" ry="3.4" fill="#e3c06a" stroke="#3d3a35" stroke-width="2" transform="rotate(' + (i * 60 + 17 + 90) + ' ' + x + ' ' + y + ')"/>'; }).join(''));
+  ART.maracas = svg(
+    '<path d="M40 56 30 90" stroke="#c99b6a" stroke-width="7" stroke-linecap="round"/><path d="M62 56 72 90" stroke="#c99b6a" stroke-width="7" stroke-linecap="round"/>' +
+    '<ellipse cx="38" cy="36" rx="18" ry="22" fill="#e07a6a"' + S + ' transform="rotate(-15 38 36)"/>' +
+    '<ellipse cx="64" cy="36" rx="18" ry="22" fill="#86c873"' + S + ' transform="rotate(15 64 36)"/>' +
+    '<path d="M28 30q10-6 18 2M54 32q8-8 18-2" fill="none" stroke="#fffdf7" stroke-width="3" stroke-linecap="round"/>');
+  ART.cymbal = svg(
+    '<path d="M50 54V92M38 92h24" stroke="#6b7480" stroke-width="4" stroke-linecap="round"/>' +
+    '<path d="M10 46q40-22 80 0q-40 12-80 0z" fill="#e3c06a"' + S + '/>' +
+    '<ellipse cx="50" cy="38" rx="7" ry="4" fill="#d9b45a" stroke="#3d3a35" stroke-width="2.5"/>' +
+    '<path d="M22 45q28-10 56 0" fill="none" stroke="#fff3c9" stroke-width="2.5"/>' +
+    '<path d="M76 14 60 30" stroke="#c99b6a" stroke-width="4" stroke-linecap="round"/><path d="M10 20l8 6M86 26l8-4M50 8v8" stroke="#e0a92a" stroke-width="3" stroke-linecap="round"/>');
+  ART.handbell = svg(
+    '<rect x="44" y="6" width="12" height="28" rx="5" fill="#5a4636"' + S + '/>' +
+    '<path d="M50 32c-16 0-22 12-22 28 0 10-4 16-10 20h64c-6-4-10-10-10-20 0-16-6-28-22-28z" fill="#e0c36a"' + S + '/>' +
+    '<path d="M40 46c-2 6-2 16-4 26" fill="none" stroke="#fff3c9" stroke-width="3" stroke-linecap="round"/>' +
+    '<circle cx="50" cy="86" r="5" fill="#8a6f58" stroke="#3d3a35" stroke-width="2.5"/>');
 
   // ---------- ほぞん（この iPad の 中だけ） ----------
   var STORE_KEY = 'gakki-v1';
@@ -269,35 +376,79 @@
   });
 
   // ---------- がっきを えらぶ ----------
-  var tiles = [];
-  (function buildTiles() {
+  // 「けんばん」「ふく」「げん」「たたく」の タブに わける。
+  // めで：まず タブが じゅんばんに ひかり（みぎ＝その タブへ）、つぎに その タブの がっきと「もどる」が ひかる（みぎ＝えらぶ／もどる）。ひだり＝けってい
+  var pickTab = (inst(sel[0]) || INSTS[0]).group;
+  var tiles = [], tabBtns = [];
+  (function buildTabs() {
+    var box = $('pickTabs');
+    GROUPS.forEach(function (g) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pick-tab';
+      b.setAttribute('role', 'tab');
+      b.textContent = g[1];
+      b.addEventListener('click', function () { pickTab = g[0]; if (P.on) { P.stage = 'inst'; P.lit = -1; P.litT0 = performance.now() - rec.pickSpeed * 1000 + 600; } renderPick(); });
+      box.appendChild(b);
+      tabBtns.push(b);
+    });
+  })();
+  function groupInsts(g) { return INSTS.filter(function (it) { return it.group === g; }); }
+  // いま 見せる タブの がっき（めで の ときは さいごに「もどる」）
+  function renderTiles() {
     var box = $('insts');
-    INSTS.forEach(function (it, i) {
+    box.innerHTML = '';
+    tiles = [];
+    var list = groupInsts(pickTab);
+    var withBack = P.on && P.stage === 'inst';
+    var n = list.length + (withBack ? 1 : 0);
+    var cols = n <= 4 ? 2 : n <= 6 ? 3 : n <= 8 ? 4 : 5;
+    if (window.matchMedia && matchMedia('(max-aspect-ratio: 1/1)').matches) cols = Math.min(cols, n <= 6 ? 2 : 3);
+    box.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+    box.style.gridTemplateRows = 'repeat(' + Math.ceil(n / cols) + ', 1fr)';
+    list.forEach(function (it) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'inst';
       b.style.setProperty('--accent', it.color);
-      b.setAttribute('aria-pressed', 'false');
       b.innerHTML = '<span class="inst-art">' + ART[it.id] + '</span><span class="inst-name">' + it.name + '</span><b class="inst-badge" aria-hidden="true"></b>';
-      b.addEventListener('click', function () { toggleInst(i); });
+      b.addEventListener('click', function () { toggleInst(it.id); });
+      b.dataset.id = it.id;
       box.appendChild(b);
       tiles.push(b);
     });
-  })();
+    if (withBack) {
+      var bk = document.createElement('button');
+      bk.type = 'button';
+      bk.className = 'inst inst-back';
+      bk.innerHTML = '<span class="inst-art"><svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M30 10 16 24l14 14"/></svg></span><span class="inst-name">もどる</span>';
+      bk.addEventListener('click', function () { pickBackToTabs(performance.now()); });
+      box.appendChild(bk);
+      tiles.push(bk);
+    }
+  }
   function renderPick() {
-    tiles.forEach(function (b, i) {
-      var k = sel.indexOf(INSTS[i].id);
+    tabBtns.forEach(function (b, i) {
+      b.setAttribute('aria-selected', String(GROUPS[i][0] === pickTab));
+      var cnt = sel.filter(function (id) { return inst(id).group === GROUPS[i][0]; }).length;
+      b.classList.toggle('has-sel', cnt > 0);
+    });
+    renderTiles();
+    tiles.forEach(function (b) {
+      if (!b.dataset.id) return;
+      var k = sel.indexOf(b.dataset.id);
       b.classList.toggle('is-sel', k >= 0);
       b.setAttribute('aria-pressed', String(k >= 0));
       b.querySelector('.inst-badge').textContent = k >= 0 ? String(k + 1) : '';
     });
     $('pickOk').disabled = sel.length === 0;
+    var names = sel.map(function (id) { return inst(id).name; }).join('・');
     $('pickHint').textContent = sel.length === 0 ? 'がっきを 1つか 2つ えらんでね'
-      : sel.length === 1 ? (how === 'eye' ? 'もう 1つ えらんでも いいよ。きめたら ひだりを みてね' : 'もう 1つ えらんでも いいよ')
-      : (how === 'eye' ? 'きめたら ひだりを みてね' : '2つ えらんだよ');
+      : 'えらんだ がっき：' + names + (how === 'eye' ? '（きめたら ひだりを みてね）' : '');
+    if (P.on) markPickLit();
   }
-  function toggleInst(i) {
-    var id = INSTS[i].id, k = sel.indexOf(id);
+  function toggleInst(id) {
+    var k = sel.indexOf(id);
     if (k >= 0) sel.splice(k, 1);
     else if (sel.length >= 2) { toast('2つ まで だよ。やめる がっきを もういちど えらんでね'); return; }
     else { sel.push(id); Oto.play(id, 0); }
@@ -307,7 +458,7 @@
   }
   $('pickOk').addEventListener('click', function () { if (sel.length) openPrep(); });
 
-  var P = { on: false, lit: -1, litT0: 0, held: null, heldT: 0, fired: false, last: 0, raf: 0 };
+  var P = { on: false, stage: 'tab', lit: -1, litT0: 0, held: null, heldT: 0, fired: false, last: 0, raf: 0 };
   function openPick() {
     // めで：カメラが とまっていたら、もういちど つかう
     if (how === 'eye' && !(eye && eye.isRunning())) {
@@ -318,7 +469,6 @@
   }
   function openPickNow() {
     show('pick');
-    renderPick();
     var on = how === 'eye';
     $('pickSideL').hidden = !on;
     $('pickSideR').hidden = !on;
@@ -327,6 +477,7 @@
     stopPickEye();
     if (on) {
       P.on = true;
+      P.stage = 'tab';
       P.lit = -1;
       P.litT0 = performance.now() - rec.pickSpeed * 1000 + 600;   // すこし まってから ひかりはじめる
       P.held = null; P.heldT = 0; P.fired = false;
@@ -335,19 +486,39 @@
     } else {
       $('pickCamMsg').hidden = true;
     }
+    renderPick();
   }
   function stopPickEye() {
     cancelAnimationFrame(P.raf);
     P.on = false;
+    P.lit = -1;
     tiles.forEach(function (b) { b.classList.remove('is-lit'); });
+    tabBtns.forEach(function (b) { b.classList.remove('is-lit'); });
     setRing($('pickRingL'), 0);
     setRing($('pickRingR'), 0);
   }
+  function markPickLit() {
+    tabBtns.forEach(function (b, k) { b.classList.toggle('is-lit', P.stage === 'tab' && k === P.lit); });
+    tiles.forEach(function (b, k) { b.classList.toggle('is-lit', P.stage === 'inst' && k === P.lit); });
+    $('pickSideR').querySelector('.side-say').textContent = P.stage === 'tab' ? 'ひかっている なかまを みる' : 'ひかっている がっきを えらぶ';
+  }
   function setPickLit(i, now) {
-    tiles.forEach(function (b, k) { b.classList.toggle('is-lit', k === i); });
     P.lit = i;
     P.litT0 = now;
-    if (i >= 0) Oto.play(INSTS[i].id, 0, null, 0.45);   // どの がっきか 音でも わかるように
+    if (P.stage === 'tab') {
+      pickTab = GROUPS[i][0];   // ひかった なかまの がっきを 見せる
+      renderPick();
+    } else {
+      markPickLit();
+      var b = tiles[i];
+      if (b && b.dataset.id) Oto.play(b.dataset.id, 0, null, 0.45);   // どの がっきか 音でも わかるように
+    }
+  }
+  function pickBackToTabs(now) {
+    P.stage = 'tab';
+    P.lit = GROUPS.map(function (g) { return g[0]; }).indexOf(pickTab);
+    P.litT0 = now;
+    renderPick();
   }
   function pickTick(now) {
     P.raf = requestAnimationFrame(pickTick);
@@ -372,7 +543,8 @@
     $('pickSideR').classList.toggle('is-look', P.held === 'right');
     // 見ている 間・とまっている 間は、つぎへ すすめない
     if (paused || !ok || (P.held && !P.fired)) P.litT0 += dt * 1000;
-    if (now - P.litT0 >= rec.pickSpeed * 1000) setPickLit((P.lit + 1) % INSTS.length, now);
+    var count = P.stage === 'tab' ? GROUPS.length : tiles.length;
+    if (now - P.litT0 >= rec.pickSpeed * 1000) setPickLit((P.lit + 1) % count, now);
   }
   function pickAct(d, now) {
     if (d === 'left') {
@@ -381,7 +553,19 @@
       return;
     }
     if (P.lit < 0) return;
-    toggleInst(P.lit);
+    if (P.stage === 'tab') {
+      // その なかまへ：がっきが じゅんばんに ひかる
+      pickTab = GROUPS[P.lit][0];
+      P.stage = 'inst';
+      P.lit = -1;
+      P.litT0 = now - rec.pickSpeed * 1000 + 500;
+      renderPick();
+      return;
+    }
+    var b = tiles[P.lit];
+    if (!b) return;
+    if (!b.dataset.id) { pickBackToTabs(now); return; }
+    toggleInst(b.dataset.id);
     P.litT0 = now;   // えらんだ がっきは もう すこし ひからせておく
   }
 
@@ -551,7 +735,7 @@
       p.innerHTML = '<h2 class="panel-name">' + it.name + '</h2>';
       if (it.keys) {
         var keys = document.createElement('div');
-        keys.className = 'keys keys-' + id;
+        keys.className = 'keys keys-' + (it.look === 'bars' ? 'mokkin' : 'piano') + ' keys-' + id;
         Oto.NOTE_NAMES.forEach(function (nm, i) {
           var k = document.createElement('button');
           k.type = 'button';
@@ -605,7 +789,7 @@
         extra = '<span class="half-keys" aria-hidden="true">' + KEY_COLORS.map(function (c, i) {
           return '<i style="--c:' + c + '" data-k="' + i + '"></i>';
         }).join('') + '</span>';
-      } else if ((it.id === 'suzu' || it.id === 'triangle') && !isSongMove()) {
+      } else if (it.jiyu === 'rate' && !isSongMove()) {
         extra = '<span class="half-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
       }
       h.innerHTML = '<span class="half-tag">' + x[2] + '</span>' +
@@ -723,12 +907,11 @@
   function jsSound(side, n) {
     var it = G.sides[side].it, parts = [], st;
     if (it.keys) {
-      var base = it.id === 'piano' ? 261.63 : 523.25;
-      parts.push(Oto.hold(it.id === 'piano' ? 'piano' : 'mokkin', base * Math.pow(2, Oto.stepSemi(n.step) / 12), null, it.id === 'piano' ? 0.42 : 0.45));
+      parts.push(Oto.hold(it.id, Oto.noteFreq(it.id, n.step), null, it.id === 'mokkin' ? 0.45 : 0.42));
       st = { label: Oto.stepName(n.step), color: KEY_COLORS[((n.step % 7) + 7) % 7], key: n.step };
     } else {
       // 音の 高さが ない がっき：曲の リズムで 鳴らし、メロディも やさしく 小さく
-      var snd = it.id === 'taiko' ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
+      var snd = it.twoLane ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
       Oto.play(it.id, snd);
       parts.push(Oto.hold('soft', n.freq, null, 0.12));
       st = { label: it.sounds[snd] };
@@ -1276,6 +1459,7 @@
   renderVol();
   OneTouch.init({
     INSTS: INSTS,
+    GROUPS: GROUPS,
     ART: ART,
     KEY_COLORS: KEY_COLORS,
     NOTE_NAMES: Oto.NOTE_NAMES,
