@@ -1,0 +1,180 @@
+// とちぎ たびすごろく：効果音と BGM
+// ・音の ファイルは 使わず、Web Audio で その場で 作る（オフラインで 鳴る）
+// ・BGM は この ファイルの 中で 作曲した オリジナルの 曲（でんしゃに ゆられる ような のんびりした 曲）
+//
+// つかいかた：SugoSound.unlock()（タップの 中で よぶ）／SugoSound.fx('dice') など／
+//   SugoSound.bgm(true/false)／SugoSound.setSound(true/false)／SugoSound.duck(true/false)（よみあげ中は BGM を 小さく）
+(function (global) {
+  'use strict';
+
+  var AC = global.AudioContext || global.webkitAudioContext;
+  var ctx = null, master = null, bgmGain = null;
+  var soundOn = true, bgmOn = false, ducked = false;
+
+  function ensure() {
+    if (!AC) return false;
+    try {
+      if (!ctx) {
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 1;
+        master.connect(ctx.destination);
+        bgmGain = ctx.createGain();
+        bgmGain.gain.value = 0;
+        bgmGain.connect(ctx.destination);
+      }
+      if (ctx.state !== 'running' && ctx.resume) ctx.resume();
+      return true;
+    } catch (e) { return false; }
+  }
+  // iPad では、さいしょの 音を タップの 中で 鳴らしておく
+  function unlock() {
+    if (!ensure()) return;
+    try {
+      var buf = ctx.createBuffer(1, 1, 22050);
+      var src = ctx.createBufferSource();
+      src.buffer = buf; src.connect(ctx.destination); src.start(0);
+    } catch (e) {}
+  }
+
+  function tone(t, freq, vol, len, type, dest, glideTo) {
+    var osc = ctx.createOscillator();
+    var g = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, t + len);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    osc.connect(g);
+    g.connect(dest || master);
+    osc.start(t);
+    osc.stop(t + len + 0.05);
+  }
+  function bell(t, f, v) { tone(t, f, v, 1.0); tone(t, f * 2, v * 0.18, 0.5); tone(t, f * 3, v * 0.05, 0.3); }
+  function click(t, vol) {
+    var len = 0.04;
+    var buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    var src = ctx.createBufferSource();
+    var g = ctx.createGain();
+    var f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2;
+    g.gain.value = vol;
+    src.buffer = buf; src.connect(f); f.connect(g); g.connect(master);
+    src.start(t);
+  }
+
+  var FX = {
+    // サイコロを ころがす：コロコロ
+    dice: function (t) { for (var i = 0; i < 9; i++) click(t + i * 0.08 + Math.random() * 0.02, 0.25 - i * 0.02); },
+    // 出た目：ポン
+    roll: function (t) { bell(t, 880, 0.12); },
+    // 1ます すすむ：コトン（すこしずつ 高く）
+    step: function (t, n) { tone(t, 440 * Math.pow(2, ((n || 0) % 8) / 12), 0.09, 0.16, 'triangle'); },
+    // すすむ マス：上がる 音
+    up: function (t) { [523, 659, 784].forEach(function (f, i) { bell(t + i * 0.1, f, 0.1); }); },
+    // もどる マス：やさしく 下がる 音
+    down: function (t) { tone(t, 600, 0.08, 0.45, 'sine', null, 360); },
+    // もういっかい：キラキラ
+    again: function (t) { [784, 988, 1175, 1568].forEach(function (f, i) { bell(t + i * 0.07, f, 0.08); }); },
+    // やすみ：ひくい ポーン
+    rest: function (t) { bell(t, 392, 0.1); bell(t + 0.35, 330, 0.09); },
+    // 駅：ピン・ポン
+    station: function (t) { bell(t, 784, 0.12); bell(t + 0.18, 1047, 0.1); },
+    // スタンプ：ポン（ひくめ）
+    stamp: function (t) { tone(t, 220, 0.2, 0.18, 'sine', null, 140); click(t, 0.3); },
+    // 分かれ道
+    choose: function (t) { tone(t, 660, 0.08, 0.15, 'triangle'); tone(t + 0.12, 880, 0.08, 0.2, 'triangle'); },
+    // ゴール：ド・ミ・ソ・ド
+    goal: function (t) { [523, 659, 784, 1047].forEach(function (f, i) { bell(t + i * 0.17, f, 0.12); }); bell(t + 0.8, 1319, 0.1); },
+    // あなたの ばん
+    turn: function (t) { tone(t, 988, 0.06, 0.18, 'sine'); }
+  };
+  function fx(name, arg) {
+    if (!soundOn || !ensure()) return;
+    var go = function () { try { FX[name](ctx.currentTime + 0.02, arg); } catch (e) {} };
+    if (ctx.state !== 'running' && ctx.resume) ctx.resume().then(go, go); else go();
+  }
+
+  // ---------- BGM ----------
+  var PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function hzOf(name) {
+    var m = /^([A-G])(#?)(\d)$/.exec(name);
+    var midi = PC[m[1]] + (m[2] ? 1 : 0) + (Number(m[3]) + 1) * 12;
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+  // 1小節は 8分音符 8こ。「音:長さ」（長さは 8分音符の 数）、r は 休み
+  var BPM = 96;
+  var CHORDS = ['C', 'G', 'Am', 'F', 'C', 'F', 'G', 'C', 'F', 'C', 'Dm', 'G', 'C', 'Am', 'Dm G', 'C'];
+  var ROOT = { C: ['C3', 'G3'], G: ['G2', 'D3'], Am: ['A2', 'E3'], F: ['F2', 'C3'], Dm: ['D3', 'A3'] };
+  var MEL = [
+    'E5:2 D5:1 C5:1 D5:2 E5:2', 'D5:2 B4:1 G4:1 B4:2 D5:2', 'C5:2 A4:1 C5:1 E5:3 D5:1', 'C5:2 A4:2 F4:4',
+    'E5:1 F5:1 G5:2 E5:2 C5:2', 'A4:2 C5:2 F5:3 E5:1', 'D5:2 G5:2 F5:2 D5:2', 'C5:6 r:2',
+    'A4:2 C5:2 F5:2 A5:2', 'G5:3 E5:1 C5:4', 'D5:2 F5:2 A5:2 F5:2', 'G5:4 D5:2 B4:2',
+    'C5:2 E5:2 G5:2 C6:2', 'A5:2 G5:1 E5:1 C5:4', 'D5:2 F5:2 B4:2 D5:2', 'C5:6 r:2'
+  ];
+  var bgmTimer = 0, nextBarAt = 0, bar = 0;
+  function scheduleBar(t0, i) {
+    var e = 60 / BPM / 2;   // 8分音符
+    // メロディ
+    var pos = 0;
+    MEL[i].split(' ').forEach(function (tok) {
+      var p = tok.split(':'), len = Number(p[1]);
+      if (p[0] !== 'r') {
+        var t = t0 + pos * e;
+        tone(t, hzOf(p[0]), 0.09, len * e * 0.95 + 0.25, 'triangle', bgmGain);
+        tone(t, hzOf(p[0]) * 2, 0.012, len * e * 0.6, 'sine', bgmGain);
+      }
+      pos += len;
+    });
+    // ベース（ガタン・ゴトン と ゆれる ように 根音と 5度）
+    var chs = CHORDS[i].split(' ');
+    for (var k = 0; k < 4; k++) {
+      var ch = chs[chs.length === 2 ? (k < 2 ? 0 : 1) : 0];
+      var r = ROOT[ch];
+      tone(t0 + k * 2 * e, hzOf(r[k % 2]), 0.11, e * 1.6, 'sine', bgmGain);
+      // レールの 音（小さく）
+      if (k % 2 === 1) { tone(t0 + (k * 2 + 1) * e, 1800, 0.008, 0.03, 'square', bgmGain); }
+    }
+  }
+  function bgmTick() {
+    if (!ctx) return;
+    while (nextBarAt < ctx.currentTime + 0.6) {
+      scheduleBar(nextBarAt, bar);
+      nextBarAt += 60 / BPM * 4;
+      bar = (bar + 1) % MEL.length;
+    }
+  }
+  function applyBgmGain() {
+    if (!ctx) return;
+    var v = bgmOn ? (ducked ? 0.18 : 0.45) : 0;
+    bgmGain.gain.cancelScheduledValues(ctx.currentTime);
+    bgmGain.gain.setTargetAtTime(v, ctx.currentTime, 0.15);
+  }
+  function bgm(on) {
+    bgmOn = !!on;
+    if (!bgmOn) {
+      clearInterval(bgmTimer); bgmTimer = 0;
+      applyBgmGain();
+      return;
+    }
+    if (!ensure()) return;
+    applyBgmGain();
+    if (!bgmTimer) {
+      bar = 0;
+      nextBarAt = ctx.currentTime + 0.1;
+      bgmTick();
+      bgmTimer = setInterval(bgmTick, 200);
+    }
+  }
+
+  global.SugoSound = {
+    unlock: unlock,
+    fx: fx,
+    bgm: bgm,
+    duck: function (on) { ducked = !!on; applyBgmGain(); },
+    setSound: function (on) { soundOn = !!on; }
+  };
+})(window);
