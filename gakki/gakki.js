@@ -103,7 +103,8 @@
   var VOLS = [{ t: 'ちいさい', v: 0.22 }, { t: 'ふつう', v: 0.4 }, { t: 'おおきい', v: 0.7 }];
   var rec = { vol: 1, speed: 2, kyoku: false, song: 'kirakira', beats: 4, reps: 1, dwellPlay: 0.3, pickSpeed: 3, dwellPick: 0.5, insts: [],
               eyeMode: 'rhythm', stepSec: 1, resume: false,
-              fingerMode: 'free', gSong: 'kirakira', level: 'yasashii', gameTempo: 100 };
+              fingerMode: 'free', gSong: 'kirakira', level: 'yasashii', gameTempo: 100,
+              jMove: 'step', jSide: 'same', jSongL: 'kirakira', jSongR: 'kaeru', jBpm: 80 };
   (function load() {
     try {
       var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
@@ -124,6 +125,11 @@
       if (d.fingerMode === 'free' || d.fingerMode === 'game') rec.fingerMode = d.fingerMode;
       if (Oto.SONGS.some(function (x) { return x.id === d.gSong; })) rec.gSong = d.gSong;
       if (d.level === 'renshu' || d.level === 'yasashii' || d.level === 'futsuu') rec.level = d.level;
+      if (d.jMove === 'step' || d.jMove === 'song') rec.jMove = d.jMove;
+      if (['accomp', 'diff', 'same'].indexOf(d.jSide) >= 0) rec.jSide = d.jSide;
+      if (Oto.SONGS.some(function (x) { return x.id === d.jSongL; })) rec.jSongL = d.jSongL;
+      if (Oto.SONGS.some(function (x) { return x.id === d.jSongR; })) rec.jSongR = d.jSongR;
+      if ([60, 80, 100].indexOf(d.jBpm) >= 0) rec.jBpm = d.jBpm;
       if (isFinite(d.gameTempo)) rec.gameTempo = clamp(Math.round(d.gameTempo / 10) * 10, 50, 150);
     } catch (e) {}
   })();
@@ -433,7 +439,17 @@
     var rhythm = how === 'eye' && rec.eyeMode === 'rhythm';
     $('eyeModeSec').hidden = how !== 'eye';
     each('[data-eye-mode]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-eye-mode') === rec.eyeMode)); });
-    $('stepSec').hidden = !(how === 'eye' && rec.eyeMode === 'jiyu');
+    var jiyuOn = how === 'eye' && rec.eyeMode === 'jiyu';
+    $('jMoveSec').hidden = !jiyuOn;
+    each('[data-jmove]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-jmove') === rec.jMove)); });
+    $('jSongBox').hidden = !(jiyuOn && rec.jMove === 'song');
+    each('[data-jside]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-jside') === rec.jSide)); });
+    $('jSongLHead').textContent = rec.jSide === 'diff' ? 'ひだりの きょく' : 'きょく';
+    $('jSongRSec').hidden = rec.jSide !== 'diff';
+    each('[data-jsong-l]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-jsong-l') === rec.jSongL)); });
+    each('[data-jsong-r]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-jsong-r') === rec.jSongR)); });
+    each('[data-jbpm]', function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-jbpm')) === rec.jBpm)); });
+    $('stepSec').hidden = !(jiyuOn && rec.jMove === 'step');
     each('[data-step]', function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-step')) === rec.stepSec)); });
     var game = isGame();
     $('fingerModeSec').hidden = how !== 'finger';
@@ -489,6 +505,29 @@
   });
   each('[data-eye-mode]', function (b) {
     b.addEventListener('click', function () { rec.eyeMode = b.getAttribute('data-eye-mode'); save(); renderPrep(); });
+  });
+  (function buildJSongs() {
+    [['jSongLOpts', 'data-jsong-l', 'jSongL'], ['jSongROpts', 'data-jsong-r', 'jSongR']].forEach(function (x) {
+      var box = $(x[0]);
+      Oto.SONGS.forEach(function (sg) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn opt-btn';
+        b.setAttribute(x[1], sg.id);
+        b.textContent = sg.name;
+        b.addEventListener('click', function () { rec[x[2]] = sg.id; save(); renderPrep(); });
+        box.appendChild(b);
+      });
+    });
+  })();
+  each('[data-jmove]', function (b) {
+    b.addEventListener('click', function () { rec.jMove = b.getAttribute('data-jmove'); save(); renderPrep(); });
+  });
+  each('[data-jside]', function (b) {
+    b.addEventListener('click', function () { rec.jSide = b.getAttribute('data-jside'); save(); renderPrep(); });
+  });
+  each('[data-jbpm]', function (b) {
+    b.addEventListener('click', function () { rec.jBpm = Number(b.getAttribute('data-jbpm')); save(); renderPrep(); });
   });
   each('[data-step]', function (b) {
     b.addEventListener('click', function () { rec.stepSec = Number(b.getAttribute('data-step')); save(); renderPrep(); });
@@ -589,25 +628,29 @@
       h.className = 'half half-' + side;
       h.style.setProperty('--accent', it.color);
       h.setAttribute('aria-label', x[2] + '：' + it.name);
+      var chordSide = isSongMove() && rec.jSide === 'accomp' && side === 'right';
       var extra = '';
-      if (it.keys) {
+      if (chordSide) {
+        extra = '';
+      } else if (it.keys) {
         extra = '<span class="half-keys" aria-hidden="true">' + KEY_COLORS.map(function (c, i) {
           return '<i style="--c:' + c + '" data-k="' + i + '"></i>';
         }).join('') + '</span>';
-      } else if (it.id === 'suzu' || it.id === 'triangle') {
+      } else if ((it.id === 'suzu' || it.id === 'triangle') && !isSongMove()) {
         extra = '<span class="half-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
       }
       h.innerHTML = '<span class="half-tag">' + x[2] + '</span>' +
         '<span class="half-ring">' +
           '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" class="ring-bg"/><circle cx="50" cy="50" r="46" class="ring-fg" pathLength="1"/></svg>' +
           '<span class="half-art">' + ART[it.id] + '</span></span>' +
-        '<span class="half-name">' + it.name + '</span>' +
+        '<span class="half-name">' + (chordSide ? 'わおん（ばんそう）' : it.name) + '</span>' +
         '<span class="half-say" aria-live="polite"></span>' + extra;
       // 先生が 指で タップしたときも、つぎの 音を 鳴らす
       h.addEventListener('pointerdown', function (e) {
         e.preventDefault();
         Oto.unlock();
-        jiyuSound(side, G.j.pos[side] + 1);
+        if (isSongMove()) jsTap(side);
+        else jiyuSound(side, G.j.pos[side] + 1);
       });
       stage.appendChild(h);
       G.halves[side] = h;
@@ -625,8 +668,9 @@
     Array.prototype.forEach.call(h.querySelectorAll('.half-meter i'), function (m, i) { m.classList.toggle('is-on', st.level != null && i < st.level); });
   }
   function jiyuReset() {
-    G.j = { held: null, heldT: 0, fired: false, stepT: 0, pos: { left: -1, right: -1 } };
+    G.j = { held: null, heldT: 0, fired: false, stepT: 0, away: 0, pos: { left: -1, right: -1 } };
     if (!G.halves || !G.jiyu) return;
+    if (isSongMove()) { jsReset(); return; }
     ['left', 'right'].forEach(function (side) {
       var st = jiyuStep(G.sides[side].it, 0);
       jiyuShow(side, st);
@@ -678,6 +722,165 @@
       jiyuEnd(J.held);
       J.held = null; J.heldT = 0; J.fired = false; J.stepT = 0;
     }
+  }
+
+  // ---------- めで じゆう「きょくを ひく」 ----------
+  // 見つづけている 間、曲の メロディが 正しい リズムで すすむ。目を はなすと その音で 止まり、また 見ると つづきから。
+  // 左右の つかいかた：accomp（左＝メロディ・右＝いまの メロディに あう 和音）/ diff（左右で べつの 曲）/ same（左右とも おなじ 曲）
+  var JS_GRACE = 0.25;   // カメラの はんていが 一瞬 ゆれても 止めない（びょう）
+  var CHORD_NAMES = { 'ド': 'ド・ミ・ソ', 'ファ': 'ファ・ラ・ド', 'ソ': 'ソ・シ・レ' };
+  function isSongMove() { return G.jiyu && rec.jMove === 'song'; }
+  function jsSongOf(side) { return songOf(rec.jSide === 'diff' && side === 'right' ? rec.jSongR : rec.jSongL); }
+  function jsTrack(song) { return { song: song, beat: 0, idx: 0, cur: null, done: false }; }
+  function jsReset() {
+    jsStop();
+    var L = jsTrack(jsSongOf('left'));
+    G.js = { tracks: { left: L, right: rec.jSide === 'diff' ? jsTrack(jsSongOf('right')) : L }, play: null, chord: null };
+    ['left', 'right'].forEach(function (side) {
+      var accompR = rec.jSide === 'accomp' && side === 'right';
+      jiyuShow(side, { label: accompR ? 'わおん' : '♪', size: 'small' });
+      Array.prototype.forEach.call(G.halves[side].querySelectorAll('.half-keys i'), function (k) { k.classList.remove('is-on'); });
+      G.halves[side].querySelector('.half-name').textContent = accompR ? 'わおん（ばんそう）' : G.sides[side].it.name + '・' + G.js.tracks[side].song.name;
+    });
+  }
+  function jsRoot(tr) {
+    var b = tr.song.bassNotes[Math.min(tr.song.bassNotes.length - 1, Math.floor(tr.beat / 2))];
+    return b ? b.root : 'ド';
+  }
+  // 1つの 音を 鳴らす（のばす 音は release で 消す）
+  function jsSound(side, n) {
+    var it = G.sides[side].it, parts = [], st;
+    if (it.keys) {
+      var base = it.id === 'piano' ? 261.63 : 523.25;
+      parts.push(Oto.hold(it.id === 'piano' ? 'piano' : 'mokkin', base * Math.pow(2, [0, 2, 4, 5, 7, 9, 11, 12][n.deg] / 12), null, it.id === 'piano' ? 0.42 : 0.45));
+      st = { label: Oto.NOTE_NAMES[n.deg], color: KEY_COLORS[n.deg], key: n.deg };
+    } else {
+      // 音の 高さが ない がっき：曲の リズムで 鳴らし、メロディも やさしく 小さく
+      var snd = it.id === 'taiko' ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
+      Oto.play(it.id, snd);
+      parts.push(Oto.hold('soft', n.freq, null, 0.12));
+      st = { label: it.sounds[snd] };
+    }
+    jiyuShow(side, st);
+    hitFx(G.halves[side], st.color);
+    return { release: function () { parts.forEach(function (p) { p.release(); }); } };
+  }
+  function jsStart(side) {
+    var js = G.js;
+    if (rec.jSide === 'accomp' && side === 'right') {
+      // 右：いまの メロディに あう 和音を、見ている あいだ のばして 鳴らす
+      var root = jsRoot(js.tracks.left);
+      js.chord = Oto.holdChord(root, null, 2.6);
+      jiyuShow('right', { label: CHORD_NAMES[root] || root, color: '#e0a92a', size: 'small' });
+      hitFx(G.halves.right, '#e0a92a');
+      return;
+    }
+    var tr = js.tracks[side];
+    if (tr.done) { tr.beat = 0; tr.idx = 0; tr.done = false; tr.cur = null; }   // さいごまで いったら、さいしょから
+    if (tr.cur && !tr.cur.released) {
+      // とちゅうで 止まった 音：半分も 鳴っていなければ その音から、あとは つぎの 音から
+      var n = tr.cur.n, frac = (tr.beat - n.beat) / n.len;
+      if (frac < 0.5) { tr.idx = tr.cur.i; tr.beat = n.beat; } else { tr.beat = n.beat + n.len; }
+    }
+    tr.cur = null;
+    js.play = { side: side, tr: tr };
+  }
+  function jsStop() {
+    var js = G.js;
+    if (!js) return;
+    if (js.play) {
+      var cur = js.play.tr.cur;
+      if (cur && !cur.released) cur.hold.release();   // その音で 止まる（released は つけない＝とちゅう）
+      js.play = null;
+    }
+    if (js.chord) { js.chord.release(); js.chord = null; }
+  }
+  function jsAdvance(dt) {
+    var js = G.js, p = js.play;
+    if (!p) return;
+    var tr = p.tr, notes = tr.song.notes;
+    tr.beat += dt * rec.jBpm / 60;
+    if (tr.cur && !tr.cur.released && tr.beat >= tr.cur.n.beat + tr.cur.n.len * 0.92) { tr.cur.hold.release(); tr.cur.released = true; }
+    while (tr.idx < notes.length && tr.beat >= notes[tr.idx].beat) {
+      if (tr.cur && !tr.cur.released) tr.cur.hold.release();
+      var n = notes[tr.idx];
+      tr.cur = { i: tr.idx, n: n, hold: jsSound(p.side, n), released: false };
+      tr.idx++;
+    }
+    var last = notes[notes.length - 1];
+    if (tr.idx >= notes.length && tr.beat >= last.beat + last.len) {
+      // さいごまで ひけた
+      if (tr.cur && !tr.cur.released) tr.cur.hold.release();
+      tr.cur = null;
+      tr.done = true;
+      js.play = null;
+      jiyuShow(p.side, { label: 'できた！', color: '#e0a92a', size: 'small' });
+      Oto.applause();
+      setTimeout(function () { speak('さいごまで ひけたね'); }, 900);
+    }
+  }
+  function jsTick(d, dt) {
+    var J = G.j;
+    // 一瞬 ほかを 見ても（カメラの ゆれ）、すぐ もどれば 止めない
+    if (J.held && J.fired && d !== J.held) {
+      J.away += dt;
+      if (J.away < JS_GRACE) d = J.held;
+    } else J.away = 0;
+    if (d === 'left' || d === 'right') {
+      if (d !== J.held) {
+        if (J.held) { jsStop(); jiyuEnd(J.held); }
+        J.held = d; J.heldT = 0; J.fired = false; J.away = 0;
+      }
+      var h = G.halves[d], ring = h.querySelector('.ring-fg');
+      if (!J.fired) {
+        J.heldT += dt;
+        setRing(ring, J.heldT / rec.dwellPlay);
+        if (J.heldT >= rec.dwellPlay) {
+          J.fired = true;
+          h.classList.add('is-lit');
+          jsStart(d);
+        }
+      } else {
+        jsAdvance(dt);
+        var tr = G.js.tracks[d];
+        // わ：曲の すすみぐあい（和音の ときは いっぱい）
+        setRing(ring, G.js.chord ? 1 : G.js.play ? tr.beat / tr.song.beats : tr.done ? 1 : 0);
+      }
+    } else if (J.held) {
+      jsStop();
+      jiyuEnd(J.held);
+      J.held = null; J.heldT = 0; J.fired = false; J.away = 0;
+    }
+  }
+  // 先生が 指で タップしたとき：つぎの 1音（和音の がわは 和音を すこし）
+  function jsTap(side) {
+    if (G.j.held) return;   // 見ている あいだは 目の ほうを 優先
+    var js = G.js;
+    if (rec.jSide === 'accomp' && side === 'right') {
+      var root = jsRoot(js.tracks.left), c = Oto.holdChord(root, null, 2.6);
+      jiyuShow('right', { label: CHORD_NAMES[root] || root, color: '#e0a92a', size: 'small' });
+      setTimeout(function () { c.release(); }, 900);
+      return;
+    }
+    var tr = js.tracks[side], notes = tr.song.notes;
+    if (tr.done || tr.idx >= notes.length) { tr.beat = 0; tr.idx = 0; tr.done = false; }
+    var n = notes[tr.idx], h = jsSound(side, n);
+    tr.idx++;
+    tr.beat = n.beat + n.len;
+    tr.cur = null;
+    setTimeout(function () { h.release(); }, Math.max(200, n.len * 60000 / rec.jBpm * 0.9));
+  }
+
+  // よみあげ（iPad の 中の 日本語の 声）
+  function speak(text) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ja-JP';
+      u.rate = 0.9;
+      speechSynthesis.speak(u);
+    } catch (e) {}
   }
 
   function buildEye(stage) {
@@ -790,7 +993,10 @@
       var s = songOf(rec.song);
       t.push('♪ ' + s.name + '（' + (rec.reps ? rec.reps + 'かい' : 'ずっと') + '）');
     }
-    if (how === 'eye' && G.jiyu) t.push('みた ほうが なるよ。みつづけると おとが かわるよ');
+    if (how === 'eye' && G.jiyu && rec.jMove === 'song') {
+      t.push(rec.jSide === 'accomp' ? 'ひだりを みると きょく、みぎを みると わおんが なるよ'
+        : rec.jSide === 'diff' ? 'みた ほうの きょくが すすむよ' : 'みつづけると きょくが すすむよ');
+    } else if (how === 'eye' && G.jiyu) t.push('みた ほうが なるよ。みつづけると おとが かわるよ');
     else if (how === 'eye') t.push(fmtSec(rec.speed) + 'びょうに 1かい ひかるよ');
     else if (!rec.kyoku) t.push('すきな ように ならしてね');
     return t.join('　');
@@ -910,7 +1116,8 @@
     G.halves.right.classList.toggle('is-look', d === 'right');
     if (G.jiyu) {
       // じゆう：スタートの まえ・カウントダウン・おしまい の ときは 鳴らさない
-      jiyuTick(G.state === 'free' || G.state === 'run' ? d : null, dt);
+      var dd = G.state === 'free' || G.state === 'run' ? d : null;
+      if (isSongMove()) jsTick(dd, dt); else jiyuTick(dd, dt);
       return;
     }
     if (G.state !== 'run' || !G.lit) return;

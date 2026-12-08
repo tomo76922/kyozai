@@ -470,9 +470,11 @@
     return api;
   }
   // 和音（伴奏）を のばして 鳴らす。root：ド・ファ・ソ
-  function holdChord(root, ms) {
-    var parts = (CHORD[root] || CHORD['ド']).map(function (f) { return hold('pad', f, ms, 0.03); });
-    parts.push(hold('bass', BASS[root] || BASS['ド'], ms, 0.12));
+  // scale：大きさの 倍率（はじめは 1＝小さい 伴奏。めで じゆうの「メロディと ばんそう」では 大きめ）
+  function holdChord(root, ms, scale) {
+    var k = scale || 1;
+    var parts = (CHORD[root] || CHORD['ド']).map(function (f) { return hold('pad', f, ms, 0.03 * k); });
+    parts.push(hold('bass', BASS[root] || BASS['ド'], ms, 0.12 * Math.min(k, 1.6)));
     return { release: function (rms) { parts.forEach(function (p) { p.release(rms); }); } };
   }
 
@@ -491,6 +493,7 @@
     hold: hold,
     holdChord: holdChord,
     applause: applause,
+    CHORD: CHORD,
     unlock: unlock,
     setVolume: setVolume,
     play: play,

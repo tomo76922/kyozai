@@ -200,6 +200,42 @@
         </div>
       </section>
 
+      <section class="sec" id="jMoveSec" hidden>
+        <h2 class="sec-h">みつづけた ときの うごき</h2>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-jmove="step" aria-pressed="false">おとが かわる<small>ド・レ・ミ…と あがっていく</small></button>
+          <button type="button" class="btn opt-btn" data-jmove="song" aria-pressed="false">きょくを ひく<small>みている あいだ きょくが ながれる</small></button>
+        </div>
+      </section>
+
+      <div class="kyoku-box" id="jSongBox" hidden>
+        <section class="sec">
+          <h2 class="sec-h">ひだり・みぎの つかいかた</h2>
+          <div class="opts">
+            <button type="button" class="btn opt-btn" data-jside="accomp" aria-pressed="false">メロディと ばんそう<small>ひだり＝きょく・みぎ＝わおん</small></button>
+            <button type="button" class="btn opt-btn" data-jside="diff" aria-pressed="false">ちがう きょく<small>ひだりと みぎで べつの きょく</small></button>
+            <button type="button" class="btn opt-btn" data-jside="same" aria-pressed="false">おなじ きょく<small>どちらを みても おなじ きょく</small></button>
+          </div>
+        </section>
+        <section class="sec">
+          <h2 class="sec-h" id="jSongLHead">きょく</h2>
+          <div class="opts" id="jSongLOpts"></div>
+        </section>
+        <section class="sec" id="jSongRSec" hidden>
+          <h2 class="sec-h">みぎの きょく</h2>
+          <div class="opts" id="jSongROpts"></div>
+        </section>
+        <section class="sec">
+          <h2 class="sec-h">きょくの はやさ</h2>
+          <div class="opts">
+            <button type="button" class="btn opt-btn" data-jbpm="60" aria-pressed="false">ゆっくり</button>
+            <button type="button" class="btn opt-btn" data-jbpm="80" aria-pressed="false">ふつう</button>
+            <button type="button" class="btn opt-btn" data-jbpm="100" aria-pressed="false">はやい</button>
+          </div>
+          <p class="prep-note">ながれはじめるまでの みつめる じかんは、「せってい」の みつづける じかんと おなじです。</p>
+        </section>
+      </div>
+
       <section class="sec" id="stepSec" hidden>
         <h2 class="sec-h">みつづけた ときに おとが かわる はやさ</h2>
         <div class="opts">
