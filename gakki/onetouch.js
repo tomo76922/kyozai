@@ -14,7 +14,6 @@
   var PHRASE_BEATS = 8;          // 1フレーズ＝歌の 1行
   var HOLD_MS = 3000;            // 右上の すみを この 時間 おしつづけると もどる
   var CORNER = 130;              // 右上の すみの 大きさ（px）
-  var DEG = [0, 2, 4, 5, 7, 9, 11, 12];
 
   var cfg = { inst: 'piano', song: 'kirakira', unit: 'note', bpm: 80, accomp: false, remind: 0 };
   (function load() {
@@ -34,7 +33,8 @@
   function $(id) { return document.getElementById(id); }
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
 
-  var api = null;   // gakki.js から：{ INSTS, ART, KEY_COLORS, NOTE_NAMES, inst(id), onBack() }
+  var api = null;
+  var songPick = null;   // gakki.js から：{ INSTS, ART, KEY_COLORS, NOTE_NAMES, inst(id), onBack() }
 
   // ---------- よみあげ（iPad の 中の 日本語の 声） ----------
   function speak(text) {
@@ -70,16 +70,7 @@
       b.addEventListener('click', function () { cfg.inst = it.id; save(); render(); Oto.unlock(); Oto.play(it.id, 0, null, 0.6); });
       ib.appendChild(b);
     });
-    var sb = $('otSongs');
-    Oto.SONGS.forEach(function (s) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn opt-btn';
-      b.setAttribute('data-ot-song', s.id);
-      b.textContent = s.name;
-      b.addEventListener('click', function () { cfg.song = s.id; save(); render(); });
-      sb.appendChild(b);
-    });
+    songPick = SongPick.mount($('otSongs'), { get: function () { return cfg.song; }, set: function (id) { cfg.song = id; save(); render(); } });
     each('[data-ot-unit]', function (b) { b.addEventListener('click', function () { cfg.unit = b.getAttribute('data-ot-unit'); save(); render(); }); });
     each('[data-ot-bpm]', function (b) { b.addEventListener('click', function () { cfg.bpm = Number(b.getAttribute('data-ot-bpm')); save(); render(); }); });
     each('[data-ot-accomp]', function (b) { b.addEventListener('click', function () { cfg.accomp = b.getAttribute('data-ot-accomp') === '1'; save(); render(); }); });
@@ -89,7 +80,7 @@
   }
   function render() {
     each('[data-ot-inst]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-ot-inst') === cfg.inst)); });
-    each('[data-ot-song]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-ot-song') === cfg.song)); });
+    if (songPick) songPick.refresh();
     each('[data-ot-unit]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-ot-unit') === cfg.unit)); });
     each('[data-ot-bpm]', function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-ot-bpm')) === cfg.bpm)); });
     each('[data-ot-accomp]', function (b) { b.setAttribute('aria-pressed', String((b.getAttribute('data-ot-accomp') === '1') === cfg.accomp)); });
@@ -105,16 +96,13 @@
   function later(fn, ms) { var id = setTimeout(fn, ms); P.timers.push(id); return id; }
   function clearTimers() { P.timers.forEach(clearTimeout); P.timers = []; clearTimeout(P.finTimer); }
 
-  function rootAt(beat) {
-    var b = P.song.bassNotes[Math.floor(beat / 2)];
-    return b ? b.root : 'ド';
-  }
+  function rootAt(beat) { return Oto.rootAt(P.song, beat); }
   // i 番目の 音を ms に 鳴らす（のばす 音は release で 消す）
   function sound(i, ms) {
     var n = P.song.notes[i], it = P.it, parts = [];
     if (it.keys) {
       var base = it.id === 'piano' ? 261.63 : 523.25;
-      var f = base * Math.pow(2, DEG[n.deg] / 12);
+      var f = base * Math.pow(2, Oto.stepSemi(n.step) / 12);
       parts.push(Oto.hold(it.id === 'piano' ? 'piano' : 'mokkin', f, ms, it.id === 'piano' ? 0.42 : 0.45));
     } else {
       // 音の 高さが ない がっき：その がっきの 音と、メロディを やさしく 小さく
@@ -123,7 +111,7 @@
       parts.push(Oto.hold('soft', n.freq, ms, 0.12));
     }
     if (cfg.accomp) parts.push(Oto.holdChord(rootAt(n.beat), ms));
-    var nameShow = function () { show(api.NOTE_NAMES[n.deg] || '♪', api.KEY_COLORS[n.deg] || '#fff'); };
+    var nameShow = function () { show(Oto.stepName(n.step), api.KEY_COLORS[((n.step % 7) + 7) % 7] || '#fff'); };
     if (ms == null || ms - performance.now() < 20) nameShow(); else later(nameShow, ms - performance.now());
     return { release: function (rms) { parts.forEach(function (p) { p.release(rms); }); } };
   }

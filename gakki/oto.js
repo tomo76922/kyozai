@@ -212,7 +212,13 @@
   // ---------- がっきと 音の 名前 ----------
   var DEG = [0, 2, 4, 5, 7, 9, 11, 12];   // ド レ ミ ファ ソ ラ シ ド
   var NOTE_NAMES = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ', 'ド'];
-  function freqOf(base, deg) { return base * Math.pow(2, DEG[deg] / 12); }
+  // step：ドからの 白い けんばんの 位置（ド=0、レ=1 … 上のド=7、ひくい ソ=-3 など）→ 半音の 数
+  function stepSemi(step) {
+    var o = Math.floor(step / 7), k = step - o * 7;
+    return o * 12 + DEG[k];
+  }
+  function stepName(step) { return NOTE_NAMES[((step % 7) + 7) % 7]; }
+  function freqOf(base, step) { return base * Math.pow(2, stepSemi(step) / 12); }
 
   // sound：けんばんの がっきは 0〜7（ド〜ド）、ほかは 0（1つめの 音）・1（2つめの 音）
   // scale：音の 大きさの 倍率（ためしに ならす ときは 小さめに）
@@ -241,57 +247,43 @@
   // melody：「音の名前 + 長さ（はく。1 なら 書かない）」を スペースで 区切る。
   //   ド レ ミ ファ ソ ラ シ … 高い ド は「ド^」。やすみは「-」。例：「ソ2」＝ソを 2はく、「ド.5」＝ドを 半ぱく
   // bass：2はくごとの ひくい 音（ド・ファ・ソ）
-  var SONGS = [
-    {
-      id: 'kirakira', name: 'きらきらぼし',
-      melody: 'ド ド ソ ソ ラ ラ ソ2 ファ ファ ミ ミ レ レ ド2 ' +
-              'ソ ソ ファ ファ ミ ミ レ2 ソ ソ ファ ファ ミ ミ レ2 ' +
-              'ド ド ソ ソ ラ ラ ソ2 ファ ファ ミ ミ レ レ ド2',
-      bass: 'ド ド ファ ド ファ ド ソ ド ド ファ ド ソ ド ファ ド ソ ド ド ファ ド ファ ド ソ ド'
-    },
-    {
-      id: 'kaeru', name: 'かえるの うた',
-      melody: 'ド レ ミ ファ ミ レ ド2 ミ ファ ソ ラ ソ ファ ミ2 ' +
-              'ド - ド - ド - ド - ド.5 ド.5 レ.5 レ.5 ミ.5 ミ.5 ファ.5 ファ.5 ミ レ ド2',
-      bass: 'ド ド ソ ド ド ファ ソ ド ド ド ド ド ド ファ ソ ド'
-    },
-    {
-      id: 'chocho', name: 'ちょうちょう',
-      melody: 'ソ.5 ミ.5 ミ ファ.5 レ.5 レ ド.5 レ.5 ミ.5 ファ.5 ソ.5 ソ.5 ソ ' +
-              'ソ.5 ミ.5 ミ.5 ミ.5 ファ.5 レ.5 レ.5 レ.5 ド.5 ミ.5 ソ.5 ソ.5 ミ.5 ミ.5 ミ ' +
-              'レ.5 レ.5 レ.5 レ.5 レ.5 ミ.5 ファ ミ.5 ミ.5 ミ.5 ミ.5 ミ.5 ファ.5 ソ ' +
-              'ソ.5 ミ.5 ミ ファ.5 レ.5 レ ド.5 ミ.5 ソ.5 ソ.5 ド2',
-      bass: 'ド ソ ド ド ド ソ ド ド ソ ソ ド ド ド ソ ド ド'
-    },
-    {
-      id: 'mary', name: 'メリーさんの ひつじ',
-      melody: 'ミ レ ド レ ミ ミ ミ2 レ レ レ2 ミ ソ ソ2 ' +
-              'ミ レ ド レ ミ ミ ミ ミ レ レ ミ レ ド4',
-      bass: 'ド ド ド ド ソ ソ ド ド ド ド ド ド ソ ソ ド ド'
-    }
-  ];
-  var MEL = { 'ド': 0, 'レ': 2, 'ミ': 4, 'ファ': 5, 'ソ': 7, 'ラ': 9, 'シ': 11 };
-  var BASS = { 'ド': 130.81, 'ファ': 87.31 * 2, 'ソ': 98.0 };
+  // 曲は songs.js（window.GAKKI_SONGS）に ある
+  var SONGS = (global.GAKKI_SONGS || []).slice();
+  var BASS = { 'ド': 130.81, 'ファ': 87.31 * 2, 'ソ': 98.0, 'ラ': 110.0, 'レ': 146.83 };
+  var MEL_STEP = { 'ド': 0, 'レ': 1, 'ミ': 2, 'ファ': 3, 'ソ': 4, 'ラ': 5, 'シ': 6 };
 
   function parseSong(s) {
     var notes = [], beat = 0;
     s.melody.trim().split(/\s+/).forEach(function (tok) {
-      var m = /^(ド|レ|ミ|ファ|ソ|ラ|シ|-)(\^|_)?([0-9.]*)$/.exec(tok);
+      var m = /^(ド|レ|ミ|ファ|ソ|ラ|シ|-)(\^+|_+)?([0-9.]*)$/.exec(tok);
       if (!m) throw new Error('きょくの かきかたが ちがいます：' + tok);
       var len = m[3] ? Number(m[3]) : 1;
       if (m[1] !== '-') {
-        var semi = MEL[m[1]] + (m[2] === '^' ? 12 : m[2] === '_' ? -12 : 0);
-        // deg：けんばんの 何番目か（ド=0 … 上のド=7。おとゲームの レーン）
-        notes.push({ beat: beat, len: len, freq: 523.25 * Math.pow(2, semi / 12), deg: DEG.indexOf(semi) });
+        var oct = m[2] ? (m[2][0] === '^' ? m[2].length : -m[2].length) : 0;
+        // step：けんばんの 位置（ド=0 … 上のド=7。ひくい 音は マイナス）。おとゲームの レーンにも つかう
+        var step = MEL_STEP[m[1]] + oct * 7;
+        notes.push({ beat: beat, len: len, freq: 523.25 * Math.pow(2, stepSemi(step) / 12), step: step });
       }
       beat += len;
     });
+    var unit = s.unit || 2;
     var bass = s.bass.trim().split(/\s+/).map(function (n, i) {
-      return { beat: i * 2, len: 2, freq: BASS[n], root: n };
+      return { beat: i * unit, len: unit, freq: BASS[n] || BASS['ド'], root: BASS[n] ? n : 'ド' };
     });
-    return { notes: notes, bass: bass, beats: beat };
+    var lo = Infinity, hi = -Infinity;
+    notes.forEach(function (n) { lo = Math.min(lo, n.step); hi = Math.max(hi, n.step); });
+    return { notes: notes, bass: bass, beats: beat, lo: lo, hi: hi, unit: unit };
   }
-  SONGS.forEach(function (s) { var p = parseSong(s); s.notes = p.notes; s.bassNotes = p.bass; s.beats = p.beats; });
+  SONGS.forEach(function (s) {
+    var p = parseSong(s);
+    s.notes = p.notes; s.bassNotes = p.bass; s.beats = p.beats;
+    s.lo = p.lo; s.hi = p.hi; s.unit = p.unit;   // lo・hi：いちばん ひくい／高い 音の 位置（けんばんの はば）
+  });
+  // beat はくめの 伴奏の 和音（ド・ファ・ソ・ラ・レ）
+  function rootAt(song, beat) {
+    var b = song.bassNotes[Math.max(0, Math.min(song.bassNotes.length - 1, Math.floor(beat / song.unit)))];
+    return b ? b.root : 'ド';
+  }
 
   function melodyNote(freq, t, dur, v, dest) {
     var o = ctx.createOscillator();
@@ -335,7 +327,8 @@
   }
 
   // おとゲームの 伴奏（小さく）：2はくの はじめに ひくい 音と 和音、あいだの はくに かるい 和音、はくごとに シャッと いう 音
-  var CHORD = { 'ド': [261.63, 329.63, 392.0], 'ファ': [174.61, 220.0, 261.63], 'ソ': [196.0, 246.94, 293.66] };
+  var CHORD = { 'ド': [261.63, 329.63, 392.0], 'ファ': [174.61, 220.0, 261.63], 'ソ': [196.0, 246.94, 293.66],
+                'ラ': [220.0, 261.63, 329.63], 'レ': [146.83, 174.61, 220.0] };
   function backing(root, strong, ms, spb) {
     if (!ensure()) return;
     var t = at(ms), beat = spb / 1000;
@@ -501,6 +494,9 @@
     Song: Song,
     SONGS: SONGS,
     NOTE_NAMES: NOTE_NAMES,
+    stepSemi: stepSemi,
+    stepName: stepName,
+    rootAt: rootAt,
     parseSong: parseSong,
     backing: backing,
     supported: !!AC

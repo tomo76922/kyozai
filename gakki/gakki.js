@@ -393,32 +393,15 @@
   function fmtSec(s) { return String(s).replace(/\.0$/, ''); }
   function songOf(id) { for (var i = 0; i < Oto.SONGS.length; i++) if (Oto.SONGS[i].id === id) return Oto.SONGS[i]; return Oto.SONGS[0]; }
 
-  (function buildGameSongs() {
-    var box = $('gSongOpts');
-    Oto.SONGS.forEach(function (s) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn opt-btn';
-      b.setAttribute('data-gsong', s.id);
-      b.textContent = s.name;
-      b.addEventListener('click', function () { rec.gSong = s.id; save(); renderPrep(); });
-      box.appendChild(b);
-    });
-  })();
+  // 曲を えらぶ ところ（songpick.js：なかまの タブと ★）
+  var picks = {
+    game: SongPick.mount($('gSongOpts'), { get: function () { return rec.gSong; }, set: function (id) { rec.gSong = id; save(); renderPrep(); } }),
+    kyoku: SongPick.mount($('songOpts'), { get: function () { return rec.song; }, set: function (id) { rec.song = id; save(); renderPrep(); } }),
+    jL: SongPick.mount($('jSongLOpts'), { get: function () { return rec.jSongL; }, set: function (id) { rec.jSongL = id; save(); renderPrep(); } }),
+    jR: SongPick.mount($('jSongROpts'), { get: function () { return rec.jSongR; }, set: function (id) { rec.jSongR = id; save(); renderPrep(); } })
+  };
   function isGame() { return how === 'finger' && rec.fingerMode === 'game'; }
 
-  (function buildSongs() {
-    var box = $('songOpts');
-    Oto.SONGS.forEach(function (s) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn opt-btn';
-      b.setAttribute('data-song', s.id);
-      b.textContent = s.name;
-      b.addEventListener('click', function () { rec.song = s.id; save(); renderPrep(); });
-      box.appendChild(b);
-    });
-  })();
 
   function openPrep() {
     stopPickEye();
@@ -446,8 +429,8 @@
     each('[data-jside]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-jside') === rec.jSide)); });
     $('jSongLHead').textContent = rec.jSide === 'diff' ? 'ひだりの きょく' : 'きょく';
     $('jSongRSec').hidden = rec.jSide !== 'diff';
-    each('[data-jsong-l]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-jsong-l') === rec.jSongL)); });
-    each('[data-jsong-r]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-jsong-r') === rec.jSongR)); });
+    picks.jL.refresh();
+    picks.jR.refresh();
     each('[data-jbpm]', function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-jbpm')) === rec.jBpm)); });
     $('stepSec').hidden = !(jiyuOn && rec.jMove === 'step');
     each('[data-step]', function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-step')) === rec.stepSec)); });
@@ -457,7 +440,7 @@
     $('gameBox').hidden = !game;
     $('gameInstNote').hidden = !(game && sel.length > 1);
     if (sel.length) $('gameInstNote').textContent = 'おとゲームは さいしょに えらんだ「' + inst(sel[0]).name + '」で あそぶよ';
-    each('[data-gsong]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-gsong') === rec.gSong)); });
+    picks.game.refresh();
     each('[data-level]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-level') === rec.level)); });
     $('kyokuSec').hidden = game;
     $('speedSec').hidden = game || !(rhythm || rec.kyoku);
@@ -476,7 +459,7 @@
     $('kyokuNote').hidden = !kn;
     $('kyokuBtnOn').disabled = !kyokuOk();
 
-    each('[data-song]', function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-song') === rec.song)); });
+    picks.kyoku.refresh();
     each('[data-beats]', function (b) {
       var n = Number(b.getAttribute('data-beats'));
       b.disabled = !beatsOk(n);
@@ -506,20 +489,6 @@
   each('[data-eye-mode]', function (b) {
     b.addEventListener('click', function () { rec.eyeMode = b.getAttribute('data-eye-mode'); save(); renderPrep(); });
   });
-  (function buildJSongs() {
-    [['jSongLOpts', 'data-jsong-l', 'jSongL'], ['jSongROpts', 'data-jsong-r', 'jSongR']].forEach(function (x) {
-      var box = $(x[0]);
-      Oto.SONGS.forEach(function (sg) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'btn opt-btn';
-        b.setAttribute(x[1], sg.id);
-        b.textContent = sg.name;
-        b.addEventListener('click', function () { rec[x[2]] = sg.id; save(); renderPrep(); });
-        box.appendChild(b);
-      });
-    });
-  })();
   each('[data-jmove]', function (b) {
     b.addEventListener('click', function () { rec.jMove = b.getAttribute('data-jmove'); save(); renderPrep(); });
   });
@@ -739,21 +708,24 @@
     ['left', 'right'].forEach(function (side) {
       var accompR = rec.jSide === 'accomp' && side === 'right';
       jiyuShow(side, { label: accompR ? 'わおん' : '♪', size: 'small' });
-      Array.prototype.forEach.call(G.halves[side].querySelectorAll('.half-keys i'), function (k) { k.classList.remove('is-on'); });
+      // けんばんの ならびを、その 曲で つかう 高さに あわせる（ドから 上の ドは いつも 出す）
+      var strip = G.halves[side].querySelector('.half-keys');
+      if (strip) {
+        var sg = G.js.tracks[side].song, lo = Math.min(0, sg.lo), hi = Math.max(7, sg.hi), html = '';
+        for (var k = lo; k <= hi; k++) html += '<i style="--c:' + KEY_COLORS[((k % 7) + 7) % 7] + '" data-k="' + k + '"' + (k < 0 ? ' class="is-low"' : k > 7 ? ' class="is-high"' : '') + '></i>';
+        strip.innerHTML = html;
+      }
       G.halves[side].querySelector('.half-name').textContent = accompR ? 'わおん（ばんそう）' : G.sides[side].it.name + '・' + G.js.tracks[side].song.name;
     });
   }
-  function jsRoot(tr) {
-    var b = tr.song.bassNotes[Math.min(tr.song.bassNotes.length - 1, Math.floor(tr.beat / 2))];
-    return b ? b.root : 'ド';
-  }
+  function jsRoot(tr) { return Oto.rootAt(tr.song, tr.beat); }
   // 1つの 音を 鳴らす（のばす 音は release で 消す）
   function jsSound(side, n) {
     var it = G.sides[side].it, parts = [], st;
     if (it.keys) {
       var base = it.id === 'piano' ? 261.63 : 523.25;
-      parts.push(Oto.hold(it.id === 'piano' ? 'piano' : 'mokkin', base * Math.pow(2, [0, 2, 4, 5, 7, 9, 11, 12][n.deg] / 12), null, it.id === 'piano' ? 0.42 : 0.45));
-      st = { label: Oto.NOTE_NAMES[n.deg], color: KEY_COLORS[n.deg], key: n.deg };
+      parts.push(Oto.hold(it.id === 'piano' ? 'piano' : 'mokkin', base * Math.pow(2, Oto.stepSemi(n.step) / 12), null, it.id === 'piano' ? 0.42 : 0.45));
+      st = { label: Oto.stepName(n.step), color: KEY_COLORS[((n.step % 7) + 7) % 7], key: n.step };
     } else {
       // 音の 高さが ない がっき：曲の リズムで 鳴らし、メロディも やさしく 小さく
       var snd = it.id === 'taiko' ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
