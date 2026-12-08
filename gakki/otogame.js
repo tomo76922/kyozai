@@ -35,8 +35,8 @@
         lanes.push({ label: global.Oto.stepName(st), sound: st, color: o.keyColors[((st % 7) + 7) % 7], oct: st < 0 ? 'low' : st > 7 ? 'high' : '' });
       }
       var laneBase = lo;
-    } else if (it.id === 'taiko') {
-      lanes = TAIKO;
+    } else if (it.twoLane) {
+      lanes = [{ label: it.sounds[0], sound: 0, color: TAIKO[0].color }, { label: it.sounds[1], sound: 1, color: TAIKO[1].color }];
     } else {
       lanes = [{ label: it.sounds[0], sound: 0, color: it.color }];
     }
@@ -46,7 +46,7 @@
     o.song.notes.forEach(function (n) {
       if (L.gap && n.beat - lastBeat < L.gap) return;   // やさしい：あいだを あけて、同時に 見える 丸は 1つだけ
       lastBeat = n.beat;
-      var lane = it.keys ? n.step - laneBase : it.id === 'taiko' ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
+      var lane = it.keys ? n.step - laneBase : it.twoLane ? ((n.beat % 1 === 0 && Math.floor(n.beat) % 2 === 0) ? 0 : 1) : 0;
       if (lane < 0 || lane >= lanes.length) return;
       notes.push({ t: n.beat * spb, lane: lane, el: null, hit: false, gone: false });
     });

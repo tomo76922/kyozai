@@ -687,6 +687,29 @@ body[data-play="end"] .half .half-ring, body[data-play="end"] .half .half-name, 
 body.is-onetouch { overflow: hidden; }
 @keyframes ot-pop { 0% { transform: scale(0.82); opacity: 0.4; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
 
+/* ---------- がっきの なかま（タブ） ---------- */
+.pick-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; flex: none; }
+.pick-tab {
+  min-height: 56px;
+  min-width: 120px;
+  padding: 4px 22px;
+  font: inherit;
+  font-size: clamp(20px, 2.5vw, 26px);
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border: 3px solid var(--card-border);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.pick-tab[aria-selected="true"] { color: var(--text); background: var(--card); border-color: var(--active-border); }
+.pick-tab.has-sel::after { content: "●"; margin-left: 6px; font-size: 0.6em; color: #e0852a; vertical-align: middle; }
+.pick-tab.is-lit { border-color: var(--gold); box-shadow: 0 0 0 6px rgba(224, 169, 42, 0.45); transform: scale(1.06); }
+.pick-tab:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+.inst-back { background: #ece7dc; }
+.inst-back svg { width: 60%; height: 60%; color: var(--muted); }
+.ot-group { flex-basis: 100%; margin-top: 4px; font-size: clamp(16px, 1.9vw, 19px); font-weight: 700; color: var(--muted); }
+
 /* ---------- 曲を えらぶ（songpick.js） ---------- */
 .sp { display: flex; flex-direction: column; gap: 10px; }
 .sp-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
