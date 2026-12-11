@@ -54,41 +54,85 @@
       </div>
     </section>
 
+    <!-- とちゅうの ゲーム（この iPad に 保存してある とき） -->
+    <section class="resume" id="resumeCard" hidden aria-labelledby="hResume">
+      <h2 class="resume-h" id="hResume">とちゅうの ゲームが あるよ</h2>
+      <div class="resume-who" id="resumeWho"></div>
+      <button type="button" class="btn go-btn resume-btn" id="contBtn">つづきから</button>
+    </section>
+
     <section class="sec" aria-labelledby="hWho">
       <h2 class="sec-h" id="hWho">あそぶ ひと</h2>
       <div class="whos" id="whos" role="group" aria-labelledby="hWho"></div>
     </section>
 
+    <section class="sec" aria-labelledby="hCpu">
+      <h2 class="sec-h" id="hCpu">コンピュータ</h2>
+      <div class="whos cpus" id="cpus" role="group" aria-labelledby="hCpu"></div>
+    </section>
+
+    <section class="sec" aria-labelledby="hHow">
+      <h2 class="sec-h" id="hHow">ゆびの ほかに</h2>
+      <div class="hows" role="group" aria-labelledby="hHow">
+        <button type="button" class="choice how" id="howKoe" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <span class="how-t"><b>こえで</b><span>サイコロを ふる・<br>とめる</span></span>
+        </button>
+        <button type="button" class="choice how" id="howMe" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="how-t"><b>めで</b><span>サイコロを ふる・<br>わかれみちを えらぶ</span></span>
+        </button>
+      </div>
+    </section>
+
     <button type="button" class="btn go-btn" id="goBtn">はじめる</button>
+    <p class="note" id="newNote" hidden>はじめると、とちゅうの ゲームは きえます</p>
   </main>
 
   <!-- あそぶ がめん -->
   <main class="play" id="play" hidden>
     <div class="map-wrap" id="mapWrap">
       <svg class="map" id="map" viewBox="0 0 960 1100" role="img" aria-label="とちぎけんの ちず"></svg>
+      <!-- 3 サイコロを ふる ボタン（地図の みぎした） -->
+      <div class="roll-area" id="rollArea" hidden>
+        <button type="button" class="roll-btn" id="rollBtn">
+          <svg class="roll-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="roll-ring-c" id="rollRing" cx="50" cy="50" r="47" pathLength="100"/></svg>
+          <span class="roll-die" aria-hidden="true"><svg viewBox="0 0 100 100"><rect x="5" y="5" width="90" height="90" rx="20" fill="#fffdf7" stroke="#3d3a35" stroke-width="6"/><circle cx="28" cy="28" r="10" fill="#3d3a35"/><circle cx="72" cy="28" r="10" fill="#3d3a35"/><circle cx="50" cy="50" r="10" fill="#3d3a35"/><circle cx="28" cy="72" r="10" fill="#3d3a35"/><circle cx="72" cy="72" r="10" fill="#3d3a35"/></svg></span>
+          <span class="roll-t">サイコロを<br>ふる</span>
+        </button>
+      </div>
     </div>
     <aside class="side" id="side">
       <p class="turn" id="turnEl"></p>
       <ol class="plist" id="plist"></ol>
+      <!-- サイコロの ときの ことば（こえ・め・コンピュータ） -->
+      <div class="roll-side" id="rollSide" hidden>
+        <p class="roll-note" id="rollNote"></p>
+        <span class="koe-meter" id="koeMeter" hidden aria-hidden="true"><span class="koe-fill" id="koeFill"></span><span class="koe-line" id="koeLine"></span></span>
+      </div>
       <div class="legend" id="legend" aria-label="マスの いみ"></div>
       <!-- 分かれ道（横の らんの 上に 出す。地図は 見えたまま） -->
       <div class="choice-layer" id="choiceLayer" hidden>
-        <p class="choice-title">どっちに いく？</p>
+        <p class="choice-title" id="choiceTitle">どっちに いく？</p>
         <div class="choice-btns">
           <button type="button" class="way-btn way-left" id="wayL"></button>
           <button type="button" class="way-btn way-right" id="wayR"></button>
         </div>
+        <p class="eye-state" id="eyeState" hidden><span class="eye-bar"><span class="eye-fill" id="eyeFill"></span></span><span id="eyeText"></span></p>
       </div>
     </aside>
   </main>
 
-  <!-- サイコロ（がめん いっぱいの ボタン） -->
-  <div class="layer dice-layer" id="diceLayer" hidden>
-    <button type="button" class="dice-btn" id="diceBtn">
-      <span class="dice-who" id="diceWho"></span>
-      <span class="dice-box" id="diceBox"></span>
-      <span class="dice-text" id="diceText">タップして サイコロを ふろう</span>
-    </button>
+  <!-- 1 だれの ばん（まんなかに 大きく 出して、しぜんに きえる） -->
+  <div class="layer banner-layer" id="bannerLayer" hidden>
+    <p class="banner" id="banner" role="status"></p>
+  </div>
+
+  <!-- 4〜6 サイコロ（みぎしたで まわって、まんなかへ ころがる。どこを タップ しても とまる） -->
+  <div class="die-layer" id="dieLayer" hidden>
+    <div class="die" id="die"><div class="die-spin" id="dieSpin"><div class="die-face" id="dieFace"></div></div></div>
+    <p class="die-hint" id="dieHint">タップで とめる</p>
+    <p class="die-num" id="dieNum" hidden></p>
   </div>
 
   <!-- マスの おしらせ（大きく 出す） -->
@@ -129,6 +173,7 @@
   <div class="layer quit-layer" id="quitLayer" hidden>
     <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="quitTitle">
       <p class="dlg-title" id="quitTitle">やめる？</p>
+      <p class="dlg-sub">やめても、つぎに「つづきから」で あそべるよ</p>
       <div class="dlg-btns">
         <button type="button" class="btn btn-main" id="resumeBtn">つづける</button>
         <button type="button" class="btn" id="quitStartBtn">はじめの がめん</button>
@@ -137,9 +182,25 @@
     </div>
   </div>
 
+  <!-- マイクの せつめい -->
+  <div class="layer quit-layer" id="micAsk" hidden>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="micTitle">
+      <p class="dlg-title" id="micTitle">マイクを つかいます</p>
+      <p class="dlg-sub">こえで サイコロを ふる ために、iPad の マイクで こえの 大きさだけを はかります。こえは ろくおんも ほぞんも せず、どこにも おくりません。</p>
+      <p class="dlg-err" id="micErr" hidden></p>
+      <div class="dlg-btns">
+        <button type="button" class="btn" id="micNoBtn">やめる</button>
+        <button type="button" class="btn btn-main" id="micOkBtn">マイクを つかう</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="toast" id="toast" role="status" hidden></p>
   <div class="fx" id="fx" aria-hidden="true"></div>
 
   <script src="../shared/mondai.js"></script>
+  <script src="../shared/koe-switch.js"></script>
+  <script src="../shared/shisen.js"></script>
   <script src="./art.js"></script>
   <script src="./map.js"></script>
   <script src="./sound.js"></script>

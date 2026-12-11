@@ -69,6 +69,12 @@
   var FX = {
     // サイコロを ころがす：コロコロ
     dice: function (t) { for (var i = 0; i < 9; i++) click(t + i * 0.08 + Math.random() * 0.02, 0.25 - i * 0.02); },
+    // まわる サイコロ：小さな カラカラ
+    karakara: function (t) { for (var i = 0; i < 3; i++) click(t + i * 0.07 + Math.random() * 0.02, 0.09); },
+    // ころがって はずむ：コトン（だんだん 小さく）
+    bounce: function (t, n) { var v = 0.16 / (n || 1); tone(t, 180, v, 0.12, 'sine', null, 110); click(t, v); },
+    // ボタンを おした：ポン
+    press: function (t) { tone(t, 660, 0.1, 0.14, 'triangle'); },
     // 出た目：ポン
     roll: function (t) { bell(t, 880, 0.12); },
     // 1ます すすむ：コトン（すこしずつ 高く）
