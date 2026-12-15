@@ -1,5 +1,5 @@
 // とちぎ たびすごろく：立体（3D）の 地図（three.js）
-// ・three.js は vendor/three-sugo.min.js（リポジトリの 中。オフラインで 動く）を、3D を つかう ときだけ 読みこむ
+// ・three.js は ../shared/three/three.min.js（リポジトリの 中。ほかの 教材と 共通。オフラインで 動く）を、3D を つかう ときだけ 読みこむ
 // ・地面・山・川・木・駅・電車は すべて ここで 作る かんたんな 形（ローポリ）。外の 画像や モデルは つかわない
 // ・ななめ上から 見下ろす。カメラの むきは かえない（ぐるぐる 回さない）。近づく・はなれる・おいかける だけ
 // ・画質：kirei（きれい：かげあり）／futsu（ふつう）／karui（かるい：こまかさを へらし、1秒に 30まい）
@@ -33,7 +33,7 @@
     if (loading) return loading;
     loading = new Promise(function (res) {
       var s = document.createElement('script');
-      s.src = './vendor/three-sugo.min.js';
+      s.src = '../shared/three/three.min.js';
       s.onload = function () { T = global.THREE || null; res(!!T); };
       s.onerror = function () { loading = null; res(false); };
       document.head.appendChild(s);
