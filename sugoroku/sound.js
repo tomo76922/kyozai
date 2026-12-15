@@ -75,6 +75,10 @@
     bounce: function (t, n) { var v = 0.16 / (n || 1); tone(t, 180, v, 0.12, 'sine', null, 110); click(t, v); },
     // ボタンを おした：ポン
     press: function (t) { tone(t, 660, 0.1, 0.14, 'triangle'); },
+    // でんしゃが 1マス 走る：ガタン ゴトン（小さく）
+    gatan: function (t) {
+      [0, 0.13, 0.42, 0.55].forEach(function (d, i) { tone(t + d, i % 2 ? 150 : 190, 0.07, 0.1, 'triangle', null, 90); click(t + d, 0.06); });
+    },
     // 出た目：ポン
     roll: function (t) { bell(t, 880, 0.12); },
     // 1ます すすむ：コトン（すこしずつ 高く）
