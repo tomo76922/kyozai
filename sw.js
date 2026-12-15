@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v63';
+var CACHE_VERSION = 'v64';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -177,7 +177,12 @@ var ASSETS = [
   './ranking/',
   './ranking/index.html',
   './ranking/ranking.css',
-  './ranking/ranking.js'
+  './ranking/ranking.js',
+  // きろくを みる（せんせい よう）
+  './kiroku/',
+  './kiroku/index.html',
+  './kiroku/kiroku.css',
+  './kiroku/kiroku.js'
 ];
 
 // しせん（カメラで 目の 向きを よむ）用の MediaPipe（ぜんぶで 約25MB）。
