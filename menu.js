@@ -1,11 +1,13 @@
 // メニュー（トップページ）
 // ・なかま分けの タブ（ぜんぶ・まなぶ・つたえる・あそぶ・つくる）。さいごに えらんだ タブを おぼえておく
 // ・教材の ★ボタンで「よく つかう」に いれる。★の 教材は どの タブでも いちばん上に 出す
-// ・先生用の「この iPad に だす きょうざい」で、メニューに 出す 教材を えらぶ
-//   （タブ・★・だす きょうざいは この iPad の 中（ブラウザの保存領域）に だけ ほぞん）
+// ・先生用の「だす きょうざい」で、ユーザーごとに メニューに 出す 教材を えらぶ
+//   （タブ・★・だす きょうざいは ユーザーごとに この iPad の 中（ブラウザの保存領域）に だけ ほぞん）
 // ・ゲームの ボタンを おすと、パスワードを きく（shared/game-lock.js）
 // ・先生用：右上の「せってい」を 1びょう ながおし すると、先生用の がめんが ひらく
-//   （ゲームの パスワードを かえる・ランキングを あつめる・この iPad に だす きょうざい）
+//   （ユーザーの かんり・ゲームの パスワードを かえる・ランキングを あつめる・だす きょうざい）
+// ・ユーザー（shared/user.js）：★・タブ・だす きょうざいは ユーザーごとに ほぞん する。
+//   教材を おすと「だれが やる？」を きいてから ひらく（data-who：one 1人／multi 何人か／none きかない）
 (function () {
   'use strict';
 
@@ -23,11 +25,15 @@
   var favList = document.getElementById('favList');
   if (!menu || !tabsEl || !favBox || !favList) return;
 
-  // ---------- ほぞん ----------
+  // ---------- ほぞん（ユーザーごと） ----------
+  var KU = window.KUser;
+  var mUser = KU ? KU.menuUser() : '';
+  function store() { return KU ? KU.storeFor(mUser) : localStorage; }
   var state = { tab: 'all', fav: [], off: [] };
   function load() {
+    state = { tab: 'all', fav: [], off: [] };
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse(store().getItem(STORE_KEY) || 'null');
       if (d && typeof d === 'object') {
         if (typeof d.tab === 'string') state.tab = d.tab;
         if (Array.isArray(d.fav)) state.fav = d.fav.filter(function (x) { return typeof x === 'string'; });
@@ -36,7 +42,7 @@
     } catch (e) {}
   }
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+    try { store().setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
   }
   function has(list, id) { return list.indexOf(id) !== -1; }
   function toggle(list, id) {
@@ -180,12 +186,43 @@
     fitTimer = setTimeout(fitTabs, 120);
   });
 
-  // ---------- 先生用：この iPad に だす きょうざい ----------
+  // ---------- 先生用：だす きょうざい（ユーザーごと） ----------
   var show = document.getElementById('show');
   var showList = document.getElementById('showList');
   var showBtn = document.getElementById('showBtn');
   var gearBtn = document.getElementById('gearBtn');
+  var showWho = document.getElementById('showWho');
+  var showUser = '';
+  // だす きょうざいを かえる 人を えらぶ ボタン
+  function buildShowWho() {
+    if (!showWho || !KU) return;
+    var ids = KU.list().map(function (u) { return u.id; });
+    showWho.hidden = !ids.length;
+    showWho.innerHTML = ids.map(function (id) {
+      return '<button type="button" class="show-who-btn" data-id="' + id + '" aria-pressed="' + (id === showUser) + '" aria-label="' +
+        KU.sayLabel(id) + '">' + KU.markSvg(id) + '<span>' + KU.label(id) + '</span></button>';
+    }).join('');
+  }
+  function showStore() { return KU ? KU.storeFor(showUser) : localStorage; }
+  var showState = null;
+  function loadShowState() {
+    if (showUser === mUser) { showState = state; return; }
+    showState = { tab: 'all', fav: [], off: [] };
+    try {
+      var d = JSON.parse(showStore().getItem(STORE_KEY) || 'null');
+      if (d && typeof d === 'object') {
+        if (typeof d.tab === 'string') showState.tab = d.tab;
+        if (Array.isArray(d.fav)) showState.fav = d.fav.filter(function (x) { return typeof x === 'string'; });
+        if (Array.isArray(d.off)) showState.off = d.off.filter(function (x) { return typeof x === 'string'; });
+      }
+    } catch (e) {}
+  }
+  function saveShowState() {
+    if (showState === state) { save(); return; }
+    try { showStore().setItem(STORE_KEY, JSON.stringify(showState)); } catch (e) {}
+  }
   function buildShow() {
+    var st = showState || state;
     showList.innerHTML = '';
     GROUPS.forEach(function (g) {
       var list = items.filter(function (it) { return it.group === g.id; });
@@ -196,7 +233,7 @@
       h.textContent = g.name;
       showList.appendChild(h);
       list.forEach(function (it) {
-        var on = !has(state.off, it.id);
+        var on = !has(st.off, it.id);
         var row = document.createElement('button');
         row.type = 'button';
         row.className = 'show-row';
@@ -206,9 +243,9 @@
         row.querySelector('.show-name').textContent = it.name;
         row.querySelector('.show-state').textContent = on ? 'だす' : 'ださない';
         row.addEventListener('click', function () {
-          toggle(state.off, it.id);
-          save();
-          var now = !has(state.off, it.id);
+          toggle(st.off, it.id);
+          saveShowState();
+          var now = !has(st.off, it.id);
           row.setAttribute('aria-pressed', now ? 'true' : 'false');
           row.querySelector('.show-state').textContent = now ? 'だす' : 'ださない';
           render();
@@ -220,6 +257,9 @@
   function openShow() {
     var teach = document.getElementById('teach');
     if (teach) teach.hidden = true;
+    showUser = mUser;
+    loadShowState();
+    buildShowWho();
     buildShow();
     show.hidden = false;
     showList.scrollTop = 0;
@@ -233,10 +273,18 @@
     showBtn.addEventListener('click', openShow);
     document.getElementById('showClose').addEventListener('click', closeShow);
     document.getElementById('showAll').addEventListener('click', function () {
-      state.off = [];
-      save();
+      showState.off = [];
+      saveShowState();
       buildShow();
       render();
+    });
+    if (showWho) showWho.addEventListener('click', function (e) {
+      var b = e.target.closest('.show-who-btn');
+      if (!b) return;
+      showUser = b.getAttribute('data-id');
+      loadShowState();
+      buildShowWho();
+      buildShow();
     });
     show.addEventListener('click', function (e) { if (e.target === show) closeShow(); });
     document.addEventListener('keydown', function (e) {
@@ -244,6 +292,56 @@
     });
     window.addEventListener('pageshow', function () { show.hidden = true; });
   }
+
+  // ---------- ユーザー ----------
+  // メニューを つかう 人を かえる（★・タブ・だす きょうざいを よみなおす）
+  function useUser(id) {
+    mUser = id;
+    load();
+    render();
+    if (chip) chip.render();
+  }
+  var chip = null;
+  var whoBox = document.getElementById('whoBox');
+  if (KU && whoBox) {
+    chip = KU.mountChip({
+      el: whoBox,
+      ids: function () { return [mUser]; },
+      onHold: function () {
+        KU.choose({
+          title: 'だれが つかう？', preset: [mUser],
+          onDone: function (ids) { KU.setMenuUser(ids[0]); useUser(ids[0]); }
+        });
+      }
+    });
+    KU.onChange(function () {
+      // ユーザーを けした・かえた とき
+      var ok = KU.get(mUser);
+      useUser(ok ? mUser : KU.menuUser());
+    });
+    // 「もどる」で もどった ときは、教材で えらんだ 人に そろえる
+    window.addEventListener('pageshow', function (e) { if (e.persisted && KU.menuUser() !== mUser) useUser(KU.menuUser()); });
+  }
+  window.MenuUser = { use: useUser };
+
+  // 教材を おしたら「だれが やる？」を きいてから ひらく
+  function startItem(a, href) {
+    var label = a.querySelector('.menu-label');
+    var name = a.getAttribute('data-lock-name') || (label ? label.textContent.replace(/\s+/g, ' ').trim() : '');
+    if (!KU) { location.href = href; return; }
+    KU.start({
+      page: a.getAttribute('data-id'), name: name, href: href,
+      who: a.getAttribute('data-who') || 'none', max: Number(a.getAttribute('data-max')) || 4
+    });
+  }
+  window.MenuStart = startItem;
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.menu-item[data-id]');
+    if (!a || a.hasAttribute('data-lock')) return;   // パスワードの ある 教材は GameLock の あとで
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    startItem(a, a.href);
+  });
 
   load();
   render();
@@ -255,7 +353,7 @@
   'use strict';
   if (!window.GameLock) return;
 
-  GameLock.bindMenu();
+  GameLock.bindMenu({ go: function (a, href) { if (window.MenuStart) window.MenuStart(a, href); else location.href = href; } });
 
   var gearBtn = document.getElementById('gearBtn');
   var gearHint = document.getElementById('gearHint');
@@ -323,6 +421,24 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && !teach.hidden) closeTeach();
   });
+  var usersBtn = document.getElementById('usersBtn');
+  if (usersBtn && window.KUser) usersBtn.addEventListener('click', function () {
+    teach.hidden = true;
+    KUser.manage();
+  });
+  // さいしょの 1人目（これまでの せっていと きろくを ひきつぐ）。「あとで」の ときは この あいだ きかない
+  if (window.KUser && KUser.needsSetup()) {
+    var later = false;
+    try { later = sessionStorage.getItem('kyozai-setup-later') === '1'; } catch (e) {}
+    if (!later) {
+      setTimeout(function () {
+        KUser.setup({
+          onDone: function (u) { KUser.setMenuUser(u.id); if (window.MenuUser) window.MenuUser.use(u.id); toast('とうろく しました'); },
+          onLater: function () { try { sessionStorage.setItem('kyozai-setup-later', '1'); } catch (e) {} }
+        });
+      }, 300);
+    }
+  }
   document.getElementById('pinBtn').addEventListener('click', function () {
     teach.hidden = true;
     GameLock.change({ onDone: function (changed) { if (changed) toast('パスワードを かえました'); } });

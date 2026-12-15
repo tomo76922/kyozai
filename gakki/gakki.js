@@ -1,7 +1,7 @@
 // がっき：ゆびや めで がっきを ならして、みんなで えんそうかいを する
 // ・音は oto.js（Web Audio で その場で 作る。音の ファイルは つかわない）
 // ・めで は ../shared/shisen.js（カメラの 映像は この iPad の 中だけで つかい、ほぞんも 送信も しない）
-// ・せっていは この iPad の 中（localStorage）にだけ ほぞんする
+// ・せっていは この iPad の 中（ユーザーごと。shared/user.js）にだけ ほぞんする
 (function () {
   'use strict';
 
@@ -214,7 +214,7 @@
               jMove: 'step', jSide: 'same', jSongL: 'kirakira', jSongR: 'kaeru', jBpm: 80 };
   (function load() {
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
       if (!d) return;
       if (d.vol === 0 || d.vol === 1 || d.vol === 2) rec.vol = d.vol;
       if (isFinite(d.speed)) rec.speed = clamp(Math.round(d.speed * 2) / 2, 1.5, 8);
@@ -240,7 +240,7 @@
       if (isFinite(d.gameTempo)) rec.gameTempo = clamp(Math.round(d.gameTempo / 10) * 10, 50, 150);
     } catch (e) {}
   })();
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) {} }
+  function save() { try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) {} }
 
   // ---------- 音量 ----------
   function renderVol() {

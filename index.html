@@ -21,12 +21,14 @@
   <header class="menu-header">
     <h1 class="menu-title">きょうざい</h1>
     <div class="menu-tools">
+      <!-- いま つかって いる ひと（ながおしで かえる。shared/user.js） -->
+      <div class="who-box" id="whoBox"></div>
       <!-- これまでの 更新の おしらせ（データは news.json） -->
       <button type="button" class="news-btn" id="newsBtn" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>
         <span>おしらせ</span>
       </button>
-      <!-- 先生用：ながおし したときだけ ひらく（ゲームの パスワード・ランキング） -->
+      <!-- 先生用：ながおし したときだけ ひらく（ユーザーの かんり・ゲームの パスワード・ランキング） -->
       <button type="button" class="gear" id="gearBtn" aria-label="せってい（ながおしで ひらく）">
         <span class="gear-text">せってい</span>
       </button>
@@ -49,6 +51,21 @@
   <div class="teach" id="teach" hidden>
     <div class="teach-card" role="dialog" aria-modal="true" aria-labelledby="teachTitle" tabindex="-1">
       <h2 class="teach-title" id="teachTitle">せってい（せんせい よう）</h2>
+      <button type="button" class="teach-btn" id="usersBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.8"/><path d="M16 14.2c3.2-.4 5.5 1.8 5.5 5"/></svg>
+        <span>ユーザーの かんり</span>
+      </button>
+      <p class="teach-note">この iPad を つかう ひとを とうろく します（10にん まで）。ふやす・かえる・ならべかえる・けす が できます。</p>
+      <a class="teach-btn" href="./utsusu/">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="8" height="13" rx="1.5"/><rect x="14" y="5" width="8" height="13" rx="1.5"/><path d="M8 11.5h8M13.5 9l2.5 2.5-2.5 2.5"/></svg>
+        <span>ユーザーを うつす</span>
+      </a>
+      <p class="teach-note">べつの iPad へ、せっていと きろくを QRコード か ファイルで うつします（ネットは つかいません）。</p>
+      <a class="teach-btn" href="./kiroku/">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+        <span>きろくを みる</span>
+      </a>
+      <p class="teach-note">ユーザーごと・きょうざいごとの すすみぐあいと グラフ。CSV への かきだし と きろくを けす も ここ。</p>
       <button type="button" class="teach-btn" id="pinBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
         <span>ゲームの パスワードを かえる</span>
@@ -60,7 +77,7 @@
       <p class="teach-note">こどもの iPad に でた きろくの QRコードを、この iPad の カメラで よみとって ランキングに します。</p>
       <button type="button" class="teach-btn" id="showBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 9l2.5 2.5L14 7"/></svg>
-        <span>この iPad に だす きょうざい</span>
+        <span>だす きょうざい（ユーザーごと）</span>
       </button>
       <button type="button" class="teach-close" id="teachClose">とじる</button>
     </div>
@@ -69,7 +86,8 @@
   <!-- 先生用：この iPad の メニューに 出す 教材を えらぶ（中身は menu.js が 作る） -->
   <div class="teach" id="show" hidden>
     <div class="teach-card show-card" role="dialog" aria-modal="true" aria-labelledby="showTitle" tabindex="-1">
-      <h2 class="teach-title" id="showTitle">この iPad に だす きょうざい</h2>
+      <h2 class="teach-title" id="showTitle">だす きょうざい（ユーザーごと）</h2>
+      <div class="show-who" id="showWho" role="group" aria-label="だれの メニューを かえるか" hidden></div>
       <p class="teach-note show-note">「だす」に なっている きょうざいだけ、メニューに でます。この iPad の 中に ほぞんします。</p>
       <div class="show-list" id="showList"></div>
       <div class="show-foot">
@@ -98,15 +116,16 @@
     <!-- 教材をふやすときは、ここに <a class="menu-item"> を1つ足す。
          data-id＝フォルダ名、data-group＝なかま（manabu まなぶ／tsutaeru つたえる／asobu あそぶ／tsukuru つくる）、
          data-short＝タブに 出す みじかい 名前。menu-desc＝どんな 教材か（みじかく）。
-         こえ・め で あそべる ときは menu-marks に mark-koe・mark-me を 入れる -->
+         こえ・め で あそべる ときは menu-marks に mark-koe・mark-me を 入れる
+         data-who＝はじめに「だれが やる？」を きくか（one 1人／multi 何人か（data-max 人まで）／none きかない） -->
     <nav class="menu" id="menu" aria-label="きょうざい いちらん">
       <!-- まなぶ -->
-      <a class="menu-item" href="./hiragana/" data-id="hiragana" data-group="manabu" data-short="ひらがな">
+      <a class="menu-item" href="./hiragana/" data-id="hiragana" data-who="none" data-group="manabu" data-short="ひらがな">
         <span class="menu-icon" aria-hidden="true"><span class="menu-icon-text">あ</span></span>
         <span class="menu-label">ひらがな カード</span>
         <span class="menu-desc">タップで よみあげる もじの カード</span>
       </a>
-      <a class="menu-item" href="./nazori/" data-id="nazori" data-group="manabu" data-short="なぞりがき">
+      <a class="menu-item" href="./nazori/" data-id="nazori" data-who="one" data-group="manabu" data-short="なぞりがき">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="8" width="84" height="84" rx="10" fill="#fffdf7" stroke="#3d3a35" stroke-width="4"/>
@@ -122,7 +141,7 @@
         <span class="menu-label">なぞりがき</span>
         <span class="menu-desc">もじを なぞる。すきな もじも いれられる</span>
       </a>
-      <a class="menu-item" href="./kanji/" data-id="kanji" data-group="manabu" data-short="かんじ">
+      <a class="menu-item" href="./kanji/" data-id="kanji" data-who="one" data-group="manabu" data-short="かんじ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="8" width="84" height="84" rx="10" fill="#fffdf7" stroke="#3d3a35" stroke-width="4"/>
@@ -138,7 +157,7 @@
         <span class="menu-label">かんじれんしゅう</span>
         <span class="menu-desc">1〜6ねんの かんじを かきじゅんどおりに かく</span>
       </a>
-      <a class="menu-item" href="./kazu/" data-id="kazu" data-group="manabu" data-short="かず">
+      <a class="menu-item" href="./kazu/" data-id="kazu" data-who="one" data-group="manabu" data-short="かず">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <circle cx="26" cy="30" r="15" fill="#e07a6a" stroke="#3d3a35" stroke-width="4"/>
@@ -149,7 +168,7 @@
         <span class="menu-label">かず あそび</span>
         <span class="menu-desc">1から10を えで かぞえる</span>
       </a>
-      <a class="menu-item" href="./keisan/" data-id="keisan" data-group="manabu" data-short="けいさん">
+      <a class="menu-item" href="./keisan/" data-id="keisan" data-who="one" data-group="manabu" data-short="けいさん">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <g stroke="#3d3a35" stroke-width="3.5" stroke-linejoin="round">
@@ -164,7 +183,7 @@
         <span class="menu-label">けいさん</span>
         <span class="menu-desc">ブロックで たしざん・ひきざん</span>
       </a>
-      <a class="menu-item" href="./tokei/" data-id="tokei" data-group="manabu" data-short="とけい">
+      <a class="menu-item" href="./tokei/" data-id="tokei" data-who="one" data-group="manabu" data-short="とけい">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="-50 -50 100 100">
             <circle r="44" fill="#fffdf7" stroke="#3d3a35" stroke-width="5"/>
@@ -179,7 +198,7 @@
         <span class="menu-label">とけい</span>
         <span class="menu-desc">はりを うごかして じこくを よむ</span>
       </a>
-      <a class="menu-item" href="./okane/" data-id="okane" data-group="manabu" data-short="おかね">
+      <a class="menu-item" href="./okane/" data-id="okane" data-who="one" data-group="manabu" data-short="おかね">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="16" width="62" height="36" rx="5" fill="#d9e7f1" stroke="#3d3a35" stroke-width="4"/>
@@ -192,7 +211,7 @@
         <span class="menu-label">おかね</span>
         <span class="menu-desc">おかねを かぞえる・かいもの</span>
       </a>
-      <a class="menu-item" href="./kisetsu/" data-id="kisetsu" data-group="manabu" data-short="きせつ">
+      <a class="menu-item" href="./kisetsu/" data-id="kisetsu" data-who="one" data-group="manabu" data-short="きせつ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="4" y="4" width="44" height="44" rx="10" fill="#fbe3ea"/>
@@ -217,7 +236,7 @@
         <span class="menu-label">きせつ クイズ</span>
         <span class="menu-desc">きせつの えを みて あてる クイズ</span>
       </a>
-      <a class="menu-item" href="./dotchi/" data-id="dotchi" data-group="manabu" data-short="どっちかな">
+      <a class="menu-item" href="./dotchi/" data-id="dotchi" data-who="one" data-group="manabu" data-short="どっちかな">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="4" y="22" width="42" height="62" rx="10" fill="#fffdf7" stroke="#3d3a35" stroke-width="4"/>
@@ -235,7 +254,7 @@
         </span>
       </a>
       <!-- つたえる -->
-      <a class="menu-item" href="./kimochi/" data-id="kimochi" data-group="tsutaeru" data-short="きもち">
+      <a class="menu-item" href="./kimochi/" data-id="kimochi" data-who="none" data-group="tsutaeru" data-short="きもち">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <circle cx="50" cy="52" r="40" fill="#f7dc85" stroke="#3d3a35" stroke-width="4"/>
@@ -247,7 +266,7 @@
         <span class="menu-label">きもち カード</span>
         <span class="menu-desc">きもちや からだの ようすを つたえる</span>
       </a>
-      <a class="menu-item" href="./yotei/" data-id="yotei" data-group="tsutaeru" data-short="よてい">
+      <a class="menu-item" href="./yotei/" data-id="yotei" data-who="one" data-group="tsutaeru" data-short="よてい">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="14" y="10" width="72" height="22" rx="6" fill="#fffdf7" stroke="#3d3a35" stroke-width="4"/>
@@ -260,7 +279,7 @@
         <span class="menu-label">よてい ボード</span>
         <span class="menu-desc">きょうの よていを じゅんに ならべる</span>
       </a>
-      <a class="menu-item" href="./timer/" data-id="timer" data-group="tsutaeru" data-short="タイマー">
+      <a class="menu-item" href="./timer/" data-id="timer" data-who="none" data-group="tsutaeru" data-short="タイマー">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="-50 -50 100 100">
             <circle r="44" fill="#fffdf7" stroke="#3d3a35" stroke-width="5"/>
@@ -272,7 +291,7 @@
         <span class="menu-desc">のこりの じかんが いろで みえる</span>
       </a>
       <!-- あそぶ -->
-      <a class="menu-item" href="./game/" data-id="game" data-group="asobu" data-short="ぴよぴよラン" data-lock="game" data-lock-name="ぴよぴよ ラン">
+      <a class="menu-item" href="./game/" data-id="game" data-who="one" data-group="asobu" data-short="ぴよぴよラン" data-lock="game" data-lock-name="ぴよぴよ ラン">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="0" y="74" width="100" height="26" fill="#e6d6b8"/>
@@ -298,7 +317,7 @@
           <span class="mark mark-lock"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>パスワード</span>
         </span>
       </a>
-      <a class="menu-item" href="./catch/" data-id="catch" data-group="asobu" data-short="キャッチ" data-lock="catch" data-lock-name="たべもの キャッチ">
+      <a class="menu-item" href="./catch/" data-id="catch" data-who="one" data-group="asobu" data-short="キャッチ" data-lock="catch" data-lock-name="たべもの キャッチ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="0" y="84" width="100" height="16" fill="#e6d6b8"/>
@@ -325,7 +344,7 @@
           <span class="mark mark-lock"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>パスワード</span>
         </span>
       </a>
-      <a class="menu-item" href="./shinkei/" data-id="shinkei" data-group="asobu" data-short="しんけいすいじゃく">
+      <a class="menu-item" href="./shinkei/" data-id="shinkei" data-who="multi" data-max="2" data-group="asobu" data-short="しんけいすいじゃく">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <g transform="rotate(-10 34 52)">
@@ -341,7 +360,7 @@
         <span class="menu-label">しんけい<wbr>すいじゃく</span>
         <span class="menu-desc">おなじ えの カードを さがす</span>
       </a>
-      <a class="menu-item" href="./yonmoku/" data-id="yonmoku" data-group="asobu" data-short="よんもく" data-lock="yonmoku" data-lock-name="よんもくならべ">
+      <a class="menu-item" href="./yonmoku/" data-id="yonmoku" data-who="multi" data-max="2" data-group="asobu" data-short="よんもく" data-lock="yonmoku" data-lock-name="よんもくならべ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="16" width="84" height="72" rx="9" fill="#5f86b0" stroke="#3d3a35" stroke-width="4"/>
@@ -360,7 +379,7 @@
           <span class="mark mark-lock"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>パスワード</span>
         </span>
       </a>
-      <a class="menu-item" href="./reversi/" data-id="reversi" data-group="asobu" data-short="リバーシ" data-lock="reversi" data-lock-name="リバーシ">
+      <a class="menu-item" href="./reversi/" data-id="reversi" data-who="multi" data-max="2" data-group="asobu" data-short="リバーシ" data-lock="reversi" data-lock-name="リバーシ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="8" width="84" height="84" rx="9" fill="#4f9a6c" stroke="#3d3a35" stroke-width="4"/>
@@ -377,7 +396,7 @@
           <span class="mark mark-lock"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>パスワード</span>
         </span>
       </a>
-      <a class="menu-item" href="./shogi/" data-id="shogi" data-group="asobu" data-short="しょうぎ" data-lock="shogi" data-lock-name="しょうぎ">
+      <a class="menu-item" href="./shogi/" data-id="shogi" data-who="multi" data-max="2" data-group="asobu" data-short="しょうぎ" data-lock="shogi" data-lock-name="しょうぎ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="8" width="84" height="84" rx="9" fill="#f1cf87" stroke="#3d3a35" stroke-width="4"/>
@@ -398,7 +417,7 @@
           <span class="mark mark-lock"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>パスワード</span>
         </span>
       </a>
-      <a class="menu-item" href="./oumu/" data-id="oumu" data-group="asobu" data-short="おうむがえし">
+      <a class="menu-item" href="./oumu/" data-id="oumu" data-who="one" data-group="asobu" data-short="おうむがえし">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="14" y="86" width="72" height="8" rx="4" fill="#b88a5e" stroke="#3d3a35" stroke-width="3"/>
@@ -421,7 +440,7 @@
           <span class="mark mark-koe"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>こえ</span>
         </span>
       </a>
-      <a class="menu-item" href="./sugoroku/" data-id="sugoroku" data-group="asobu" data-short="すごろく" data-lock="sugoroku" data-lock-name="とちぎ たびすごろく">
+      <a class="menu-item" href="./sugoroku/" data-id="sugoroku" data-who="multi" data-max="4" data-group="asobu" data-short="すごろく" data-lock="sugoroku" data-lock-name="とちぎ たびすごろく">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <path d="M14 70 C24 50 40 72 52 54 C62 40 74 52 86 30" fill="none" stroke="#857c6f" stroke-width="9" stroke-linecap="round"/>
@@ -444,8 +463,21 @@
           <span class="mark mark-lock"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>パスワード</span>
         </span>
       </a>
+      <a class="menu-item" href="./rank/" data-id="rank" data-who="none" data-group="asobu" data-short="ランキング">
+        <span class="menu-icon" aria-hidden="true">
+          <svg viewBox="0 0 100 100">
+            <rect x="8" y="54" width="26" height="34" rx="4" fill="#e3e3e3" stroke="#3d3a35" stroke-width="4"/>
+            <rect x="37" y="38" width="26" height="50" rx="4" fill="#f7dc85" stroke="#3d3a35" stroke-width="4"/>
+            <rect x="66" y="62" width="26" height="26" rx="4" fill="#ecc9a6" stroke="#3d3a35" stroke-width="4"/>
+            <path d="M38 14l6 8 6-11 6 11 6-8-3 16H41z" fill="#f3c93a" stroke="#3d3a35" stroke-width="3.5" stroke-linejoin="round"/>
+            <text x="50" y="72" text-anchor="middle" font-size="22" font-weight="700" fill="#3d3a35">1</text>
+          </svg>
+        </span>
+        <span class="menu-label">ランキング</span>
+        <span class="menu-desc">ゲームの いちばん いい きろくと グラフ</span>
+      </a>
       <!-- つくる -->
-      <a class="menu-item" href="./nurie/" data-id="nurie" data-group="tsukuru" data-short="ぬりえ">
+      <a class="menu-item" href="./nurie/" data-id="nurie" data-who="one" data-group="tsukuru" data-short="ぬりえ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="8" width="84" height="84" rx="10" fill="#fffdf7" stroke="#3d3a35" stroke-width="4"/>
@@ -466,7 +498,7 @@
           <span class="mark mark-me"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>め</span>
         </span>
       </a>
-      <a class="menu-item" href="./gakki/" data-id="gakki" data-group="tsukuru" data-short="がっき">
+      <a class="menu-item" href="./gakki/" data-id="gakki" data-who="one" data-group="tsukuru" data-short="がっき">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <path d="M8 52 92 58M8 82 92 76" stroke="#8a6f58" stroke-width="5" stroke-linecap="round"/>
@@ -486,7 +518,7 @@
           <span class="mark mark-me"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>め</span>
         </span>
       </a>
-      <a class="menu-item" href="./kazari/" data-id="kazari" data-group="tsukuru" data-short="かざりつけ">
+      <a class="menu-item" href="./kazari/" data-id="kazari" data-who="one" data-group="tsukuru" data-short="かざりつけ">
         <span class="menu-icon" aria-hidden="true">
           <svg viewBox="0 0 100 100">
             <rect x="8" y="8" width="84" height="84" rx="10" fill="#f6e6cf" stroke="#3d3a35" stroke-width="4"/>
@@ -507,6 +539,7 @@
     </nav>
   </main>
 
+  <script src="./shared/user.js"></script>
   <script src="./shared/game-lock.js"></script>
   <script src="./menu.js"></script>
   <script src="./news.js"></script>

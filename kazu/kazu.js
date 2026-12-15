@@ -48,7 +48,7 @@
   var jaVoice = null;
   var slow = false;
 
-  try { slow = localStorage.getItem('kazu-slow') === '1'; } catch (e) {}
+  try { slow = kyozaiStore.getItem('kazu-slow') === '1'; } catch (e) {}
   speedBtn.setAttribute('aria-pressed', String(slow));
 
   function pickVoice() {
@@ -108,7 +108,7 @@
   speedBtn.addEventListener('click', function () {
     slow = !slow;
     speedBtn.setAttribute('aria-pressed', String(slow));
-    try { localStorage.setItem('kazu-slow', slow ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('kazu-slow', slow ? '1' : '0'); } catch (e) {}
   });
 
   // 音（せいかいの 音など）は 共通の部品（shared/mondai.js）で 鳴らす
@@ -212,7 +212,7 @@
   var solved = false;
   var sayTimer = null;   // 「せいかい」を読み上げるまでの まち時間
 
-  try { if (localStorage.getItem('kazu-range') === '10') maxN = 10; } catch (e) {}
+  try { if (kyozaiStore.getItem('kazu-range') === '10') maxN = 10; } catch (e) {}
 
   buildNums(quizNums, 'num-quiz');
 
@@ -253,21 +253,55 @@
     total: 10,
     make: makeQuestion,
     show: showQuestion,
-    speak: function (t) { speak(t); }
+    speak: function (t) { speak(t); },
+    onFinish: function () { markRanges(); },
+    record: { m: 'kazu', part: function () { return 'いくつかな・1〜' + maxN; },
+      label: function (q) { return 'かず ' + q.n; } }
   });
+
+  // ユーザーの きろく：はんいの ボタンに まえの けっかと「つぎ」（shared/user.js）
+  function markRanges() {
+    if (!window.KUser || !KUser.rec) return;
+    KUser.progStyle();
+    var next = 0, any = false;
+    rangeBtns.forEach(function (b) {
+      var mx = Number(b.dataset.max);
+      var r = KUser.rec.result('kazu', 'いくつかな・1〜' + mx);
+      var old = b.querySelector('.lv-rec');
+      if (old) old.remove();
+      var tag = b.querySelector('.ku-next-tag');
+      if (tag) tag.remove();
+      b.classList.remove('is-next');
+      if (r) {
+        any = true;
+        var sp = document.createElement('small');
+        sp.className = 'lv-rec';
+        sp.textContent = ' ' + (r.best.ok === r.best.n ? '◎' : r.last.ok + '/' + r.last.n);
+        b.appendChild(sp);
+      }
+      if (!next && (!r || r.best.ok < r.best.n)) next = mx;
+    });
+    if (any && next) rangeBtns.forEach(function (b) {
+      if (Number(b.dataset.max) !== next) return;
+      b.classList.add('is-next');
+      b.style.position = 'relative';
+      b.insertAdjacentHTML('beforeend', '<span class="ku-next-tag">つぎ</span>');
+    });
+  }
 
   function setRange(n) {
     maxN = n;
     rangeBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.max) === n));
     });
-    try { localStorage.setItem('kazu-range', String(n)); } catch (e) {}
+    try { kyozaiStore.setItem('kazu-range', String(n)); } catch (e) {}
     quiz.start();
   }
 
   rangeBtns.forEach(function (b) {
     b.addEventListener('click', function () { setRange(Number(b.dataset.max)); });
   });
+  markRanges();
 
   quizNums.addEventListener('click', function (e) {
     var b = e.target.closest('.num');
@@ -316,7 +350,7 @@
     clearTimeout(sayTimer);
     quiz.stop();
     window.scrollTo(0, 0);
-    try { localStorage.setItem('kazu-tab', tab.id); } catch (e) {}
+    try { kyozaiStore.setItem('kazu-tab', tab.id); } catch (e) {}
   }
 
   tabs.forEach(function (t, i) {
@@ -330,7 +364,7 @@
   });
 
   try {
-    var saved = document.getElementById(localStorage.getItem('kazu-tab') || '');
+    var saved = document.getElementById(kyozaiStore.getItem('kazu-tab') || '');
     if (saved && saved.classList.contains('tab')) selectTab(saved);
   } catch (e) {}
 

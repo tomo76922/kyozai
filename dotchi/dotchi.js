@@ -2,7 +2,7 @@
 // ・もんだい（せいかい あり）は 共通の部品 shared/mondai.js で すすめる（せいかいで 自動で つぎへ・10もんで 一区切り・まちがえた もんだいを もういちど）
 // ・きもち（せいかい なし）は どちらを えらんでも「〇〇を えらんだね」と はなまる。区切らずに つづける
 // ・こたえかた：ゆびで／ことばで（Safari の 音声認識）／こえで（shared/koe-switch.js）／めで（shared/shisen.js）
-// ・きろくは この iPad の 中（localStorage）にだけ 保存する。名前は 記録しない
+// ・きろくは この iPad の 中（ユーザーごと。shared/user.js）にだけ 保存する。名前は 記録しない
 (function () {
   'use strict';
 
@@ -26,7 +26,7 @@
   var pref = { how: 'yubi', names: true, slow: false, koeSpeed: 3, meSec: 10, meSkip: true, meShow: false };
   (function () {
     try {
-      var d = JSON.parse(localStorage.getItem(PREF_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(PREF_KEY) || 'null');
       if (!d) return;
       if (HOWS.indexOf(d.how) >= 0) pref.how = d.how;
       pref.names = d.names !== false;
@@ -37,20 +37,20 @@
       pref.meShow = !!d.meShow;
     } catch (e) {}
   })();
-  function savePref() { try { localStorage.setItem(PREF_KEY, JSON.stringify(pref)); } catch (e) {} }
+  function savePref() { try { kyozaiStore.setItem(PREF_KEY, JSON.stringify(pref)); } catch (e) {} }
 
   // ---------- きろく（この iPad の 中だけ） ----------
   var LOG_KEY = 'dotchi-log-v1';
   var LOG_MAX = 3000;
   function loadLog() {
-    try { var a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    try { var a = JSON.parse(kyozaiStore.getItem(LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
   var logWarned = false;
   function addLog(x) {
     var a = loadLog();
     a.push(x);
     if (a.length > LOG_MAX) a = a.slice(a.length - LOG_MAX);
-    try { localStorage.setItem(LOG_KEY, JSON.stringify(a)); } catch (e) {
+    try { kyozaiStore.setItem(LOG_KEY, JSON.stringify(a)); } catch (e) {
       if (!logWarned) { logWarned = true; toast('きろくを ほぞん できませんでした'); }
     }
   }
@@ -1027,7 +1027,7 @@
   $('logClearBtn').addEventListener('click', function () {
     ask('きろくを ぜんぶ けしますか？', 'この iPad の「どっちかな」の きろくが ぜんぶ きえます。', 'けす', function () {
       ask('ほんとうに けしますか？', 'けした きろくは もとに もどせません。', 'ぜんぶ けす', function () {
-        try { localStorage.removeItem(LOG_KEY); } catch (e) {}
+        try { kyozaiStore.removeItem(LOG_KEY); } catch (e) {}
         renderLog();
         toast('きろくを けしました');
       });

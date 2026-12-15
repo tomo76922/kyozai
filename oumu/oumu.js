@@ -51,7 +51,7 @@
   var conf = { mode: 'normal', listen: 'always', wait: 800, maxSec: 10, pre: 1000, minVoice: 200,
                small: false, auto: false, call: 0, chara: 'inko', dog: 'puppy', cat: 'kitten' };
   try {
-    var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
     if (d) {
       if (MODES.some(function (m) { return m.id === d.mode; })) conf.mode = d.mode;
       conf.listen = pick(LISTENS, d.listen, conf.listen);
@@ -68,7 +68,7 @@
     }
   } catch (e) {}
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(conf)); return true; } catch (e) { return false; }
+    try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(conf)); return true; } catch (e) { return false; }
   }
 
   // ---------- がめん ----------

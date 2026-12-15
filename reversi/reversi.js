@@ -10,7 +10,7 @@
   var rec = { players: 1, size: 6, level: 'easy', first: 'me', sound: true };
   (function load() {
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
       if (!d) return;
       if (d.players === 2) rec.players = 2;
       if (d.size === 8) rec.size = 8;
@@ -20,8 +20,20 @@
     } catch (e) {}
   })();
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) {}
+    try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) {}
   }
+
+  // ---------- あそぶ 人（shared/user.js の「だれが あそぶ？」） ----------
+  // 2人 えらんだ ときは「ふたりで」、1人の ときは「ひとりで」から はじめる。なまえは イニシャル（いろ）で だす
+  var KP = window.KUser ? KUser.players() : [];
+  if (KP.length >= 2) rec.players = 2; else if (KP.length === 1) rec.players = 1;
+  var BASE_NAMES = NAMES;
+  function setNames() {
+    NAMES = rec.players === 2 && KP.length >= 2
+      ? { 1: KUser.label(KP[0].id) + '（' + BASE_NAMES[1] + '）', 2: KUser.label(KP[1].id) + '（' + BASE_NAMES[2] + '）' }
+      : BASE_NAMES;
+  }
+  setNames();
 
   // ---------- 音（音の ファイルは使わず、その場で作る） ----------
   var AC = window.AudioContext || window.webkitAudioContext;
@@ -173,6 +185,7 @@
   var pieceEls = {};
 
   function newGame() {
+    setNames();
     if (G) G.token++;
     var human = rec.players === 1 && rec.first === 'cpu' ? 2 : 1;
     G = {

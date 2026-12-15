@@ -36,6 +36,7 @@
   function addRec(r, quiet) {
     if (!r || !K.valid(r) || ids[r.id]) return false;
     var x = { id: r.id, g: r.g, d: r.d, st: r.st | 0, s: r.s, t: r.t | 0, n: r.n, c: r.c, at: r.at, rx: r.rx || Date.now() };
+    if (K.hasAnimal(r)) x.a = r.a;
     recs.push(x);
     ids[x.id] = x;
     if (!quiet) save();
@@ -79,7 +80,7 @@
     var seen = {};
     var out = [];
     for (var i = 0; i < list.length && out.length < TOP; i++) {
-      var key = list[i].n + '-' + list[i].c;
+      var key = list[i].n + '-' + list[i].c + '-' + (K.hasAnimal(list[i]) ? list[i].a : '');
       if (seen[key]) continue;
       seen[key] = true;
       out.push(Object.assign({}, list[i]));
@@ -135,9 +136,9 @@
       var sub = [];
       if (r.g === 'shinkei') sub.push(K.timeWords(r.t));
       if (view.when === 'all') sub.push(shortDate(r.at));
-      return '<li class="row rank-' + r._rank + '" aria-label="' + r._rank + 'い ' + K.initialsText(r.n) + ' ' + K.colorLabel(r.c) + ' ' + K.scoreText(r) + '">' +
+      return '<li class="row rank-' + r._rank + '" aria-label="' + r._rank + 'い ' + K.initialsText(r.n) + ' ' + K.colorLabel(r.c, r.a) + ' ' + K.scoreText(r) + '">' +
         '<span class="rank" aria-hidden="true">' + r._rank + 'い</span>' +
-        K.markSvg(r.c) +
+        K.markSvg(r.c, r.a) +
         '<span class="ini" aria-hidden="true">' + K.initialsText(r.n) + '</span>' +
         '<span class="score" aria-hidden="true">' + score +
           (sub.length ? '<span class="sub">' + sub.join('・') + '</span>' : '') + '</span>' +
@@ -220,7 +221,7 @@
   });
 
   // ---------- CSV に かきだす ----------
-  var COLS = ['id', 'game', 'game_name', 'diff', 'diff_name', 'stage', 'score', 'time_ms', 'initials', 'color', 'color_name', 'played_at', 'played_at_ms'];
+  var COLS = ['id', 'game', 'game_name', 'diff', 'diff_name', 'stage', 'score', 'time_ms', 'initials', 'color', 'color_name', 'played_at', 'played_at_ms', 'animal', 'mark_name'];
   function pad2(n) { return ('0' + n).slice(-2); }
   function fmtDate(ms) {
     var t = new Date(ms);
@@ -235,7 +236,7 @@
     recs.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (r) {
       rows.push([
         r.id, r.g, K.GAMES[r.g].name, r.d, K.diffLabel(r.g, r.d), r.st, r.s, r.t,
-        r.n, r.c, K.COLORS[r.c].name, fmtDate(r.at), r.at
+        r.n, r.c, K.hasAnimal(r) ? '' : K.COLORS[r.c].name, fmtDate(r.at), r.at, K.hasAnimal(r) ? r.a : '', K.colorLabel(r.c, r.a)
       ].map(csvCell).join(','));
     });
     return '﻿' + rows.join('\r\n') + '\r\n';
@@ -321,6 +322,7 @@
         s: parseInt(get('score'), 10), t: parseInt(get('time_ms'), 10) || 0,
         n: get('initials').toUpperCase(), c: parseInt(get('color'), 10), at: Math.round(at)
       };
+      if (get('animal') !== '') x.a = parseInt(get('animal'), 10);
       if (!K.valid(x)) { bad++; return; }
       if (ids[x.id]) { same++; return; }
       addRec(x, true);
@@ -446,7 +448,7 @@
       }
       return;
     }
-    var who = K.markSvg(r.c) + '<span>' + K.initialsText(r.n) + ' さん';
+    var who = K.markSvg(r.c, r.a) + '<span>' + K.initialsText(r.n) + ' さん';
     if (ids[r.id]) {
       setMsg(who + 'の きろくは もう うけとって いるよ</span>', 'is-same', true);
       flash('is-ok');
@@ -457,7 +459,7 @@
     flash('is-ok');
     chime();
     var li = document.createElement('li');
-    li.innerHTML = K.markSvg(r.c) + '<b>' + K.initialsText(r.n) + '</b>' +
+    li.innerHTML = K.markSvg(r.c, r.a) + '<b>' + K.initialsText(r.n) + '</b>' +
       '<span>' + K.scoreText(r) + '</span>' +
       '<span class="lg-what">' + K.GAMES[r.g].name + '・' + K.diffLabel(r.g, r.d) + (r.g === 'piyo' ? '・ステージ' + r.st : '') + '</span>';
     logEl.insertBefore(li, logEl.firstChild);

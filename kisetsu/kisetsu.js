@@ -25,8 +25,8 @@
   function $(id) { return document.getElementById(id); }
 
   // ---------- 保存（この iPad の中だけ） ----------
-  function load(key) { try { return localStorage.getItem('kisetsu-' + key); } catch (e) { return null; } }
-  function save(key, v) { try { localStorage.setItem('kisetsu-' + key, v); } catch (e) {} }
+  function load(key) { try { return kyozaiStore.getItem('kisetsu-' + key); } catch (e) { return null; } }
+  function save(key, v) { try { kyozaiStore.setItem('kisetsu-' + key, v); } catch (e) {} }
 
   var grade = Number(load('grade')) || 0;     // 0 は まだ選んでいない
   var furi = load('furi') === '1';
@@ -244,15 +244,31 @@
   }
 
   // ---------- 3. ジャンル ----------
+  // ユーザーの きろく：まえの けっかと「つぎ」（shared/user.js）
+  function partName(g) { return gradeName(grade) + '・' + (season ? season.name : '') + '・' + (g ? g.name : ''); }
+  function genreResult(g) { return window.KUser && KUser.rec ? KUser.rec.result('kisetsu', partName(g)) : null; }
   function drawGenres() {
     var box = $('genreList');
     box.innerHTML = '';
+    var nextG = null, anyDone = false;
+    D.GENRES.forEach(function (g) {
+      if (genreResult(g)) anyDone = true;
+      else if (!nextG) nextG = g;
+    });
+    if (window.KUser) KUser.progStyle();
     D.GENRES.forEach(function (g) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'card';
       b.style.setProperty('--accent', season.color);
-      b.innerHTML = cardHtml(g.icon, season.color, T(g.name));
+      var r = genreResult(g);
+      var note = r ? (r.best.ok === r.best.n ? '◎ ' : '') + 'まえ ' + r.last.ok + '/' + r.last.n : '';
+      b.innerHTML = cardHtml(g.icon, season.color, T(g.name), note);
+      if (anyDone && g === nextG) {
+        b.classList.add('is-next');
+        b.style.position = 'relative';
+        b.insertAdjacentHTML('beforeend', '<span class="ku-next-tag">つぎ</span>');
+      }
       b.addEventListener('click', function () {
         genre = g;
         startQuiz();
@@ -430,6 +446,8 @@
     make: function (i) { return round.items[i]; },
     show: showQuestion,
     speak: function (t) { speak(t); },
+    record: { m: 'kisetsu', part: function () { return partName(genre); },
+      label: function (it) { return it && it.name; } },
     onFinish: function () {
       stopSpeech();
       $('heading').innerHTML = T(HEAD.result);

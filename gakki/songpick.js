@@ -16,11 +16,11 @@
 
   function loadFav() {
     try {
-      var d = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+      var d = JSON.parse(kyozaiStore.getItem(FAV_KEY) || '[]');
       return Array.isArray(d) ? d.filter(function (id) { return typeof id === 'string'; }) : [];
     } catch (e) { return []; }
   }
-  function saveFav(list) { try { localStorage.setItem(FAV_KEY, JSON.stringify(list)); } catch (e) {} }
+  function saveFav(list) { try { kyozaiStore.setItem(FAV_KEY, JSON.stringify(list)); } catch (e) {} }
   var fav = loadFav();
   function isFav(id) { return fav.indexOf(id) >= 0; }
   function toggleFav(id) {

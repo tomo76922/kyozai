@@ -834,3 +834,9 @@ body.is-3d .map { visibility: hidden; }
 .st3d-label.is-r { translate: 0 -50%; }
 .st3d-label.is-t { translate: -50% -100%; text-align: center; }
 .st3d-label.is-b { translate: -50% 0; text-align: center; }
+
+/* ユーザーの しるし（shared/user.js） */
+.umark { display: inline-block; width: 1.3em; height: 1.3em; margin-right: 0.15em; vertical-align: -0.3em; }
+.who-user { cursor: default; }
+.who-user .umark-big { width: 46px; height: 46px; }
+.who-note { flex-basis: 100%; margin: 4px 0 0; font-size: 15px; color: var(--muted); text-align: center; }

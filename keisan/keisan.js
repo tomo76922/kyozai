@@ -39,7 +39,7 @@
 
   function loadProgress() {
     var raw = null;
-    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { canSave = false; }
+    try { raw = kyozaiStore.getItem(STORE_KEY); } catch (e) { canSave = false; }
     if (!raw) return;
     try {
       var p = JSON.parse(raw);
@@ -58,7 +58,7 @@
 
   function saveProgress() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(progress));
+      kyozaiStore.setItem(STORE_KEY, JSON.stringify(progress));
       canSave = true;
     } catch (e) { canSave = false; }
   }
@@ -72,7 +72,7 @@
   var jaVoice = null;
   var slow = false;
 
-  try { slow = localStorage.getItem('keisan-slow') === '1'; } catch (e) {}
+  try { slow = kyozaiStore.getItem('keisan-slow') === '1'; } catch (e) {}
   speedBtn.setAttribute('aria-pressed', String(slow));
 
   function pickVoice() {
@@ -647,7 +647,7 @@
   speedBtn.addEventListener('click', function () {
     slow = !slow;
     speedBtn.setAttribute('aria-pressed', String(slow));
-    try { localStorage.setItem('keisan-slow', slow ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('keisan-slow', slow ? '1' : '0'); } catch (e) {}
   });
 
   // すうじは キーボードからも 入れられる（1〜9。10より 上は ボタンで）
@@ -897,7 +897,9 @@
     total: 10,
     make: makeNext,
     show: showQuestion,
-    speak: function (t) { speak(t); }
+    speak: function (t) { speak(t); },
+    record: { m: 'keisan', part: function () { return 'レベル' + progress.level; },
+      label: function (q) { return q.key + '='; } }
   });
   renderLevels();
   renderStars(false);

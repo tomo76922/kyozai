@@ -18,7 +18,7 @@
   var rec = { level: 'easy', players: 1, sound: true, best: {} };
   (function load() {
     var raw = null;
-    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { canSave = false; }
+    try { raw = kyozaiStore.getItem(STORE_KEY); } catch (e) { canSave = false; }
     if (!raw) return;
     try {
       var d = JSON.parse(raw);
@@ -34,7 +34,15 @@
     } catch (e) {}
   })();
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) { canSave = false; }
+    try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) { canSave = false; }
+  }
+
+  // ---------- あそぶ 人（shared/user.js の「だれが あそぶ？」） ----------
+  // 2人 えらんだ ときは「ふたりで」から はじめ、「ひとりめ・ふたりめ」の かわりに イニシャルを だす
+  var KP = window.KUser ? KUser.players() : [];
+  if (KP.length >= 2) rec.players = 2; else if (KP.length === 1) rec.players = 1;
+  function pName(i) {
+    return rec.players === 2 && KP.length >= 2 ? KUser.label(KP[i].id) : (i ? 'ふたりめ' : 'ひとりめ');
   }
 
   // ---------- 音（音の ファイルは使わず、その場で作る） ----------
@@ -160,6 +168,8 @@
     playEl.hidden = false;
     statsEl.hidden = false;
     playersEl.hidden = G.players !== 2;
+    p1.querySelector('.p-name').textContent = pName(0);
+    p2.querySelector('.p-name').textContent = pName(1);
     document.body.classList.add('is-playing');
     clearEl.hidden = true;
     quitEl.hidden = true;
@@ -333,7 +343,7 @@
         who.hidden = false;
         var s = G.scores;
         who.textContent = s[0] === s[1] ? 'ひきわけ！（' + s[0] + ' ペア と ' + s[1] + ' ペア）'
-          : (s[0] > s[1] ? 'ひとりめ' : 'ふたりめ') + 'の かち！（' + s[0] + ' ペア と ' + s[1] + ' ペア）';
+          : (s[0] > s[1] ? pName(0) : pName(1)) + 'の かち！（' + s[0] + ' ペア と ' + s[1] + ' ペア）';
       } else {
         who.hidden = true;
       }
@@ -342,6 +352,7 @@
         ? G.L.name + ' の いちばん：' + b.moves + 'かい'
         : (G.players === 2 ? 'ふたりで のときは きろくは のこりません' : '');
       $('sendBtn').hidden = !G.kiroku;
+      if (window.Kiroku) Kiroku.showPlace($('sendBtn'), G.kiroku);
       clearEl.hidden = false;
       sClear();
       $('againBtn').focus({ preventScroll: true });

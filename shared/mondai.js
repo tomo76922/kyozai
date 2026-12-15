@@ -21,6 +21,9 @@
 //     show: function (q, info) {},  // もんだい q を 画面に 出す（info：{ index, total, review }）
 //     speak: function (text) {},    // 読み上げ（教材の「ゆっくり」に あわせるため）
 //     onNewSet / onFinish / onProgress：あれば よぶ
+//     record: { m: '教材', part: function () {}, label: function (q) {} }
+//       … ユーザーの きろく（shared/user.js）に「10もんちゅう 〇もん せいかい」と まちがえた もんだいを のこす
+//         part は いまの レベルなど、label は もんだいを みじかい ことばに した もの
 //   });
 //   quiz.start();        // あたらしく はじめる
 //   quiz.correct(要素);  // せいかい（要素の 上に はなまる）
@@ -41,13 +44,13 @@
   // ---------- まつ 時間（せってい） ----------
   function getWait() {
     var v = WAIT_DEFAULT;
-    try { v = Number(localStorage.getItem(WAIT_KEY)) || WAIT_DEFAULT; } catch (e) {}
+    try { v = Number((global.kyozaiStore || localStorage).getItem(WAIT_KEY)) || WAIT_DEFAULT; } catch (e) {}
     v = Math.round(v);
     if (v < WAIT_MIN || v > WAIT_MAX) v = WAIT_DEFAULT;
     return v;
   }
   function setWait(v) {
-    try { localStorage.setItem(WAIT_KEY, String(v)); } catch (e) {}
+    try { (global.kyozaiStore || localStorage).setItem(WAIT_KEY, String(v)); } catch (e) {}
   }
 
   // ---------- 音（音の ファイルは つかわず、その場で 作る） ----------
@@ -301,11 +304,16 @@
       waitTimer = setTimeout(next, sec * 1000);
     }
 
+    // ユーザーの きろく
+    var R = opts.record && global.KUser && global.KUser.rec ? opts.record : null;
+    function recCall(fn) { try { if (R) fn(global.KUser.rec); } catch (e) {} }
+
     function wrong() {
       if (state !== 'play') return;
       if (!curMissed) {
         curMissed = true;
         missed.push(cur);
+        recCall(function (rc) { if (R.label) rc.miss(R.m, R.label(cur)); });
       }
     }
 
@@ -367,6 +375,7 @@
         '<div class="md-btns">' + btns + '</div>';
       resultEl.hidden = false;
       if (area) area.classList.add('md-done');
+      if (!review) recCall(function (rc) { rc.round(R.m, { p: R.part ? R.part() : '', n: size, ok: ok }); });
       if (opts.onFinish) opts.onFinish({ ok: ok, total: size, review: review, missed: missed.length });
 
       if (isShown(resultEl)) {

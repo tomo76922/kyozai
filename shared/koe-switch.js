@@ -58,7 +58,7 @@
   function loadSettings() {
     var s = { threshold: DEFAULTS.threshold, cooldown: DEFAULTS.cooldown };
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse((global.kyozaiStore || localStorage).getItem(STORE_KEY) || 'null');
       if (d) {
         s.threshold = clamp(num(d.threshold, s.threshold), 0.05, 0.95);
         s.cooldown = clamp(num(d.cooldown, s.cooldown), 200, 5000);
@@ -70,7 +70,7 @@
     var cur = loadSettings();
     if (s && s.threshold != null) cur.threshold = clamp(num(s.threshold, cur.threshold), 0.05, 0.95);
     if (s && s.cooldown != null) cur.cooldown = clamp(num(s.cooldown, cur.cooldown), 200, 5000);
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(cur)); return true; } catch (e) { return false; }
+    try { (global.kyozaiStore || localStorage).setItem(STORE_KEY, JSON.stringify(cur)); return true; } catch (e) { return false; }
   }
 
   // ---------- こまったときの ことば ----------

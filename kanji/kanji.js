@@ -162,14 +162,14 @@
   var thinBtn = document.getElementById('thinBtn');
   var thickBtn = document.getElementById('thickBtn');
   var thick = false;
-  try { thick = localStorage.getItem('kanji-thick') === '1'; } catch (e) {}
+  try { thick = kyozaiStore.getItem('kanji-thick') === '1'; } catch (e) {}
   function inkWidth() { return thick ? 7 : 4.5; }
   function guideWidth() { return thick ? 12 : 9; }
   function setThick(on) {
     thick = on;
     thinBtn.setAttribute('aria-pressed', String(!on));
     thickBtn.setAttribute('aria-pressed', String(on));
-    try { localStorage.setItem('kanji-thick', on ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('kanji-thick', on ? '1' : '0'); } catch (e) {}
     applyWidths();
   }
   thinBtn.addEventListener('click', function () { setThick(false); });
@@ -177,10 +177,10 @@
 
   // ---------- かけた かんじ（この iPad の中に 保存。だんかいごとに しるし） ----------
   var doneMap = {};
-  try { doneMap = JSON.parse(localStorage.getItem('kanji-done') || '{}') || {}; } catch (e) { doneMap = {}; }
+  try { doneMap = JSON.parse(kyozaiStore.getItem('kanji-done') || '{}') || {}; } catch (e) { doneMap = {}; }
   function markDone(c, st) {
     doneMap[c] = (doneMap[c] || 0) | (1 << (st - 1));
-    try { localStorage.setItem('kanji-done', JSON.stringify(doneMap)); } catch (e) {}
+    try { kyozaiStore.setItem('kanji-done', JSON.stringify(doneMap)); } catch (e) {}
   }
 
   // ---------- がめん ----------
@@ -198,19 +198,19 @@
   var orderRnd = document.getElementById('orderRnd');
 
   var grade = 1;
-  try { grade = Number(localStorage.getItem('kanji-grade')) || 1; } catch (e) {}
+  try { grade = Number(kyozaiStore.getItem('kanji-grade')) || 1; } catch (e) {}
   if (!GRADES[grade]) grade = 1;
   var order = 'seq';
-  try { order = localStorage.getItem('kanji-order') === 'rnd' ? 'rnd' : 'seq'; } catch (e) {}
+  try { order = kyozaiStore.getItem('kanji-order') === 'rnd' ? 'rnd' : 'seq'; } catch (e) {}
   var stage = 1;
-  try { stage = Number(localStorage.getItem('kanji-stage')) || 1; } catch (e) {}
+  try { stage = Number(kyozaiStore.getItem('kanji-stage')) || 1; } catch (e) {}
   if (stage < 1 || stage > 3) stage = 1;
 
   function setOrder(o) {
     order = o;
     orderSeq.setAttribute('aria-pressed', String(o === 'seq'));
     orderRnd.setAttribute('aria-pressed', String(o === 'rnd'));
-    try { localStorage.setItem('kanji-order', o); } catch (e) {}
+    try { kyozaiStore.setItem('kanji-order', o); } catch (e) {}
   }
   orderSeq.addEventListener('click', function () { setOrder('seq'); });
   orderRnd.addEventListener('click', function () { setOrder('rnd'); });
@@ -240,7 +240,7 @@
     clearCustom();
     if (tab.dataset.g === 'custom') { showCustom(); return; }
     grade = Number(tab.dataset.g);
-    try { localStorage.setItem('kanji-grade', String(grade)); } catch (e) {}
+    try { kyozaiStore.setItem('kanji-grade', String(grade)); } catch (e) {}
     listView.setAttribute('aria-labelledby', tab.id);
     showList();
   }
@@ -269,7 +269,29 @@
     });
   }
 
+  // すすみぐあい（ユーザーごと）：だんかい ごとに できた かず と「つぎは ここから」
+  var progEl = document.createElement('div');
+  progEl.className = 'ku-prog';
+  kanjiList.parentNode.insertBefore(progEl, kanjiList);
+  var STAGE_NAMES = ['なぞる', 'みて かく', 'おぼえて かく'];
+  var STAGE_COLORS = ['#9cc3e4', '#6f9fcb', '#3f6fc6'];
+  function nextKanji(list) {
+    for (var i = 0; i < list.length; i++) if (!((doneMap[list[i]] || 0) & (1 << (stage - 1)))) return list[i];
+    return '';
+  }
+  function renderProg(list) {
+    if (!window.KUser) { progEl.hidden = true; return; }
+    var any = list.some(function (c) { return doneMap[c]; });
+    var bars = STAGE_NAMES.map(function (nm, i) {
+      return { label: nm, color: STAGE_COLORS[i], n: list.filter(function (c) { return (doneMap[c] || 0) & (1 << i); }).length };
+    });
+    var nx = nextKanji(list);
+    progEl.innerHTML = KUser.progressHtml(bars, list.length, any && nx ? nx + '（' + STAGE_NAMES[stage - 1] + '）' : '');
+    return any ? nx : '';
+  }
+
   function buildList() {
+    var nx = renderProg(gradeList(grade));
     kanjiList.innerHTML = '';
     var frag = document.createDocumentFragment();
     gradeList(grade).forEach(function (c) {
@@ -281,6 +303,13 @@
       t.className = 'kanji-ch';
       t.textContent = c;
       b.appendChild(t);
+      if (c === nx) {
+        b.classList.add('is-next');
+        var tag = document.createElement('span');
+        tag.className = 'ku-next-tag';
+        tag.textContent = 'つぎ';
+        b.appendChild(tag);
+      }
       var m = doneMap[c] || 0;
       if (m) {
         var dots = document.createElement('span');
@@ -459,7 +488,7 @@
     t.addEventListener('click', function () {
       unlockAudio();
       stage = Number(t.dataset.stage);
-      try { localStorage.setItem('kanji-stage', String(stage)); } catch (e) {}
+      try { kyozaiStore.setItem('kanji-stage', String(stage)); } catch (e) {}
       if (!practiceView.hidden) reset();
     });
   });
@@ -994,8 +1023,8 @@
   var waitSec = WAIT_DEFAULT;
   function readWaitSettings() {
     try {
-      autoNext = localStorage.getItem(AUTO_KEY) !== '0';
-      var w = Math.round(Number(localStorage.getItem(WAIT_KEY)) || WAIT_DEFAULT);
+      autoNext = kyozaiStore.getItem(AUTO_KEY) !== '0';
+      var w = Math.round(Number(kyozaiStore.getItem(WAIT_KEY)) || WAIT_DEFAULT);
       waitSec = (w >= WAIT_MIN && w <= WAIT_MAX) ? w : WAIT_DEFAULT;
     } catch (e) {}
   }
@@ -1071,13 +1100,13 @@
     autoBox.addEventListener('click', function (e) {
       var b = e.target.closest('[data-auto]');
       if (!b) return;
-      try { localStorage.setItem(AUTO_KEY, b.dataset.auto === '1' ? '1' : '0'); } catch (err) {}
+      try { kyozaiStore.setItem(AUTO_KEY, b.dataset.auto === '1' ? '1' : '0'); } catch (err) {}
       render();
     });
     waitBox.addEventListener('click', function (e) {
       var b = e.target.closest('[data-s]');
       if (!b) return;
-      try { localStorage.setItem(WAIT_KEY, String(Number(b.dataset.s))); } catch (err) {}
+      try { kyozaiStore.setItem(WAIT_KEY, String(Number(b.dataset.s))); } catch (err) {}
       render();
     });
     render();

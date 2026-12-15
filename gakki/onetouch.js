@@ -6,7 +6,7 @@
 // ・外付けの スイッチ（スペースキー・エンターキー）でも 鳴る
 // ・声で 知らせる（はじめ・さいご・「さわってね」）。読み上げは iPad の 中の 声を つかう
 // ・もどるときは 画面の 右上の すみを 3びょう ながおし（えんそうの 画面には ボタンを おかない）
-// ・せっていは この iPad の 中（localStorage）にだけ ほぞんする
+// ・せっていは この iPad の 中（ユーザーごと。shared/user.js）にだけ ほぞんする
 (function (global) {
   'use strict';
 
@@ -18,7 +18,7 @@
   var cfg = { inst: 'piano', song: 'kirakira', unit: 'note', bpm: 80, accomp: false, remind: 0 };
   (function load() {
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
       if (!d) return;
       if (typeof d.inst === 'string') cfg.inst = d.inst;
       if (typeof d.song === 'string') cfg.song = d.song;
@@ -28,7 +28,7 @@
       if ([0, 10, 20, 30].indexOf(d.remind) >= 0) cfg.remind = d.remind;
     } catch (e) {}
   })();
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); } catch (e) {} }
+  function save() { try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(cfg)); } catch (e) {} }
 
   function $(id) { return document.getElementById(id); }
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
