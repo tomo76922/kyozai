@@ -18,8 +18,9 @@
   // ---------- 保存（せってい） ----------
   // players：あそぶ 人の 数／cpus：コンピュータの 数／koe：こえで サイコロ／me：めで 分かれ道
   // meSec：めで えらぶ ときに はかる 秒数／meShow：見ている ほうを 光らせる
+  // view：ちずの ひょうじ（2d へいめん／3d たいけい）／q：3D の がしつ（kirei／futsu／karui）
   // turnSec：「〇〇の ばん」を 出す 秒数／stopSec：サイコロが じどうで とまる 秒数／meDwell：めで「サイコロを ふる」を おす 秒数
-  var pref = { sound: true, bgm: true, players: 2, cpus: 0, koe: false, me: false, meSec: 5, meShow: true, turnSec: 3, stopSec: 5, meDwell: 2, start: 'utsunomiya', goal: 'nikko' };
+  var pref = { sound: true, bgm: true, players: 2, cpus: 0, koe: false, me: false, meSec: 5, meShow: true, turnSec: 3, stopSec: 5, meDwell: 2, view: '2d', q: 'futsu', start: 'utsunomiya', goal: 'nikko' };
   (function () {
     try {
       var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
@@ -35,6 +36,8 @@
       if (d.turnSec >= 1 && d.turnSec <= 5) pref.turnSec = d.turnSec | 0;
       if (d.stopSec >= 3 && d.stopSec <= 10) pref.stopSec = d.stopSec | 0;
       if ([1, 2, 3, 4].indexOf(d.meDwell) >= 0) pref.meDwell = d.meDwell;
+      if (d.view === '3d' || d.view === '2d') pref.view = d.view;
+      if (['kirei', 'futsu', 'karui'].indexOf(d.q) >= 0) pref.q = d.q;
       if (M.STATIONS[d.start]) pref.start = d.start;
       if (M.STATIONS[d.goal] && d.goal !== pref.start) pref.goal = d.goal;
     } catch (e) {}
@@ -362,6 +365,16 @@
       '<h3 class="md-set-h set-h2">ゴールの えき</h3>' +
       group('goal', pref.goal, pref.start) +
       '<div class="set-row"><button type="button" class="md-set-wait" id="setReset">はじめに もどす（うつのみや → にっこう）</button></div>' +
+      // ちずの ひょうじ
+      '<h3 class="md-set-h set-h2">ちずの ひょうじ</h3>' +
+      '<p class="md-set-note">たいけい（3D）に すると、ななめ上から 見た 立体の 地図で、でんしゃに のって すすみます。' +
+      (has3d ? '' : '<b>この iPad では 3D が つかえないので、へいめんで ひょうじします。</b>') + '</p>' +
+      '<div class="md-set-waits"><button type="button" class="md-set-wait" data-view="2d" aria-pressed="' + (pref.view === '2d') + '">へいめん（2D）</button>' +
+      '<button type="button" class="md-set-wait" data-view="3d" aria-pressed="' + (pref.view === '3d') + '"' + (has3d ? '' : ' disabled') + '>たいけい（3D）</button></div>' +
+      '<p class="md-set-note set-gap">3D の がしつ（うごきが カクカク する ときは「かるい」に して ください）：</p>' +
+      '<div class="md-set-waits">' + [['kirei', 'きれい'], ['futsu', 'ふつう'], ['karui', 'かるい']].map(function (v) {
+        return '<button type="button" class="md-set-wait" data-q="' + v[0] + '" aria-pressed="' + (pref.q === v[0]) + '">' + v[1] + '</button>';
+      }).join('') + '</div>' +
       // ばんの すすみかた
       '<h3 class="md-set-h set-h2">ばんの すすみかた</h3>' +
       '<p class="md-set-note">「〇〇の ばん」を 画面の まんなかに 出しておく じかん：</p>' +
@@ -390,6 +403,7 @@
         '<div class="set-row"><button type="button" class="md-set-wait" id="setEyeTest">しせんテスト</button></div>' : '');
     if (window.Shisen && Shisen.renderCalButtons) Shisen.renderCalButtons();
   }
+  var has3d = !!(window.SugoMap3D && SugoMap3D.supported());
   function secRow(key, list, cur) {
     return '<div class="md-set-waits">' + list.map(function (v) {
       return '<button type="button" class="md-set-wait" data-' + key + '="' + v + '" aria-pressed="' + (cur === v) + '">' + v + 'びょう</button>';
@@ -411,6 +425,10 @@
     }
     var ms = t.closest('[data-mesec]');
     if (ms) { pref.meSec = Number(ms.getAttribute('data-mesec')); savePref(); renderSettings(); return; }
+    var vw = t.closest('[data-view]');
+    if (vw) { pref.view = vw.getAttribute('data-view'); savePref(); renderSettings(); return; }
+    var qq = t.closest('[data-q]');
+    if (qq) { pref.q = qq.getAttribute('data-q'); savePref(); renderSettings(); return; }
     var ts = t.closest('[data-tsec]');
     if (ts) { pref.turnSec = Number(ts.getAttribute('data-tsec')); savePref(); renderSettings(); return; }
     var ss = t.closest('[data-ssec]');
@@ -588,10 +606,12 @@
     // いまの 人を いちばん 上に
     var cur = layer.querySelector('[data-p="' + G.turn + '"]');
     if (cur && cur !== layer.lastChild) layer.appendChild(cur);
+    if (V3) V3.layout(G.players, G.turn);
   }
 
   // 分かれ道の とき、それぞれの 道を 色で 目立たせる
   function highlightWays(ways) {
+    if (V3) V3.highlight(ways);
     var hl = $('hiLayer');
     if (!hl) return;
     if (!ways) { hl.innerHTML = ''; return; }
@@ -768,6 +788,7 @@
     rollRing.style.strokeDashoffset = '100';
     setRollSide(p, p.cpu ? 'コンピュータが サイコロを ふるよ' : useKoe && useEye ? 'こえ か、ボタンを みつづけて ふろう' : useKoe ? 'こえ でも サイコロを ふれるよ' : useEye ? 'ボタンを みつづけると ふれるよ' : '', useKoe);
     mapEl.classList.add('is-wait');   // いまの コマを はずませる
+    if (V3) { V3.setWait(true); V3.overview(900); }
     rollArea.hidden = false;
     await new Promise(function (res) {
       rollWaiter = res;
@@ -800,6 +821,7 @@
     hush();
     SND.fx('press');
     mapEl.classList.remove('is-wait');
+    if (V3) V3.setWait(false);
     rollArea.hidden = true;
     $('rollSide').hidden = true;
   }
@@ -941,7 +963,29 @@
       setTimeout(function () { if (!done) { cancelAnimationFrame(camRaf); setView(to); fin(); } }, ms + 400);   // かくれて いる ときも すすむ
     });
   }
-  function camFollow() { return !!G && !G.fast && !reduced; }
+  function camFollow() { return !!G && !G.fast && !reduced && !V3; }
+
+  // ---------- 立体（3D）の 地図（map3d.js） ----------
+  var V3 = null;
+  function v3Follow() { return !!V3 && !!G && !G.fast && !reduced; }
+  // 3D を つかう ときは、three.js を 読みこんで 地図を 作る（だめな ときは へいめんの まま）
+  function begin3d(g) {
+    if (pref.view !== '3d') return Promise.resolve();
+    var S3 = window.SugoMap3D;
+    if (!S3 || !S3.supported()) { toast('この iPad では 3D が つかえないので、へいめんで ひょうじします'); return Promise.resolve(); }
+    return S3.load().then(function (ok) {
+      if (G !== g) return;
+      try { V3 = ok ? S3.create($('mapWrap'), G.board, { quality: pref.q }) : null; } catch (e) { console.error(e); V3 = null; }
+      if (!V3) { toast('3D が ひょうじ できないので、へいめんで ひょうじします'); return; }
+      document.body.classList.add('is-3d');
+      drawPieces();
+    });
+  }
+  function end3d() {
+    if (V3) { V3.destroy(); V3 = null; }
+    document.body.classList.remove('is-3d');
+  }
+  function stepMs() { return G && G.fast ? 380 : reduced ? 500 : 800; }
 
   // ---------- 分かれ道 ----------
   var choiceLayer = $('choiceLayer'), wayL = $('wayL'), wayR = $('wayR');
@@ -1060,12 +1104,21 @@
   function stepDelay() { return G && G.fast ? 200 : reduced ? 260 : 480; }
   // 近づく・県ぜんたいに もどる
   async function zoomIn(p) {
+    if (V3) { if (v3Follow()) { await V3.follow(G.players.indexOf(p), 900); live(G); } return; }
     if (!camFollow()) return;
     var g = G;
     await camTo(camOn(p.pos), 700);
     live(g);
   }
   async function zoomOut() {
+    if (V3) {
+      if (!v3Follow()) return;
+      var g3 = G;
+      await wait(300);
+      await V3.overview(1000);
+      live(g3);
+      return;
+    }
     if (!camFollow() || cam.w === FULL.w) return;
     var g = G;
     await wait(350);
@@ -1082,12 +1135,24 @@
       if (sq.next.length > 1) {
         // 分かれ道は、県ぜんたいを 見て えらぶ
         if (camFollow()) { await camTo(FULL, 600); live(g); }
+        if (v3Follow()) { await V3.overview(800); live(g); }
         nx = await chooseWay(p, sq);
         if (camFollow()) { await camTo(camOn(p.pos), 600); live(g); }
+        if (v3Follow()) { await V3.follow(G.players.indexOf(p), 800); live(g); }
       }
       live(g);
+      var from = p.pos;
       p.pos = nx;
       p.trail.push(nx);
+      if (V3) {
+        // でんしゃが 線路の 上を 走る（ガタンゴトン）
+        SND.fx('gatan');
+        await V3.step(G.players.indexOf(p), from, nx, stepMs());
+        live(g);
+        drawPieces();
+        if (p.pos === G.board.goal) break;
+        continue;
+      }
       drawPieces();
       if (camFollow()) camTo(camOn(nx), 460);
       SND.fx('step', p.trail.length);
@@ -1101,8 +1166,15 @@
     await zoomIn(p);
     for (var i = 0; i < n; i++) {
       if (p.trail.length <= 1) break;
-      p.trail.pop();
+      var from2 = p.trail.pop();
       p.pos = p.trail[p.trail.length - 1];
+      if (V3) {
+        SND.fx('gatan');
+        await V3.step(G.players.indexOf(p), from2, p.pos, stepMs());
+        live(g);
+        drawPieces();
+        continue;
+      }
       drawPieces();
       if (camFollow()) camTo(camOn(p.pos), 460);
       SND.fx('step', 12 - p.trail.length % 8);
@@ -1255,7 +1327,11 @@
     renderSide();
     drawPieces();
     if (sv) say('つづきから はじめるよ').catch(function () {});
-    turnLoop().catch(function (e) { if (e !== STOP) console.error(e); });
+    var g0 = G;
+    begin3d(g0).then(function () {
+      if (G !== g0) return;
+      turnLoop().catch(function (e) { if (e !== STOP) console.error(e); });
+    });
   }
   function stopGame() {
     G = null;
@@ -1267,6 +1343,7 @@
     hideDie();
     camTo(FULL, 0);
     mapEl.classList.remove('is-wait');
+    end3d();
     rollArea.hidden = true;
     $('rollSide').hidden = true;
     ['bannerLayer', 'choiceLayer', 'msgLayer', 'bookLayer', 'resultLayer', 'quitLayer'].forEach(function (id) { $(id).hidden = true; });
@@ -1387,6 +1464,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') SND.bgm(false);
     else if (G && pref.bgm) SND.bgm(true);
+    if (V3) V3.pause(document.visibilityState === 'hidden');
   });
 
   // マスの いみ（横の らんに 出す）
@@ -1406,5 +1484,5 @@
   renderSoundBtns();
 
   // テスト用（画面の 確認に つかう）
-  window.__sugo = { get: function () { return G; }, draw: function () { drawPieces(); renderSide(); } };
+  window.__sugo = { v3: function () { return V3; }, get: function () { return G; }, draw: function () { drawPieces(); renderSide(); } };
 })();

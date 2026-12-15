@@ -69,7 +69,12 @@
   var DECOR = {
     mountains: [[139.50, 36.80, 1.2], [139.42, 36.68, 1], [139.66, 36.95, 1.1], [139.92, 37.08, 1.2], [139.78, 37.01, 0.9], [139.40, 36.50, 0.8], [140.22, 36.75, 0.7]]
       .map(function (m) { var q = project(m[0], m[1]); return { x: q.x, y: q.y, s: m[2] }; }),
-    lake: (function () { var q = project(139.47, 36.74); return { x: q.x, y: q.y, rx: 34, ry: 16 }; })()
+    lake: (function () { var q = project(139.47, 36.74); return { x: q.x, y: q.y, rx: 34, ry: 16 }; })(),
+    // 川（3D の 地図で 使う。だいたいの ながれ）：きぬがわ・なかがわ
+    rivers: [
+      [[139.70, 36.90], [139.75, 36.82], [139.82, 36.74], [139.90, 36.64], [139.94, 36.54], [139.95, 36.44], [139.96, 36.32], [139.97, 36.20]],
+      [[139.96, 37.12], [140.06, 37.00], [140.17, 36.90], [140.20, 36.78], [140.19, 36.68], [140.24, 36.60], [140.31, 36.52]]
+    ].map(function (r) { return r.map(function (p) { var q = project(p[0], p[1]); return [q.x, q.y]; }); })
   };
 
   // ---------- マスの 種類 ----------
@@ -144,7 +149,9 @@
         if (samples[j].L >= want) {
           var s0 = samples[j - 1], s1 = samples[j];
           var t = s0.t + (s1.t - s0.t) * ((want - s0.L) / Math.max(1e-6, s1.L - s0.L));
-          out.push(bez(cv.a, cv.c, cv.b, t));
+          var q = bez(cv.a, cv.c, cv.b, t);
+          q.t = t;
+          out.push(q);
           break;
         }
       }
@@ -247,6 +254,12 @@
     var squares = {};
     var lines = [];
     var used = {};
+    var paths = {};   // となりの マスへの 線路の かたち（3D の 電車が 走る 道）「a|b」→ 点の ならび
+    function seg(cv, t0, t1) {
+      var n = Math.max(3, Math.ceil((t1 - t0) * 40)), out = [];
+      for (var i = 0; i <= n; i++) { var q = bez(cv.a, cv.c, cv.b, t0 + (t1 - t0) * i / n); out.push({ x: q.x, y: q.y }); }
+      return out;
+    }
     function stationSq(id) {
       if (!squares[id]) {
         var s = STATIONS[id];
@@ -273,7 +286,7 @@
         var cv = curveOf(STATIONS[a], STATIONS[b]);
         lines.push({ from: a, to: b, curve: cv });
         var pts = pointsOn(cv, info.n);
-        var prev = A;
+        var prev = A, prevT = 0;
         var lastKind = 'station';
         pts.forEach(function (p, k) {
           var id = a + '>' + b + ':' + k;
@@ -286,13 +299,15 @@
           var sq = { id: id, x: Math.round(p.x), y: Math.round(p.y), kind: kind, next: [] };
           squares[id] = sq;
           prev.next.push(id);
-          prev = sq;
+          paths[prev.id + '|' + id] = seg(cv, prevT, p.t);
+          prev = sq; prevT = p.t;
           lastKind = kind;
         });
         prev.next.push(b);
+        paths[prev.id + '|' + b] = seg(cv, prevT, 1);
       });
     });
-    return { start: S, goal: G, squares: squares, lines: lines, used: used };
+    return { start: S, goal: G, squares: squares, lines: lines, used: used, paths: paths };
   }
   function pick(rng) {
     var total = 0, i;

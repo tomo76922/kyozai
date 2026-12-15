@@ -1,0 +1,851 @@
+// とちぎ たびすごろく：立体（3D）の 地図（three.js）
+// ・three.js は vendor/three-sugo.min.js（リポジトリの 中。オフラインで 動く）を、3D を つかう ときだけ 読みこむ
+// ・地面・山・川・木・駅・電車は すべて ここで 作る かんたんな 形（ローポリ）。外の 画像や モデルは つかわない
+// ・ななめ上から 見下ろす。カメラの むきは かえない（ぐるぐる 回さない）。近づく・はなれる・おいかける だけ
+// ・画質：kirei（きれい：かげあり）／futsu（ふつう）／karui（かるい：こまかさを へらし、1秒に 30まい）
+//
+// つかいかた：
+//   SugoMap3D.supported()                      … 3D が つかえるか
+//   SugoMap3D.load() → Promise<bool>          … three.js を 読みこむ
+//   var v = SugoMap3D.create(wrapEl, board, { quality }) … 地図を 作る（つかえない ときは null）
+//   v.layout(players, turn) / v.setWait(on) / v.highlight(ways) / v.step(i, from, to, ms) → Promise
+//   v.overview(ms) / v.follow(i, ms) → Promise（カメラ）／ v.screenPos(sqId) ／ v.destroy()
+(function (global) {
+  'use strict';
+
+  var A = global.SugoArt, M = global.SugoMap;
+  var T = null;   // THREE
+  var FONT = '"Hiragino Maru Gothic ProN", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif';
+  var INK = '#3d3a35';
+  var KIND_COLOR = { normal: '#fffdf7', fwd1: '#bfe0b0', fwd2: '#bfe0b0', fwd3: '#bfe0b0', back1: '#f4c6bf', back2: '#f4c6bf', again: '#c7dcf2', rest: '#eedfb8' };
+  var WAY_COLOR = { l: '#8a6fc4', r: '#e08a2e' };
+  var ROOFS = ['#d9776a', '#6f95c9', '#7fae6a', '#c99a4e', '#b58ac4'];
+
+  function supported() {
+    try {
+      var c = document.createElement('canvas');
+      return !!(global.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+    } catch (e) { return false; }
+  }
+  var loading = null;
+  function load() {
+    if (global.THREE) { T = global.THREE; return Promise.resolve(true); }
+    if (loading) return loading;
+    loading = new Promise(function (res) {
+      var s = document.createElement('script');
+      s.src = './vendor/three-sugo.min.js';
+      s.onload = function () { T = global.THREE || null; res(!!T); };
+      s.onerror = function () { loading = null; res(false); };
+      document.head.appendChild(s);
+    });
+    return loading;
+  }
+
+  // 地図の 座標（960×1100）→ 3D の 座標（1 = 10）
+  function wx(x) { return (x - 480) / 10; }
+  function wz(y) { return (y - 550) / 10; }
+  function rng(seed) {
+    var s = seed >>> 0;
+    return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
+
+  // ---------- 絵（SVG → canvas） ----------
+  function svgImage(body) {
+    return new Promise(function (res) {
+      var img = new Image();
+      img.onload = function () { res(img); };
+      img.onerror = function () { res(null); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256">' + body + '</svg>');
+    });
+  }
+  function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function texOf(c) {
+    var t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 2;
+    return t;
+  }
+  // 文字が はばに おさまる 大きさ
+  function fitFont(ctx, text, maxW, size, weight) {
+    var s = size;
+    do { ctx.font = (weight || 800) + ' ' + s + 'px ' + FONT; s -= 2; } while (ctx.measureText(text).width > maxW && s > 12);
+  }
+
+  // マスの 上の しるし
+  function kindTexture(kind) {
+    var c = canvas(128, 128), ctx = c.getContext('2d');
+    ctx.fillStyle = KIND_COLOR[kind]; ctx.beginPath(); ctx.arc(64, 64, 64, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var K = M.KINDS[kind];
+    if (kind === 'again') {
+      ctx.fillStyle = '#fffdf7'; ctx.strokeStyle = INK; ctx.lineWidth = 7;
+      roundRect(ctx, 34, 34, 60, 60, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(64, 64, 8, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'rest') {
+      ctx.font = 'italic 800 56px ' + FONT; ctx.fillText('zz', 64, 66);
+    } else if (K && K.short) {
+      ctx.font = '800 62px ' + FONT; ctx.fillText(K.short, 64, 68);
+    }
+    return texOf(c);
+  }
+
+  // 駅の 看板：名産品の 絵と 名前（駅の 名前は 画面の 上に 大きく 出す）
+  function signTexture(st, tag) {
+    var n = st.items.length;
+    var W = n > 1 ? 512 : 320, H = 320, c = canvas(W, H), ctx = c.getContext('2d');
+    var tex = texOf(c);
+    function draw(imgs) {
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#fffdf7'; ctx.strokeStyle = tag === 'goal' ? '#d9544b' : tag === 'start' ? '#5e9a4e' : INK; ctx.lineWidth = 12;
+      roundRect(ctx, 6, 6, W - 12, H - 12, 36); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var cell = (W - 30) / n;
+      st.items.forEach(function (k, i) {
+        var cx = 15 + cell * i + cell / 2;
+        if (imgs && imgs[i]) ctx.drawImage(imgs[i], cx - 100, 18, 200, 200);
+        fitFont(ctx, A.ITEMS[k].name, cell - 20, 50, 800);
+        ctx.fillText(A.ITEMS[k].name, cx, 262);
+      });
+      tex.needsUpdate = true;
+    }
+    draw(null);
+    Promise.all(st.items.map(function (k) { return svgImage(A.itemBody(k)); })).then(draw);
+    tex.aspect = W / H;
+    return tex;
+  }
+
+  function itemTexture(k) {
+    var c = canvas(256, 256), ctx = c.getContext('2d');
+    var tex = texOf(c);
+    svgImage(A.itemBody(k)).then(function (img) {
+      if (!img) return;
+      ctx.fillStyle = '#fffdf7'; ctx.beginPath(); ctx.arc(128, 128, 126, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(img, 28, 28, 200, 200);
+      tex.needsUpdate = true;
+    });
+    return tex;
+  }
+  function flagTexture(text, color) {
+    var c = canvas(256, 128), ctx = c.getContext('2d');
+    ctx.fillStyle = color; roundRect(ctx, 0, 0, 256, 128, 22); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    fitFont(ctx, text, 220, 64);
+    ctx.fillText(text, 128, 68);
+    return texOf(c);
+  }
+
+  function faceTexture(i) {
+    var c = canvas(256, 256), ctx = c.getContext('2d');
+    var a = A.ANIMALS[i];
+    var tex = texOf(c);
+    function draw(img) {
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.fillStyle = a.light; ctx.strokeStyle = a.fill; ctx.lineWidth = 16;
+      ctx.beginPath(); ctx.arc(128, 128, 116, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (img) ctx.drawImage(img, 18, 14, 220, 220);
+      tex.needsUpdate = true;
+    }
+    draw(null);
+    svgImage(a.face).then(draw);
+    return tex;
+  }
+
+  // ---------- 形 ----------
+  // 道に そった 帯（川・線路）
+  function ribbon(pts, width, y, off) {
+    var pos = [], idx = [];
+    for (var i = 0; i < pts.length; i++) {
+      var p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(pts.length - 1, i + 1)];
+      var dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz) || 1;
+      var nx = -dz / L, nz = dx / L;
+      var o = off || 0;
+      pos.push(pts[i].x + nx * (o - width / 2), y, pts[i].z + nz * (o - width / 2));
+      pos.push(pts[i].x + nx * (o + width / 2), y, pts[i].z + nz * (o + width / 2));
+      if (i > 0) { var k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+    }
+    var g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+  function bezPts(cv, n) {
+    var out = [];
+    for (var i = 0; i <= n; i++) {
+      var t = i / n, u = 1 - t;
+      out.push({ x: wx(u * u * cv.a.x + 2 * u * t * cv.c.x + t * t * cv.b.x), z: wz(u * u * cv.a.y + 2 * u * t * cv.c.y + t * t * cv.b.y) });
+    }
+    return out;
+  }
+  function polyLen(pts) { var L = 0; for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); return L; }
+  // 道の 上の 長さ s の ところの 位置と むき
+  function along(pts, s) {
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i];
+      var d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (s <= d || i === pts.length - 1) {
+        var k = d ? Math.min(1, s / d) : 0;
+        return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, dir: Math.atan2(b.x - a.x, b.z - a.z) };
+      }
+      s -= d;
+    }
+    var l = pts[pts.length - 1];
+    return { x: l.x, z: l.z, dir: 0 };
+  }
+  function inside(poly, x, z) {
+    var c = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var a = poly[i], b = poly[j];
+      if (((a.z > z) !== (b.z > z)) && (x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x)) c = !c;
+    }
+    return c;
+  }
+
+  // ---------- 地図を 作る ----------
+  function create(wrap, board, opts) {
+    if (!T || !supported()) return null;
+    var Q = (opts && opts.quality) || 'futsu';
+    var kirei = Q === 'kirei', karui = Q === 'karui';
+    var renderer;
+    try {
+      renderer = new T.WebGLRenderer({ antialias: !karui, powerPreference: 'default' });
+    } catch (e) { return null; }
+    renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, kirei ? 2 : karui ? 1 : 1.5));
+    renderer.outputColorSpace = T.SRGBColorSpace;
+    if (kirei) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; }
+    var cv = renderer.domElement;
+    cv.className = 'map3d';
+    cv.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(cv);
+
+    var scene = new T.Scene();
+    var SKY = '#d6ecf5';
+    scene.background = new T.Color(SKY);
+    scene.fog = new T.Fog(SKY, 170, 330);
+    var camera = new T.PerspectiveCamera(30, 1, 1, 600);
+
+    // 光（やさしく 明るく）
+    scene.add(new T.HemisphereLight('#fffaf0', '#b9c7a5', 1.9));
+    var sun = new T.DirectionalLight('#fff4e0', 1.5);
+    sun.position.set(-40, 90, 50);
+    scene.add(sun);
+    if (kirei) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      var sc = sun.shadow.camera;
+      sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 10; sc.far = 250;
+      sun.shadow.bias = -0.0008;
+      sun.target.position.set(0, 0, 0);
+      scene.add(sun.target);
+    }
+
+    var mats = {};
+    function mat(color, extra) {
+      var key = color + (extra ? JSON.stringify(extra) : '');
+      if (!mats[key]) mats[key] = new T.MeshLambertMaterial(Object.assign({ color: color, flatShading: true }, extra || {}));
+      return mats[key];
+    }
+    function add(mesh, shadow) {
+      if (kirei && shadow) { mesh.castShadow = true; }
+      scene.add(mesh);
+      return mesh;
+    }
+
+    // 外の 地面（となりの 県）
+    var outside = new T.Mesh(new T.PlaneGeometry(700, 700), mat('#e4ecdc'));
+    outside.rotation.x = -Math.PI / 2;
+    outside.position.y = -1.2;
+    outside.receiveShadow = kirei;
+    scene.add(outside);
+
+    // 県の かたち（なめらかに した ふち）
+    var O = M.OUTLINE, n = O.length, poly = [];
+    for (var i = 0; i < n; i++) {
+      var p0 = O[(i - 1 + n) % n], p1 = O[i], p2 = O[(i + 1) % n], p3 = O[(i + 2) % n];
+      for (var k = 0; k < 4; k++) {
+        var t = k / 4, t2 = t * t, t3 = t2 * t;
+        var f = function (a, b, c2, d) { return 0.5 * ((2 * b) + (-a + c2) * t + (2 * a - 5 * b + 4 * c2 - d) * t2 + (-a + 3 * b - 3 * c2 + d) * t3); };
+        poly.push({ x: wx(f(p0[0], p1[0], p2[0], p3[0])), z: wz(f(p0[1], p1[1], p2[1], p3[1])) });
+      }
+    }
+    var shape = new T.Shape(poly.map(function (p) { return new T.Vector2(p.x, -p.z); }));
+    var land = new T.Mesh(new T.ExtrudeGeometry(shape, { depth: 1.2, bevelEnabled: false, curveSegments: 1 }), [mat('#d4e6b0'), mat('#b9c99a')]);
+    land.rotation.x = -Math.PI / 2;
+    land.position.y = -1.2;
+    land.receiveShadow = kirei;
+    scene.add(land);
+
+    // じゃまを しない ために、線路・駅・マスの 点を おぼえる
+    var busy = [];
+    function free(x, z, r) {
+      for (var i = 0; i < busy.length; i++) if (Math.hypot(busy[i].x - x, busy[i].z - z) < r + busy[i].r) return false;
+      return true;
+    }
+
+    // 川・みずうみ
+    var water = mat('#a9d3ea', { flatShading: false });
+    M.DECOR.rivers.forEach(function (r) {
+      var pts = [];
+      var c3 = new T.CatmullRomCurve3(r.map(function (p) { return new T.Vector3(wx(p[0]), 0, wz(p[1])); }));
+      c3.getPoints(60).forEach(function (v) { pts.push({ x: v.x, z: v.z }); });
+      var m = new T.Mesh(ribbon(pts, 1.6, 0.03), water);
+      m.receiveShadow = kirei;
+      scene.add(m);
+      pts.forEach(function (p, i) { if (i % 3 === 0) busy.push({ x: p.x, z: p.z, r: 1.2 }); });
+    });
+    var lk = M.DECOR.lake;
+    var lake = new T.Mesh(new T.CylinderGeometry(1, 1, 0.1, karui ? 16 : 28), water);
+    lake.scale.set(lk.rx / 10, 1, lk.ry / 10);
+    lake.position.set(wx(lk.x), 0.02, wz(lk.y));
+    scene.add(lake);
+    busy.push({ x: wx(lk.x), z: wz(lk.y), r: lk.rx / 10 + 1 });
+
+    // 線路
+    var onRoute = {};
+    board.lines.forEach(function (l) { onRoute[l.from + '|' + l.to] = onRoute[l.to + '|' + l.from] = true; });
+    var sleepers = [];
+    function track(cvv, used) {
+      var pts = bezPts(cvv, 40);
+      pts.forEach(function (p) { busy.push({ x: p.x, z: p.z, r: used ? 1.8 : 1 }); });
+      if (!used) {
+        scene.add(new T.Mesh(ribbon(pts, 0.5, 0.04), mat('#d6ccb5')));
+        return;
+      }
+      var bal = new T.Mesh(ribbon(pts, 2.2, 0.06), mat('#c9bda4'));
+      bal.receiveShadow = kirei;
+      scene.add(bal);
+      scene.add(new T.Mesh(ribbon(pts, 0.24, 0.2, -0.5), mat('#8a8176')));
+      scene.add(new T.Mesh(ribbon(pts, 0.24, 0.2, 0.5), mat('#8a8176')));
+      var L = polyLen(pts), step = karui ? 1.8 : 1.2;
+      for (var s = step / 2; s < L; s += step) sleepers.push(along(pts, s));
+    }
+    M.LINES.forEach(function (l) { if (!onRoute[l[0] + '|' + l[1]]) track(M.curveOf(l[0], l[1]), false); });
+    board.lines.forEach(function (l) { track(l.curve, true); });
+    if (sleepers.length) {
+      var sl = new T.InstancedMesh(new T.BoxGeometry(1.6, 0.12, 0.34), mat('#9a7a5c'), sleepers.length);
+      var m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), one = new T.Vector3(1, 1, 1);
+      sleepers.forEach(function (p, i) {
+        q.setFromAxisAngle(up, p.dir);
+        m4.compose(new T.Vector3(p.x, 0.12, p.z), q, one);
+        sl.setMatrixAt(i, m4);
+      });
+      scene.add(sl);
+    }
+
+    // マス
+    var sqMeshes = {};
+    var kindTex = {};
+    var discGeo = new T.CylinderGeometry(1.55, 1.55, 0.4, karui ? 12 : 20);
+    var rimGeo = new T.CylinderGeometry(1.8, 1.8, 0.3, karui ? 12 : 20);
+    var topGeo = new T.CircleGeometry(1.5, karui ? 12 : 20);
+    topGeo.rotateX(-Math.PI / 2);
+    Object.keys(board.squares).forEach(function (id) {
+      var s = board.squares[id];
+      busy.push({ x: wx(s.x), z: wz(s.y), r: s.kind === 'station' ? 3.5 : 2 });
+      if (s.kind === 'station') return;
+      var g = new T.Group();
+      g.position.set(wx(s.x), 0, wz(s.y));
+      var rim = new T.Mesh(rimGeo, mat(INK)); rim.position.y = 0.15; g.add(rim);
+      var disc = new T.Mesh(discGeo, mat(KIND_COLOR[s.kind])); disc.position.y = 0.3; g.add(disc);
+      if (s.kind !== 'normal') {
+        if (!kindTex[s.kind]) kindTex[s.kind] = new T.MeshLambertMaterial({ map: kindTexture(s.kind) });
+        var top = new T.Mesh(topGeo, kindTex[s.kind]); top.position.y = 0.51; g.add(top);
+      }
+      if (kirei) disc.castShadow = rim.receiveShadow = true;
+      scene.add(g);
+      sqMeshes[id] = g;
+    });
+
+    // 駅：ホーム・駅舎・名産品の 看板
+    var r0 = rng(7);
+    var signs = [];
+    var platGeo = new T.CylinderGeometry(2.7, 2.7, 0.6, karui ? 14 : 24);
+    var platRim = new T.CylinderGeometry(3.0, 3.0, 0.45, karui ? 14 : 24);
+    var offGeo = new T.CylinderGeometry(2, 2, 0.4, 12);
+    var platTop = new T.CircleGeometry(2.3, karui ? 14 : 24); platTop.rotateX(-Math.PI / 2);
+    var goalRing = null;
+    M.ORDER.forEach(function (k, si) {
+      var st = M.STATIONS[k];
+      var x = wx(st.x), z = wz(st.y);
+      var used = !!board.used[k];
+      if (!used) {
+        var o = new T.Mesh(offGeo, mat('#e8e2d2')); o.position.set(x, 0.2, z); scene.add(o);
+        return;
+      }
+      var rim = new T.Mesh(platRim, mat(INK)); rim.position.set(x, 0.22, z); scene.add(rim);
+      var pl = new T.Mesh(platGeo, mat('#efe6d0')); pl.position.set(x, 0.32, z); pl.receiveShadow = kirei; scene.add(pl);
+      // ホームの 上に 名産品の 絵（へいめんの 地図と おなじ）
+      var top = new T.Mesh(platTop, new T.MeshLambertMaterial({ map: itemTexture(st.items[0]), transparent: true }));
+      top.position.set(x, 0.63, z); scene.add(top);
+      // 看板と 駅舎を 置く 場所（線路や マスから はなれた ところ）
+      function spot(radii, extra) {
+        var best = null;
+        for (var a = 0; a < 24; a++) {
+          var ang = a / 24 * Math.PI * 2;
+          radii.forEach(function (R) {
+            var px = x + Math.sin(ang) * R, pz = z + Math.cos(ang) * R;
+            var d = 99;
+            busy.forEach(function (b) { d = Math.min(d, Math.hypot(b.x - px, b.z - pz) - b.r); });
+            (extra || []).forEach(function (b) { d = Math.min(d, Math.hypot(b.x - px, b.z - pz) - b.r); });
+            var score = Math.min(d, 3) - R * 0.12 + (pz < z ? 0.3 : 0);   // すこし おく（北）が よい
+            if (!best || score > best.score) best = { x: px, z: pz, score: score };
+          });
+        }
+        return best;
+      }
+      var tag = k === board.goal ? 'goal' : k === board.start ? 'start' : '';
+      var best = spot([5, 5.8, 6.6]);
+      var tex = signTexture(st, tag);
+      var bw = 4 * tex.aspect, bh = 4;
+      var sg = new T.Group();
+      sg.position.set(best.x, 0, best.z);
+      var post = new T.CylinderGeometry(0.16, 0.16, 2.6, 6);
+      [-bw / 2 + 0.5, bw / 2 - 0.5].forEach(function (dx) { var m = new T.Mesh(post, mat('#7a6a58')); m.position.set(dx, 1.3, 0); sg.add(m); });
+      var board3 = new T.Mesh(new T.PlaneGeometry(bw, bh), new T.MeshLambertMaterial({ map: tex, transparent: true }));
+      board3.position.set(0, 2.6 + bh / 2 - 0.4, 0);
+      board3.rotation.x = -0.55;   // カメラの ほうへ すこし かたむける
+      sg.add(board3);
+      if (kirei) board3.castShadow = true;
+      scene.add(sg);
+      signs.push({ x: best.x, z: best.z, id: k, group: sg });
+      busy.push({ x: best.x, z: best.z, r: bw / 2 + 0.6 });
+      // 駅舎（ホームの となり）
+      var hs = spot([4.2, 5]);
+      if (hs && hs.score > 0.2) {
+        var h = new T.Group();
+        h.position.set(hs.x, 0, hs.z);
+        h.rotation.y = Math.atan2(x - hs.x, z - hs.z);   // ホームの ほうを むく
+        var wall = new T.Mesh(new T.BoxGeometry(2.6, 1.6, 1.8), mat('#f7efdc')); wall.position.y = 0.8; h.add(wall);
+        var roof = new T.Mesh(new T.ConeGeometry(2.1, 1.2, 4), mat(ROOFS[si % ROOFS.length])); roof.position.y = 2.2; roof.rotation.y = Math.PI / 4; roof.scale.set(1.05, 1, 0.8); h.add(roof);
+        var door = new T.Mesh(new T.BoxGeometry(0.7, 1.0, 0.05), mat('#8a6c4f')); door.position.set(0, 0.5, 0.92); h.add(door);
+        var w1 = new T.Mesh(new T.BoxGeometry(0.5, 0.45, 0.05), mat('#cfe7f2')); w1.position.set(-0.85, 1.0, 0.92); h.add(w1);
+        var w2 = w1.clone(); w2.position.x = 0.85; h.add(w2);
+        if (kirei) { wall.castShadow = roof.castShadow = true; }
+        scene.add(h);
+        busy.push({ x: hs.x, z: hs.z, r: 1.6 });
+      }
+      // スタート・ゴールの 旗
+      if (tag) {
+        var fl = new T.Group();
+        var fs = spot([3.3, 3.9]);
+        fl.position.set(fs.x, 0, fs.z);
+        var pole = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 6, 6), mat('#6b6257')); pole.position.y = 3; fl.add(pole);
+        var flag = new T.Mesh(new T.PlaneGeometry(3.6, 1.8), new T.MeshLambertMaterial({ map: flagTexture(tag === 'goal' ? 'ゴール' : 'スタート', tag === 'goal' ? '#d9544b' : '#5e9a4e'), side: T.DoubleSide }));
+        flag.position.set(1.9, 5, 0); flag.rotation.x = -0.35; fl.add(flag);
+        scene.add(fl);
+        if (tag === 'goal') {
+          goalRing = new T.Mesh(new T.RingGeometry(3.4, 4.2, 40), new T.MeshBasicMaterial({ color: '#d9544b', transparent: true, opacity: 0.6 }));
+          goalRing.rotation.x = -Math.PI / 2; goalRing.position.set(x, 0.1, z);
+          scene.add(goalRing);
+        }
+      }
+    });
+
+    // 駅の 名前（画面の 上に 文字で 出す：遠くから 見ても 読める ように）
+    var labelLayer = document.createElement('div');
+    labelLayer.className = 'st3d-labels';
+    labelLayer.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(labelLayer);
+    var labels = M.ORDER.map(function (k) {
+      var st = M.STATIONS[k];
+      var el = document.createElement('div');
+      var used = !!board.used[k];
+      el.className = 'st3d-label' + (used ? '' : ' is-off') + (st.lx < 0 ? ' is-l' : st.lx > 0 ? ' is-r' : st.ly < 0 ? ' is-t' : ' is-b');
+      (st.lines || [st.kana]).forEach(function (t, i) { if (i) el.appendChild(document.createElement('br')); el.appendChild(document.createTextNode(t)); });
+      labelLayer.appendChild(el);
+      return { el: el, x: wx(st.x), z: wz(st.y), lx: st.lx, ly: st.ly, R: used ? 3.0 : 2.0 };
+    });
+    var lastCam = '';
+    var pv = null;
+    function placeLabels() {
+      var key = cam.target.x.toFixed(2) + ',' + cam.target.z.toFixed(2) + ',' + cam.dist.toFixed(2) + ',' + wrap.clientWidth + 'x' + wrap.clientHeight;
+      if (key === lastCam) return;
+      lastCam = key;
+      if (!pv) pv = new T.Vector3();
+      var W = wrap.clientWidth, H = wrap.clientHeight;
+      var zoom = Math.max(1, fullDist / cam.dist);
+      labelLayer.style.fontSize = Math.round(Math.min(30, 17 + (zoom - 1) * 7)) + 'px';
+      labels.forEach(function (lb) {
+        pv.set(lb.x, 0.6, lb.z).project(camera);
+        var sx = (pv.x + 1) / 2 * W, sy = (1 - pv.y) / 2 * H;
+        pv.set(lb.x + lb.R, 0.6, lb.z).project(camera);
+        var r = Math.abs((pv.x + 1) / 2 * W - sx) + 3;
+        var tx = sx + (lb.lx > 0 ? r : lb.lx < 0 ? -r : 0), ty = sy + (lb.lx !== 0 ? 0 : lb.ly < 0 ? -r : r * 0.9);
+        lb.el.style.transform = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px)';
+      });
+    }
+
+    // 山（雪の ぼうしつき）と 丘
+    M.DECOR.mountains.forEach(function (m) {
+      var x = wx(m.x), z = wz(m.y), R = 5.2 * m.s, H = 6.5 * m.s;
+      var mt = new T.Mesh(new T.ConeGeometry(R, H, 7), mat('#b5c98d'));
+      mt.position.set(x, H / 2 - 0.05, z); mt.rotation.y = m.s * 3;
+      add(mt, true).receiveShadow = kirei;
+      var cap = new T.Mesh(new T.ConeGeometry(R * 0.36, H * 0.36, 7), mat('#fbfaf4'));
+      cap.position.set(x, H - H * 0.18 + 0.02, z); cap.rotation.y = m.s * 3; cap.scale.setScalar(1.03);
+      scene.add(cap);
+      busy.push({ x: x, z: z, r: R });
+    });
+    var hills = karui ? 10 : 22, hillGeo = new T.IcosahedronGeometry(1, 0);
+    var r1 = rng(11);
+    for (var hI = 0, tries = 0; hI < hills && tries < 600; tries++) {
+      var hx2 = -48 + r1() * 96, hz2 = -55 + r1() * 110, hr = 2.5 + r1() * 3;
+      if (!inside(poly, hx2, hz2) || !free(hx2, hz2, hr)) continue;
+      var hill = new T.Mesh(hillGeo, mat(r1() < 0.5 ? '#c3d69c' : '#bcd194'));
+      hill.scale.set(hr, hr * 0.45, hr * 0.9);
+      hill.position.set(hx2, 0, hz2);
+      add(hill, true).receiveShadow = kirei;
+      busy.push({ x: hx2, z: hz2, r: hr });
+      hI++;
+    }
+
+    // 木（まとめて 1回で かく）
+    var treeN = kirei ? 260 : karui ? 70 : 160;
+    var treePts = [];
+    for (var tI = 0, tt = 0; tI < treeN && tt < 5000; tt++) {
+      var tx = -48 + r0() * 96, tz = -55 + r0() * 110;
+      if (!inside(poly, tx, tz) || !free(tx, tz, 0.9)) continue;
+      treePts.push({ x: tx, z: tz, s: 0.7 + r0() * 0.6, round: r0() < 0.45 });
+      busy.push({ x: tx, z: tz, r: 0.5 });
+      tI++;
+    }
+    function trees(list, geo, color, yk) {
+      if (!list.length) return;
+      var im = new T.InstancedMesh(geo, mat(color), list.length);
+      var m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3();
+      list.forEach(function (p, i) {
+        v.set(p.s, p.s, p.s);
+        m4.compose(new T.Vector3(p.x, yk * p.s, p.z), q, v);
+        im.setMatrixAt(i, m4);
+      });
+      if (kirei) im.castShadow = true;
+      scene.add(im);
+    }
+    trees(treePts.filter(function (p) { return !p.round; }), new T.ConeGeometry(0.9, 2.4, 5), '#6f9e5c', 1.2);
+    trees(treePts.filter(function (p) { return p.round; }), new T.IcosahedronGeometry(1.05, 0), '#86b46a', 1.1);
+    var trunks = new T.InstancedMesh(new T.CylinderGeometry(0.15, 0.2, 0.7, 5), mat('#8a6c4f'), treePts.length);
+    treePts.forEach(function (p, i) { trunks.setMatrixAt(i, new T.Matrix4().makeTranslation(p.x, 0.2, p.z)); });
+    scene.add(trunks);
+
+    // ---------- 動かない ものを まとめる（かく 回数を へらして かるく する） ----------
+    (function batch() {
+      scene.updateMatrixWorld(true);
+      var groups = {};
+      scene.traverse(function (o) {
+        if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.transparent) return;
+        var key = o.material.uuid + (o.castShadow ? 's' : '') + (o.receiveShadow ? 'r' : '');
+        (groups[key] = groups[key] || { mat: o.material, cs: o.castShadow, rs: o.receiveShadow, list: [] }).list.push(o);
+      });
+      Object.keys(groups).forEach(function (key) {
+        var gr = groups[key];
+        if (gr.list.length < 2) return;
+        var geos = gr.list.map(function (o) {
+          var g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+          if (!g.attributes.normal) g.computeVertexNormals();
+          g.applyMatrix4(o.matrixWorld);
+          return g;
+        });
+        var n = 0;
+        geos.forEach(function (g) { n += g.attributes.position.count; });
+        var useUv = !!gr.mat.map && geos.every(function (g) { return g.attributes.uv; });
+        if (gr.mat.map && !useUv) return;
+        var pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = useUv ? new Float32Array(n * 2) : null, at = 0;
+        geos.forEach(function (g) {
+          pos.set(g.attributes.position.array, at * 3);
+          nor.set(g.attributes.normal.array, at * 3);
+          if (uv) uv.set(g.attributes.uv.array, at * 2);
+          at += g.attributes.position.count;
+          g.dispose();
+        });
+        var mg = new T.BufferGeometry();
+        mg.setAttribute('position', new T.BufferAttribute(pos, 3));
+        mg.setAttribute('normal', new T.BufferAttribute(nor, 3));
+        if (uv) mg.setAttribute('uv', new T.BufferAttribute(uv, 2));
+        var mm = new T.Mesh(mg, gr.mat);
+        mm.castShadow = gr.cs; mm.receiveShadow = gr.rs;
+        gr.list.forEach(function (o) { o.parent.remove(o); });
+        scene.add(mm);
+      });
+    })();
+
+    // ---------- 電車 ----------
+    var trains = [];
+    var blobGeo = new T.CircleGeometry(2.2, 20); blobGeo.rotateX(-Math.PI / 2);
+    var blobMat = new T.MeshBasicMaterial({ color: '#3d3a35', transparent: true, opacity: 0.18, depthWrite: false });
+    var ringGeo = new T.RingGeometry(2.6, 3.3, 36); ringGeo.rotateX(-Math.PI / 2);
+    var wheelGeo = new T.CylinderGeometry(0.42, 0.42, 0.3, 10); wheelGeo.rotateZ(Math.PI / 2);
+    var pinGeo = new T.ConeGeometry(0.8, 1.5, 8); pinGeo.rotateX(Math.PI);
+    function makeTrain(pl, idx) {
+      var a = A.ANIMALS[pl.animal];
+      var g = new T.Group();       // 位置と むき
+      var body = new T.Group();    // はずむ ところ
+      g.add(body);
+      var col = mat(a.fill), light = mat(a.light), dark = mat(INK), win = mat('#cfe7f2');
+      var box = new T.Mesh(new T.BoxGeometry(2.1, 1.5, 3.8), col); box.position.y = 1.35; body.add(box);
+      var roof = new T.Mesh(new T.BoxGeometry(2.2, 0.3, 3.9), light); roof.position.y = 2.25; body.add(roof);
+      var band = new T.Mesh(new T.BoxGeometry(2.16, 0.55, 2.4), win); band.position.set(0, 1.6, -0.45); body.add(band);
+      var front = new T.Mesh(new T.BoxGeometry(1.7, 0.7, 0.08), win); front.position.set(0, 1.65, 1.92); body.add(front);
+      var skirt = new T.Mesh(new T.BoxGeometry(2.0, 0.35, 3.6), dark); skirt.position.y = 0.55; body.add(skirt);
+      // パンタグラフ
+      var pan = new T.Mesh(new T.BoxGeometry(1.2, 0.08, 0.08), dark); pan.position.set(0, 2.85, -0.6); body.add(pan);
+      var pan2 = new T.Mesh(new T.BoxGeometry(0.08, 0.6, 0.08), dark); pan2.position.set(0, 2.6, -0.6); pan2.rotation.x = 0.5; body.add(pan2);
+      [[-1, -1.2], [1, -1.2], [-1, 1.2], [1, 1.2]].forEach(function (w) {
+        var wh = new T.Mesh(wheelGeo, dark); wh.position.set(w[0] * 0.95, 0.45, w[1]); body.add(wh);
+      });
+      // ライト
+      var lamp = new T.Mesh(new T.BoxGeometry(0.35, 0.22, 0.06), mat('#fff3b0')); lamp.position.set(0, 0.95, 1.93); body.add(lamp);
+      // 運転士（いつも カメラの ほうを むく）
+      var face = new T.Sprite(new T.SpriteMaterial({ map: faceTexture(pl.animal) }));
+      face.scale.set(2.1, 2.1, 1);
+      face.position.set(0, 3.2, 1.1);
+      body.add(face);
+      if (kirei) body.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      var blob = new T.Mesh(blobGeo, blobMat); blob.position.y = 0.36; g.add(blob);
+      blob.visible = !kirei;
+      var ring = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color: a.fill, transparent: true, opacity: 0.8, depthWrite: false }));
+      ring.position.y = 0.6; ring.visible = false; g.add(ring);
+      // いまの ばんの しるし（上で ゆっくり うごく）
+      var pin = new T.Mesh(pinGeo, mat(a.fill)); pin.visible = false; g.add(pin);
+      g.scale.setScalar(1.35);
+      scene.add(g);
+      return { g: g, body: body, ring: ring, pin: pin, face: face, moving: false, pos: null, dir: 0, off: { x: 0, z: 0 }, offTo: { x: 0, z: 0 } };
+    }
+
+    // 線路の かたち
+    function pathOf(from, to) {
+      var p = board.paths[from + '|' + to];
+      if (p) return p.map(function (q) { return { x: wx(q.x), z: wz(q.y) }; });
+      p = board.paths[to + '|' + from];
+      if (p) return p.slice().reverse().map(function (q) { return { x: wx(q.x), z: wz(q.y) }; });
+      var a = board.squares[from], b = board.squares[to];
+      return [{ x: wx(a.x), z: wz(a.y) }, { x: wx(b.x), z: wz(b.y) }];
+    }
+    // とまって いる ときの むき：来た 道の むき（スタートは つぎの マスへの むき）
+    function restDir(pl) {
+      var tr = pl.trail || [];
+      if (tr.length >= 2) { var p = pathOf(tr[tr.length - 2], tr[tr.length - 1]); var a = p[p.length - 2], b = p[p.length - 1]; return Math.atan2(b.x - a.x, b.z - a.z); }
+      var sq = board.squares[pl.pos];
+      if (sq && sq.next.length) { var p2 = pathOf(pl.pos, sq.next[0]); return Math.atan2(p2[1].x - p2[0].x, p2[1].z - p2[0].z); }
+      return Math.PI;
+    }
+    function angLerp(a, b, k) {
+      var d = b - a;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      return a + d * k;
+    }
+
+    var players = [], turn = 0, waitOn = false, ways = null, wayMeshes = [];
+    var OFFS = [[[0, 0]], [[-1.7, 0], [1.7, 0]], [[-1.7, -1], [1.7, -1], [0, 1.6]], [[-1.7, -1.5], [1.7, -1.5], [-1.7, 1.5], [1.7, 1.5]]];
+    function layout(pls, tu) {
+      players = pls; turn = tu;
+      while (trains.length < pls.length) trains.push(makeTrain(pls[trains.length], trains.length));
+      var bySq = {};
+      pls.forEach(function (p, i) { (bySq[p.pos] = bySq[p.pos] || []).push(i); });
+      pls.forEach(function (p, i) {
+        var tr = trains[i];
+        tr.ring.visible = tr.pin.visible = i === tu && !p.done;
+        if (tr.moving) return;
+        var sq = board.squares[p.pos];
+        var list = bySq[p.pos], o = OFFS[Math.min(list.length, 4) - 1][Math.min(list.indexOf(i), 3)];
+        tr.offTo = { x: o[0] * (sq.kind === 'station' ? 1.2 : 1), z: o[1] * (sq.kind === 'station' ? 1.2 : 1) };
+        if (!tr.pos) { tr.off = { x: tr.offTo.x, z: tr.offTo.z }; tr.dir = restDir(p); }
+        tr.pos = { x: wx(sq.x), z: wz(sq.y) };
+        tr.dirTo = restDir(p);
+      });
+    }
+
+    // 1マス すすむ（線路の 上を 走る）
+    function step(i, from, to, ms) {
+      var tr = trains[i];
+      if (!tr) return Promise.resolve();
+      var pts = pathOf(from, to), L = polyLen(pts);
+      tr.moving = true;
+      tr.offTo = { x: 0, z: 0 };
+      return new Promise(function (res) {
+        tr.anim = { pts: pts, L: L, t0: performance.now(), ms: ms, res: res };
+        setTimeout(function () { if (tr.anim && tr.anim.res === res) finishStep(tr); }, ms + 500);   // かくれて いる ときも すすむ
+      });
+    }
+    function finishStep(tr) {
+      var an = tr.anim; if (!an) return;
+      var e = along(an.pts, an.L);
+      tr.pos = { x: e.x, z: e.z };
+      tr.anim = null; tr.moving = false;
+      an.res();
+    }
+
+    function setWait(on) { waitOn = on; }
+    function highlight(ws) {
+      wayMeshes.forEach(function (m) { scene.remove(m); });
+      wayMeshes = [];
+      if (!ws) return;
+      ws.forEach(function (w) {
+        var id = w.first, nn = 0;
+        while (id && nn < 8) {
+          var s = board.squares[id];
+          var big = s.kind === 'station';
+          var rm = new T.Mesh(new T.RingGeometry(big ? 3.8 : 2.0, big ? 4.6 : 2.7, 28), new T.MeshBasicMaterial({ color: WAY_COLOR[w.side], transparent: true, opacity: 0.85, depthWrite: false }));
+          rm.rotation.x = -Math.PI / 2; rm.position.set(wx(s.x), big ? 0.7 : 0.62, wz(s.y));
+          scene.add(rm); wayMeshes.push(rm);
+          if (big) break;
+          id = s.next[0]; nn++;
+        }
+      });
+    }
+
+    // ---------- カメラ ----------
+    var PITCH = 0.95;   // 見下ろす 角度（ラジアン）
+    var dirV = new T.Vector3(0, Math.sin(PITCH), Math.cos(PITCH));
+    var bounds = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+    poly.forEach(function (p) { bounds.x0 = Math.min(bounds.x0, p.x); bounds.x1 = Math.max(bounds.x1, p.x); bounds.z0 = Math.min(bounds.z0, p.z); bounds.z1 = Math.max(bounds.z1, p.z); });
+    var center = new T.Vector3((bounds.x0 + bounds.x1) / 2, 0, (bounds.z0 + bounds.z1) / 2 + 2);
+    var fullDist = 200;
+    function fitFull() {
+      // 県ぜんたいが 画面に おさまる きょり
+      var corners = [];
+      for (var i = 0; i < poly.length; i += 4) corners.push(new T.Vector3(poly[i].x, 0, poly[i].z));
+      corners.push(new T.Vector3(center.x, 7, bounds.z0));   // おくの 看板の 上
+      var d = 60;
+      for (var it = 0; it < 80; it++) {
+        camera.position.copy(center).addScaledVector(dirV, d);
+        camera.lookAt(center);
+        camera.updateMatrixWorld();
+        var ok = corners.every(function (c) { var v = c.clone().project(camera); return Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.92; });
+        if (ok) break;
+        d += 5;
+      }
+      fullDist = d;
+    }
+    var cam = { target: center.clone(), dist: 200 };
+    var goal = { target: center.clone(), dist: 200, follow: -1, k: 2.2 };
+    var camWait = [];
+    function overview(ms) {
+      goal.follow = -1; goal.target = center.clone(); goal.dist = fullDist; goal.k = 2.0;
+      return settle(ms);
+    }
+    function follow(i, ms) {
+      goal.follow = i; goal.dist = fullDist * 0.42; goal.k = 2.4;
+      return settle(ms);
+    }
+    function settle(ms) {
+      return new Promise(function (res) {
+        var t = setTimeout(done, ms || 900);
+        function done() { clearTimeout(t); res(); }
+        camWait.push({ until: performance.now() + (ms || 900), res: done });
+      });
+    }
+
+    // ---------- まいフレーム ----------
+    var raf = 0, last = performance.now(), acc = 0, running = true, tAll = 0;
+    var minDt = karui ? 1 / 30 : 0;
+    function frame(now) {
+      raf = requestAnimationFrame(frame);
+      var dt = Math.min(0.1, (now - last) / 1000);
+      if (minDt && (acc += dt, now - last < minDt * 1000 - 2)) return;
+      last = now; acc = 0;
+      tAll += dt;
+      // 電車
+      trains.forEach(function (tr, i) {
+        if (tr.anim) {
+          var an = tr.anim;
+          var k = Math.min(1, (now - an.t0) / an.ms);
+          var e = along(an.pts, an.L * ease(k));
+          tr.pos = { x: e.x, z: e.z };
+          tr.dir = angLerp(tr.dir, e.dir, Math.min(1, dt * 10));
+          if (k >= 1) finishStep(tr);
+        } else if (tr.dirTo !== undefined) {
+          tr.dir = angLerp(tr.dir, tr.dirTo, Math.min(1, dt * 6));
+        }
+        var kk = Math.min(1, dt * 5);
+        tr.off.x += (tr.offTo.x - tr.off.x) * kk; tr.off.z += (tr.offTo.z - tr.off.z) * kk;
+        if (tr.pos) {
+          // 横に ずらす のは 線路に 直角な むき
+          var c = Math.cos(tr.dir), s = Math.sin(tr.dir);
+          tr.g.position.set(tr.pos.x + tr.off.x * c + tr.off.z * s, 0, tr.pos.z - tr.off.x * s + tr.off.z * c);
+          tr.g.rotation.y = tr.dir;
+        }
+        var me = i === turn;
+        tr.body.position.y = me && waitOn && !tr.anim ? Math.abs(Math.sin(tAll * 2.0)) * 0.9 : (tr.anim ? Math.abs(Math.sin(tAll * 14)) * 0.06 : 0);
+        if (tr.ring.visible) tr.ring.material.opacity = 0.45 + Math.sin(tAll * 2.6) * 0.3;
+        if (tr.pin.visible) tr.pin.position.y = 5.4 + Math.sin(tAll * 2.2) * 0.4;
+      });
+      if (goalRing) goalRing.material.opacity = 0.35 + Math.sin(tAll * 2.2) * 0.25;
+      wayMeshes.forEach(function (m) { m.material.opacity = 0.6 + Math.sin(tAll * 5) * 0.3; });
+      // カメラ（やさしく おいかける）
+      if (goal.follow >= 0 && trains[goal.follow]) {
+        var gp = trains[goal.follow].g.position;
+        goal.target.set(gp.x, 0, gp.z + 1);
+      }
+      var f = 1 - Math.exp(-dt * goal.k);
+      cam.target.lerp(goal.target, f);
+      cam.dist += (goal.dist - cam.dist) * f;
+      camera.position.copy(cam.target).addScaledVector(dirV, cam.dist);
+      camera.lookAt(cam.target);
+      if (camWait.length) {
+        camWait = camWait.filter(function (w) {
+          var near = cam.target.distanceTo(goal.target) < 0.5 && Math.abs(cam.dist - goal.dist) < 1;
+          if (near || now >= w.until) { w.res(); return false; }
+          return true;
+        });
+      }
+      if (running) { renderer.render(scene, camera); placeLabels(); }
+    }
+
+    function resize() {
+      var w = wrap.clientWidth, h = wrap.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      var was = cam.dist === fullDist || goal.follow < 0;
+      fitFull();
+      if (goal.follow < 0) goal.dist = fullDist;
+      if (was && cam.dist === 200) cam.dist = fullDist;
+    }
+    var ro = global.ResizeObserver ? new ResizeObserver(resize) : null;
+    if (ro) ro.observe(wrap); else global.addEventListener('resize', resize);
+    resize();
+    cam.dist = goal.dist = fullDist;
+    cam.target.copy(center);
+    raf = requestAnimationFrame(frame);
+
+    // 画面の 上の 位置（その マスが 画面の どこに 見えるか）
+    function screenPos(id) {
+      var s = board.squares[id];
+      var v = new T.Vector3(wx(s.x), 0, wz(s.y)).project(camera);
+      var r = cv.getBoundingClientRect();
+      return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+    }
+
+    function destroy() {
+      cancelAnimationFrame(raf);
+      if (ro) ro.disconnect(); else global.removeEventListener('resize', resize);
+      camWait.forEach(function (w) { w.res(); });
+      trains.forEach(function (tr) { if (tr.anim) finishStep(tr); });
+      scene.traverse(function (o) {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) [].concat(o.material).forEach(function (m) { if (m.map) m.map.dispose(); m.dispose(); });
+      });
+      renderer.dispose();
+      if (renderer.forceContextLoss) renderer.forceContextLoss();
+      if (cv.parentNode) cv.parentNode.removeChild(cv);
+      if (labelLayer.parentNode) labelLayer.parentNode.removeChild(labelLayer);
+    }
+    function pause(on) { running = !on; }
+
+    return {
+      layout: layout, step: step, setWait: setWait, highlight: highlight,
+      overview: overview, follow: follow, screenPos: screenPos, destroy: destroy, pause: pause,
+      quality: Q, _scene: scene, _renderer: renderer
+    };
+  }
+
+  global.SugoMap3D = { supported: supported, load: load, create: create };
+})(window);
