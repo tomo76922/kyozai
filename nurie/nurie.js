@@ -1,5 +1,6 @@
 // ぬりえ
-// ・テーマ → 絵を えらぶ → ゆびで ぬる／めで ぬる（カメラ。../shared/shisen.js）→ できた！
+// ・テーマ → むずかしさ（かんたん・ふつう・こまかい）→ 絵を えらぶ → ゆびで ぬる／めで ぬる（カメラ。../shared/shisen.js）→ できた！
+// ・めで ぬる は「かんたん」の 絵だけ。こまかい 絵は ゆび 2本で 大きく できる
 // ・できた 絵は この iPad の中（ブラウザの 保存領域）の「さくひん」に 保存する。外部には 送らない
 // ・「しゃしんに ほぞん」は、iPad の「共有」から 写真に 保存する（使えない ときは 画像を 長おしで 保存）
 (function () {
@@ -15,29 +16,19 @@
   var BLINK_MS = 2400;         // ゆっくり 点めつ（1かいに 2.4びょう。はやい 点めつは しない）
   var DECIDE_MS = 1000;        // きまってから つぎへ すすむまで
 
-  var COLORS = [
-    { c: '#e8524a', name: 'あか', iro: 'あかいろ' },
-    { c: '#f6a5bd', name: 'ピンク', iro: 'ピンクいろ' },
-    { c: '#f39a3c', name: 'だいだい', iro: 'だいだいいろ' },
-    { c: '#f7d64a', name: 'きいろ', iro: 'きいろ' },
-    { c: '#b5dc5e', name: 'きみどり', iro: 'きみどりいろ' },
-    { c: '#4fa35a', name: 'みどり', iro: 'みどりいろ' },
-    { c: '#8fd0ef', name: 'みずいろ', iro: 'みずいろ' },
-    { c: '#4a7fd0', name: 'あお', iro: 'あおいろ' },
-    { c: '#9b72c9', name: 'むらさき', iro: 'むらさきいろ' },
-    { c: '#a8703e', name: 'ちゃいろ', iro: 'ちゃいろ' },
-    { c: '#f8d3b0', name: 'うすだいだい', iro: 'うすだいだいいろ' },
-    { c: '#a9a59c', name: 'はいいろ', iro: 'はいいろ' },
-    { c: '#4b4742', name: 'くろ', iro: 'くろいろ' },
-    { c: '#ffffff', name: 'しろ', iro: 'しろいろ' }
-  ];
+  var COLORS = ART.COLORS14;     // かんたん・ふつう（めで ぬる も この 14しょくから えらぶ）
+  var COLORS24 = ART.COLORS24;   // こまかい（うすい いろ・こい いろも）
   function colorOf(hex) { return COLORS.filter(function (c) { return c.c === hex; })[0] || null; }
-  var LIGHT = { '#f7d64a': 1, '#b5dc5e': 1, '#8fd0ef': 1, '#f8d3b0': 1, '#ffffff': 1, '#f6a5bd': 1 };
+  function isLight(hex) {
+    var v = parseInt(hex.slice(1), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 170;
+  }
 
   // ---------- ほぞん（この iPad の中だけ） ----------
   var EYE_COLORS = ['#e8524a', '#4a7fd0', '#f7d64a', '#4fa35a', '#f6a5bd', '#a8703e'];   // あか・あお・きいろ・みどり・ピンク・ちゃいろ
   var rec = {
     works: [], how: 'finger', sound: true,
+    level: 'kantan',       // さいごに えらんだ むずかしさ
     // めで ぬる（せんせいが えらぶ）
     pickHow: 'dwell',      // 'dwell'：みつめて えらぶ／'long'：ながく みたほう
     dwellSec: 2,           // みつめて えらぶ：おなじ ほうを みつづける じかん
@@ -52,6 +43,7 @@
       if (d) {
         if (Array.isArray(d.works)) rec.works = d.works.filter(function (w) { return w && ART.get(w.pic) && Array.isArray(w.fills); });
         if (d.how === 'eye') rec.how = 'eye';
+        if (['kantan', 'futsuu', 'komakai'].indexOf(d.level) >= 0) rec.level = d.level;
         if (d.pickHow === 'long') rec.pickHow = 'long';
         if ([1, 1.5, 2, 3, 4].indexOf(d.dwellSec) >= 0) rec.dwellSec = d.dwellSec;
         if ([5, 8, 10, 12, 15].indexOf(d.longSec) >= 0) rec.longSec = d.longSec;
@@ -159,7 +151,7 @@
     var s = '<svg viewBox="0 0 400 400" aria-hidden="true" focusable="false">';
     s += '<g class="rg">';
     pic.regions.forEach(function (d, i) {
-      s += '<path d="' + d + '" fill="' + ((fills && fills[i]) || '#ffffff') + '" stroke="' + INK + '" stroke-width="5" stroke-linejoin="round"' +
+      s += '<path d="' + d + '" fill="' + ((fills && fills[i]) || '#ffffff') + '" stroke="' + INK + '" stroke-width="' + (pic.lw || 5) + '" stroke-linejoin="round"' +
         (live ? ' data-i="' + i + '"' : '') + '/>';
     });
     s += '</g><g class="dc">';
@@ -186,7 +178,7 @@
       var p = new Path2D(d);
       g.fillStyle = (fills && fills[i]) || '#ffffff';
       g.fill(p);
-      g.lineWidth = 5;
+      g.lineWidth = pic.lw || 5;
       g.stroke(p);
     });
     pic.deco.forEach(function (x) {
@@ -282,8 +274,10 @@
   function renderThemes() {
     var box = $('themes');
     box.innerHTML = '';
-    ART.themes.forEach(function (t) {
-      var samples = t.groups.length > 1 ? t.groups.map(function (g) { return g.items[0]; }) : t.groups[0].items.slice(0, 4);
+    ART.themes().forEach(function (t) {
+      var samples = [];
+      groupsOf(t).forEach(function (g) { samples = samples.concat(g.items.filter(function (p) { return p.level === 'kantan'; })); });
+      samples = samples.slice(0, 4);
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'choice theme';
@@ -312,22 +306,57 @@
   }
 
   // ---------- えを えらぶ ----------
+  // きせつ は いまの 月から じゅんに ならべる
+  function groupsOf(t) {
+    if (!t.months) return t.groups;
+    var m = new Date().getMonth();
+    return t.groups.slice(m).concat(t.groups.slice(0, m));
+  }
+  function curLevel() { return rec.how === 'eye' ? 'kantan' : rec.level; }
+  (function buildLevels() {
+    var box = $('levels');
+    ART.LEVELS.forEach(function (lv) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn level';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('data-level', lv.id);
+      b.innerHTML = '<span class="level-dots" aria-hidden="true">' + ['', '●', '●●', '●●●'][ART.LEVELS.indexOf(lv) + 1] + '</span>' + lv.name;
+      b.addEventListener('click', function () {
+        if (rec.level === lv.id) return;
+        unlockAudio();
+        rec.level = lv.id;
+        save();
+        openPick(curTheme);
+      });
+      box.appendChild(b);
+    });
+  })();
   function openPick(t) {
     curTheme = t || curTheme;
     show('pick');
     $('title').textContent = curTheme.name;
+    var lv = curLevel(), eyeOnly = rec.how === 'eye';
+    $('levels').hidden = eyeOnly;
+    $('eyeOnlyNote').hidden = !eyeOnly;
+    Array.prototype.forEach.call(document.querySelectorAll('.level'), function (b) {
+      b.setAttribute('aria-selected', String(b.getAttribute('data-level') === lv));
+    });
     var list = $('pickList');
     list.innerHTML = '';
-    curTheme.groups.forEach(function (g) {
+    var nowM = new Date().getMonth() + 1;
+    groupsOf(curTheme).forEach(function (g) {
+      var items = g.items.filter(function (p) { return p.level === lv; });
+      if (!items.length) return;
       if (g.name) {
         var h = document.createElement('h2');
         h.className = 'grp-h';
-        h.textContent = g.name;
+        h.innerHTML = esc(g.name) + (g.sub ? ' <small>' + esc(g.sub) + '</small>' : '') + (g.month === nowM ? ' <b class="now">いまの つき</b>' : '');
         list.appendChild(h);
       }
       var grid = document.createElement('div');
       grid.className = 'grid';
-      g.items.forEach(function (p) {
+      items.forEach(function (p) {
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'thumb';
@@ -344,7 +373,7 @@
   // ---------- ぬる ----------
   var P = null;          // { pic, fills, hist, workId, dirty }
   var paths = [];
-  var colorIdx = 0;
+  var curColor = COLORS[0].c;
   var picSvgEl = $('picSvg');
 
   function openPaint(pic, fills, workId) {
@@ -357,9 +386,16 @@
     picSvgEl.setAttribute('aria-label', pic.name + 'の ぬりえ');
     paths = Array.prototype.slice.call(picSvgEl.querySelectorAll('.rg path'));
     renderTools();
-    renderColor();
+    buildPalette(pic.level === 'komakai' ? COLORS24 : COLORS);
     setEyeUi(false);
-    if (rec.how === 'eye') startEye();
+    setOtehon(false);
+    setZoomable(pic.level === 'komakai');
+    if (rec.how === 'eye') {
+      if (pic.level === 'kantan') startEye();
+      else toast('この えは ゆびで ぬってね（めで ぬる は「かんたん」の えだけ）');
+    } else if (pic.level === 'komakai') {
+      toast('ゆび 2ほんで ひろげると おおきく なるよ');
+    }
   }
 
   function applyFill(i) {
@@ -408,10 +444,11 @@
   picSvgEl.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target.closest('path[data-i]') : null;
     if (!t || !P) return;
+    if (zoomBusy()) return;   // ゆび 2ほんで うごかした あとは ぬらない
     unlockAudio();
     var i = Number(t.getAttribute('data-i'));
     if (E.on) { eyeTapRegion(i); return; }   // めで ぬる：せんせいが ばしょを えらぶ
-    paint(i, COLORS[colorIdx].c);
+    paint(i, curColor);
   });
 
   $('undoBtn').addEventListener('click', function () { undo(); if (E.on) enterStep(1, { reorder: true }); });
@@ -420,26 +457,120 @@
       onYes: function () { clearAll(); if (E.on) enterStep(1, { reorder: true }); } });
   });
 
-  // パレット
+  // パレット（こまかい 絵は 24しょく）
   var palBtns = [];
-  (function buildPalette() {
+  function buildPalette(list) {
     var box = $('palette');
-    COLORS.forEach(function (c, i) {
+    box.innerHTML = '';
+    palBtns = [];
+    box.classList.toggle('is-many', list.length > 14);
+    if (!list.some(function (c) { return c.c === curColor; })) curColor = list[0].c;
+    list.forEach(function (c) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'pal';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-label', c.name);
+      b.setAttribute('data-c', c.c);
       b.style.background = c.c;
-      b.style.setProperty('--chk', LIGHT[c.c] ? INK : '#ffffff');
-      b.addEventListener('click', function () { unlockAudio(); colorIdx = i; renderColor(); sPick(); });
+      b.style.setProperty('--chk', isLight(c.c) ? INK : '#ffffff');
+      b.addEventListener('click', function () { unlockAudio(); curColor = c.c; renderColor(); sPick(); });
       box.appendChild(b);
       palBtns.push(b);
     });
-  })();
-  function renderColor() {
-    palBtns.forEach(function (b, i) { b.setAttribute('aria-checked', String(i === colorIdx)); });
+    renderColor();
   }
+  function renderColor() {
+    palBtns.forEach(function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-c') === curColor)); });
+  }
+
+  // おてほん（いろを ぬった 見本を 小さく 出す。見本どおりで なくて よい）
+  function setOtehon(on) {
+    var el = $('otehonEl');
+    if (on && P) el.innerHTML = picSvg(P.pic, P.pic.sample);
+    else el.innerHTML = '';
+    el.hidden = !on;
+    $('otehonBtn').setAttribute('aria-pressed', String(!!on));
+  }
+  $('otehonBtn').addEventListener('click', function () { unlockAudio(); setOtehon($('otehonEl').hidden); });
+  $('otehonEl').addEventListener('click', function () { setOtehon(false); });
+
+  // ---------- こまかい 絵：ゆび 2本で 大きく・小さく（1本は ぬる） ----------
+  var Z = { on: false, s: 1, x: 0, y: 0, ptrs: {}, pinch: null, until: 0 };
+  var MAX_ZOOM = 6;
+  function setView() {
+    var w = 400 / Z.s;
+    Z.x = Math.max(0, Math.min(400 - w, Z.x));
+    Z.y = Math.max(0, Math.min(400 - w, Z.y));
+    picSvgEl.setAttribute('viewBox', (Math.round(Z.x * 100) / 100) + ' ' + (Math.round(Z.y * 100) / 100) + ' ' + (Math.round(w * 100) / 100) + ' ' + (Math.round(w * 100) / 100));
+    $('zenBtn').disabled = Z.s <= 1.01;
+  }
+  function resetZoom() { Z.s = 1; Z.x = 0; Z.y = 0; Z.ptrs = {}; Z.pinch = null; setView(); }
+  function setZoomable(on) {
+    Z.on = on;
+    $('canvasBox').classList.toggle('is-zoom', on);
+    $('zenBtn').hidden = !on;
+    resetZoom();
+  }
+  // がめんの 点 → 絵の 中の 点
+  function picBox() {
+    var r = picSvgEl.getBoundingClientRect(), side = Math.min(r.width, r.height);
+    return { ox: r.left + (r.width - side) / 2, oy: r.top + (r.height - side) / 2, side: side };
+  }
+  function zoomAt(sx, sy, newS, keep) {
+    var bx = picBox();
+    newS = Math.max(1, Math.min(MAX_ZOOM, newS));
+    var k = (400 / newS) / bx.side;
+    Z.s = newS;
+    Z.x = keep[0] - (sx - bx.ox) * k;
+    Z.y = keep[1] - (sy - bx.oy) * k;
+    setView();
+  }
+  function svgPt(sx, sy) {
+    var bx = picBox(), k = (400 / Z.s) / bx.side;
+    return [Z.x + (sx - bx.ox) * k, Z.y + (sy - bx.oy) * k];
+  }
+  function zoomBusy() { return Z.on && (Object.keys(Z.ptrs).length > 1 || performance.now() < Z.until); }
+  function pinchInfo() {
+    var ks = Object.keys(Z.ptrs), a = Z.ptrs[ks[0]], b = Z.ptrs[ks[1]];
+    return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  }
+  var cbox = $('canvasBox');
+  cbox.addEventListener('pointerdown', function (e) {
+    if (!Z.on || e.pointerType === 'mouse') return;
+    Z.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (Object.keys(Z.ptrs).length === 2) {
+      var pi = pinchInfo();
+      Z.pinch = { d: pi.d, s: Z.s, keep: svgPt(pi.mx, pi.my) };
+    }
+  });
+  cbox.addEventListener('pointermove', function (e) {
+    if (!Z.on || !Z.ptrs[e.pointerId]) return;
+    Z.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (Z.pinch && Object.keys(Z.ptrs).length >= 2) {
+      e.preventDefault();
+      var pi = pinchInfo();
+      zoomAt(pi.mx, pi.my, Z.pinch.s * pi.d / Z.pinch.d, Z.pinch.keep);
+    }
+  });
+  function ptrUp(e) {
+    if (!Z.ptrs[e.pointerId]) return;
+    var wasPinch = Object.keys(Z.ptrs).length > 1 || !!Z.pinch;
+    delete Z.ptrs[e.pointerId];
+    if (wasPinch) Z.until = performance.now() + 450;
+    if (Object.keys(Z.ptrs).length < 2) Z.pinch = null;
+  }
+  cbox.addEventListener('pointerup', ptrUp);
+  cbox.addEventListener('pointercancel', ptrUp);
+  // iPad の ページ ぜんたいの 拡大を とめる
+  cbox.addEventListener('gesturestart', function (e) { if (Z.on) e.preventDefault(); });
+  // マウスの ホイールでも 大きく できる（パソコンで ためす とき）
+  cbox.addEventListener('wheel', function (e) {
+    if (!Z.on) return;
+    e.preventDefault();
+    zoomAt(e.clientX, e.clientY, Z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), svgPt(e.clientX, e.clientY));
+  }, { passive: false });
+  $('zenBtn').addEventListener('click', function () { unlockAudio(); resetZoom(); });
 
   // できた！
   $('doneBtn').addEventListener('click', function () {
@@ -944,7 +1075,7 @@
     viewing = null;
     unlockAudio();
     var pic = ART.get(w.pic);
-    curTheme = ART.themes.filter(function (t) { return t.id === pic.theme; })[0] || curTheme;
+    curTheme = ART.themes().filter(function (t) { return t.id === pic.theme; })[0] || curTheme;
     backTo = 'works';
     openPaint(pic, w.fills, w.id);
   });

@@ -78,6 +78,9 @@
 
   <!-- えを えらぶ -->
   <main class="screen pick" id="pickEl" hidden>
+    <!-- むずかしさ（めで ぬる の ときは かんたん だけ） -->
+    <div class="levels" id="levels" role="tablist" aria-label="むずかしさ"></div>
+    <p class="note eye-only" id="eyeOnlyNote" hidden>めで ぬる の ときは「かんたん」の えだけ でるよ</p>
     <div class="pick-list" id="pickList"></div>
   </main>
 
@@ -105,6 +108,18 @@
 
       <div class="canvas-box" id="canvasBox">
         <svg class="pic" id="picSvg" viewBox="0 0 400 400" role="img" aria-label="ぬりえ"></svg>
+        <!-- おてほん・ぜんたい（こまかい 絵で 大きく した ときに もどす） -->
+        <div class="view-btns">
+          <button type="button" class="btn small-btn" id="otehonBtn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
+            <span>おてほん</span>
+          </button>
+          <button type="button" class="btn small-btn" id="zenBtn" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <span>ぜんたい</span>
+          </button>
+        </div>
+        <button type="button" class="otehon" id="otehonEl" hidden aria-label="おてほん（おすと とじる）"></button>
         <div class="fx" id="fx" aria-hidden="true"></div>
         <div class="maru-pop" id="maruPop" aria-hidden="true" hidden></div>
         <p class="cam-msg" id="camMsg" role="status" hidden></p>
@@ -293,6 +308,8 @@
 
   <script src="../shared/shisen.js"></script>
   <script src="./art.js"></script>
+  <script src="./art-tsuki.js"></script>
+  <script src="./art-more.js"></script>
   <script src="./nurie.js"></script>
   <script src="../pwa.js"></script>
 </body>

@@ -1,10 +1,13 @@
 // ぬりえ：線画の データ（画像ファイルは 使わず、ここで 形を 作る）
-// ・どの 絵も この教材の ために 作った オリジナル（実在の 商品の パッケージや ロゴは 描かない）
+// ・どの 絵も この教材の ために 作った オリジナル（実在の 商品の パッケージや ロゴ、ほかの 作品の キャラクターは 描かない）
 // ・1まいの 絵は 400×400。regions（ぬれる 場所）と deco（上に かさねる 線や 目。ぬれない）で できている
-// ・regions は 描く じゅん（あとの ものが 上）。ぬる 場所は 大きめに して、細かく しすぎない
+// ・regions は 描く じゅん（あとの ものが 上）。上の 場所は 下の 場所の 中に おさめて、すき間が できないように する
 // ・regions の 0ばんは かならず うしろの 背景（めで ぬる ときは さいごに 光る）
-// ・ぬる 場所には それぞれ 名前を つける（NAMES。めで ぬる で 読み上げる）
+// ・ぬる 場所には それぞれ 名前を つける（めで ぬる で 読み上げる）
+// ・むずかしさ（level）：kantan（5〜10）・futsuu（15〜30）・komakai（40〜80）。線の 太さは 1まいの 中で そろえる
+// ・sample は「おてほん」の いろ（regions と 同じ じゅん。null は しろ）
 // ・形は SVG の パス（M L C Q A Z の 大文字だけ）。画面の 絵と、写真に 保存する 画像の 両方に 使う
+// ・この ファイルの あとに art-tsuki.js（きせつ）・art-more.js（たべもの・キャラクター）を 読みこむ
 (function () {
   'use strict';
 
@@ -111,6 +114,178 @@
   }
   function dot(x, y, r) { return { d: C(x, y, r), f: INK, w: 0 }; }
   function line(d, w) { return { d: d, w: w || 5 }; }
+
+  // ---------- いろ（24しょく。basic の 14しょくは かんたん・ふつう で つかう） ----------
+  var PAL_LIST = [
+    ['aka', '#e8524a', 'あか', 'あかいろ', 1], ['koiaka', '#a83a3a', 'こい あか', 'こい あかいろ', 0],
+    ['pink', '#f6a5bd', 'ピンク', 'ピンクいろ', 1], ['usupink', '#fbd6e1', 'うすい ピンク', 'うすい ピンクいろ', 0],
+    ['daidai', '#f39a3c', 'だいだい', 'だいだいいろ', 1], ['hada', '#f8d3b0', 'うすだいだい', 'うすだいだいいろ', 1],
+    ['kiiro', '#f7d64a', 'きいろ', 'きいろ', 1], ['usukiiro', '#fbefb3', 'うすい きいろ', 'うすい きいろ', 0],
+    ['koikiiro', '#e0a92a', 'こい きいろ', 'こい きいろ', 0],
+    ['kimidori', '#b5dc5e', 'きみどり', 'きみどりいろ', 1], ['midori', '#4fa35a', 'みどり', 'みどりいろ', 1],
+    ['koimidori', '#2f6e3f', 'こい みどり', 'こい みどりいろ', 0],
+    ['mizu', '#8fd0ef', 'みずいろ', 'みずいろ', 1], ['usumizu', '#d3edf8', 'うすい みずいろ', 'うすい みずいろ', 0],
+    ['ao', '#4a7fd0', 'あお', 'あおいろ', 1], ['koiao', '#2d4483', 'こい あお', 'こい あおいろ', 0],
+    ['murasaki', '#9b72c9', 'むらさき', 'むらさきいろ', 1], ['usumura', '#d6c4ec', 'うすい むらさき', 'うすい むらさきいろ', 0],
+    ['cha', '#a8703e', 'ちゃいろ', 'ちゃいろ', 1], ['koicha', '#6b4526', 'こい ちゃいろ', 'こい ちゃいろ', 0],
+    ['usucha', '#e2c79c', 'うすい ちゃいろ', 'うすい ちゃいろ', 0],
+    ['hai', '#a9a59c', 'はいいろ', 'はいいろ', 1], ['kuro', '#4b4742', 'くろ', 'くろいろ', 1], ['shiro', '#ffffff', 'しろ', 'しろいろ', 1]
+  ];
+  var PAL = {};
+  PAL_LIST.forEach(function (x) { PAL[x[0]] = x[1]; });
+  var BASIC_ORDER = ['aka', 'pink', 'daidai', 'kiiro', 'kimidori', 'midori', 'mizu', 'ao', 'murasaki', 'cha', 'hada', 'hai', 'kuro', 'shiro'];
+  function colorList(keys) {
+    return keys.map(function (k) {
+      var x = PAL_LIST.filter(function (y) { return y[0] === k; })[0];
+      return { key: x[0], c: x[1], name: x[2], iro: x[3] };
+    });
+  }
+  var COLORS14 = colorList(BASIC_ORDER);
+  var COLORS24 = colorList(PAL_LIST.map(function (x) { return x[0]; }));
+  function sampleOf(keys) {
+    return keys.map(function (k) {
+      if (!k || k === 'shiro') return null;
+      if (!PAL[k]) throw new Error('nurie art: いろ ' + k + ' が ありません');
+      return PAL[k];
+    });
+  }
+
+  // ---------- もっと 形を 作る 道具 ----------
+  // ある 場所へ おく（x, y へ うごかし、deg まわし、s ばい）
+  function at(d, x, y, deg, s) { return X(d, M.of(M.s(s == null ? 1 : s), M.r(deg || 0, 0, 0), M.t(x, y))); }
+  // はっぱ（ねもとが 0,0。上に のびる）
+  function leafD(len, wid) {
+    return 'M0 0 C' + n(wid) + ' ' + n(-len * 0.25) + ' ' + n(wid * 0.7) + ' ' + n(-len * 0.8) + ' 0 ' + n(-len) +
+      ' C' + n(-wid * 0.7) + ' ' + n(-len * 0.8) + ' ' + n(-wid) + ' ' + n(-len * 0.25) + ' 0 0 Z';
+  }
+  // まるい はなびら（ねもとが 0,0）
+  function petalD(len, wid) {
+    return 'M0 0 C' + n(wid) + ' ' + n(-len * 0.15) + ' ' + n(wid * 1.1) + ' ' + n(-len * 0.95) + ' 0 ' + n(-len) +
+      ' C' + n(-wid * 1.1) + ' ' + n(-len * 0.95) + ' ' + n(-wid) + ' ' + n(-len * 0.15) + ' 0 0 Z';
+  }
+  // さくらの はなびら（さきが へこむ）
+  function sakuraD(len, wid) {
+    return 'M0 0 C' + n(wid) + ' ' + n(-len * 0.2) + ' ' + n(wid * 1.05) + ' ' + n(-len * 0.8) + ' ' + n(wid * 0.45) + ' ' + n(-len) +
+      ' L0 ' + n(-len * 0.86) + ' L' + n(-wid * 0.45) + ' ' + n(-len) +
+      ' C' + n(-wid * 1.05) + ' ' + n(-len * 0.8) + ' ' + n(-wid) + ' ' + n(-len * 0.2) + ' 0 0 Z';
+  }
+  // もみじの 葉（まんなかが 0,0。大きさ 1、下に え）
+  var MAPLE = (function () {
+    var lobes = [[-206, 0.6], [-166, 0.86], [-128, 0.97], [-90, 1], [-52, 0.97], [-14, 0.86], [26, 0.6]];
+    var pts = [];
+    function pp(a, r) { return polar(0, 0, r, a); }
+    function teeth(A, T, sideSign) {
+      // A（たに）から T（さき）まで、ぎざぎざ 2つ
+      var dx = T[0] - A[0], dy = T[1] - A[1], L = Math.sqrt(dx * dx + dy * dy);
+      var px = -dy / L * sideSign, py = dx / L * sideSign;
+      [0.38, 0.66].forEach(function (t) {
+        pts.push([A[0] + dx * t, A[1] + dy * t]);
+        pts.push([A[0] + dx * (t + 0.1) + px * 0.045, A[1] + dy * (t + 0.1) + py * 0.045]);
+      });
+    }
+    var start = pp(90, 0.2);
+    pts.push(start);
+    for (var i = 0; i < lobes.length; i++) {
+      var a = lobes[i][0], r = lobes[i][1];
+      var vPrev = i === 0 ? start : pp((lobes[i - 1][0] + a) / 2, 0.46);
+      var tip = pp(a, r);
+      var vNext = i === lobes.length - 1 ? start : pp((lobes[i + 1][0] + a) / 2, 0.46);
+      teeth(vPrev, tip, 1);
+      pts.push(tip);
+      var back = [];
+      // さき から つぎの たにへ（ぎざぎざは 外がわ）
+      var dx = vNext[0] - tip[0], dy = vNext[1] - tip[1], L = Math.sqrt(dx * dx + dy * dy);
+      var px = -dy / L, py = dx / L;
+      [0.24, 0.52].forEach(function (t) {
+        back.push([tip[0] + dx * t + px * 0.045, tip[1] + dy * t + py * 0.045]);
+        back.push([tip[0] + dx * (t + 0.1), tip[1] + dy * (t + 0.1)]);
+      });
+      pts = pts.concat(back);
+      if (i < lobes.length - 1) pts.push(vNext);
+    }
+    return P(pts.map(function (p) { return [p[0] * 100, p[1] * 100]; }));
+  })();
+  function mapleD(x, y, r, deg) { return at(MAPLE, x, y, deg, r / 100); }
+  function mapleVeins(x, y, r, deg, w) {
+    var lobes = [-168, -130, -90, -50, -12], d = '';
+    lobes.forEach(function (a) {
+      var p = polar(0, 0, r * 0.7, a);
+      d += 'M0 0 L' + n(p[0]) + ' ' + n(p[1]) + ' ';
+    });
+    d += 'M0 ' + n(r * 0.1) + ' L0 ' + n(r * 0.55);
+    return line(at(d, x, y, deg, 1), w);
+  }
+  // くも（cx, cy が まんなか、はば w）
+  function cloudD(cx, cy, w, h) {
+    var y0 = cy + h / 2, xl = cx - w / 2, xr = cx + w / 2;
+    var pts = [[xr, y0], [cx + w * 0.3, cy - h * 0.12], [cx - w * 0.02, cy - h * 0.5], [cx - w * 0.3, cy - h * 0.16], [xl, y0]];
+    var d = 'M' + n(xl) + ' ' + n(y0) + ' L' + n(xr) + ' ' + n(y0);
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i], ch = Math.sqrt(Math.pow(b[0] - a[0], 2) + Math.pow(b[1] - a[1], 2));
+      var r = n(ch * 0.56);
+      d += ' A' + r + ' ' + r + ' 0 0 0 ' + n(b[0]) + ' ' + n(b[1]);
+    }
+    return d + ' Z';
+  }
+  // はーと（まんなか x, y、はば s）
+  function heartD(x, y, s) {
+    return at('M0 30 C-40 4 -52 -26 -28 -40 C-14 -48 -2 -40 0 -28 C2 -40 14 -48 28 -40 C52 -26 40 4 0 30 Z', x, y, 0, s / 100);
+  }
+  // うずまき（ぬれない 線）
+  function spiralD(x, y, r, turns) {
+    var d = 'M' + n(x) + ' ' + n(y), k = Math.round((turns || 2) * 24);
+    for (var i = 1; i <= k; i++) {
+      var t = i / k, a = t * (turns || 2) * 2 * Math.PI, rr = r * t;
+      d += ' L' + n(x + Math.cos(a) * rr) + ' ' + n(y + Math.sin(a) * rr);
+    }
+    return d;
+  }
+  // 四角を よこに 分ける（台形 [x0 上ひだり, x1 上みぎ, x2 下ひだり, x3 下みぎ] を k こに 切る）
+  function sliceQuad(tl, tr, bl, br, k) {
+    var out = [];
+    function lerp(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+    for (var i = 0; i < k; i++) {
+      out.push(P([lerp(tl, tr, i / k), lerp(tl, tr, (i + 1) / k), lerp(bl, br, (i + 1) / k), lerp(bl, br, i / k)]));
+    }
+    return out;
+  }
+  // 円を おうぎに 分ける
+  function sectorD(cx, cy, r0, r1, a0, a1) {
+    var p0 = polar(cx, cy, r1, a0), p1 = polar(cx, cy, r1, a1), big = (a1 - a0) > 180 ? 1 : 0;
+    if (!r0) return 'M' + n(cx) + ' ' + n(cy) + ' L' + n(p0[0]) + ' ' + n(p0[1]) + ' A' + n(r1) + ' ' + n(r1) + ' 0 ' + big + ' 1 ' + n(p1[0]) + ' ' + n(p1[1]) + ' Z';
+    var q0 = polar(cx, cy, r0, a0), q1 = polar(cx, cy, r0, a1);
+    return 'M' + n(q0[0]) + ' ' + n(q0[1]) + ' L' + n(p0[0]) + ' ' + n(p0[1]) + ' A' + n(r1) + ' ' + n(r1) + ' 0 ' + big + ' 1 ' + n(p1[0]) + ' ' + n(p1[1]) +
+      ' L' + n(q1[0]) + ' ' + n(q1[1]) + ' A' + n(r0) + ' ' + n(r0) + ' 0 ' + big + ' 0 ' + n(q0[0]) + ' ' + n(q0[1]) + ' Z';
+  }
+
+  // ---------- 新しい 絵の 作り方 ----------
+  // var b = pic({ id, name, level, month, theme })
+  // b.r(形, 名前, おてほんの いろ) … ぬる 場所（じゅんに 上へ かさなる）
+  // b.l(線, 太さ) … ぬれない 線　／ b.f(形, いろ) … ぬれない ぬりつぶし（目 など）
+  var LW = { kantan: 5, futsuu: 4, komakai: 3 };
+  var EXTRA = [];
+  function pic(o) {
+    var p = { id: o.id, name: o.name, level: o.level, month: o.month || 0, theme: o.theme, lw: LW[o.level],
+      regions: [], names: [], sample: [], deco: [] };
+    var b = {
+      p: p,
+      r: function (d, nm, col) {
+        p.regions.push(d); p.names.push(nm);
+        p.sample.push(col && col !== 'shiro' ? (PAL[col] || (function () { throw new Error('nurie art: いろ ' + col + ' が ありません（' + p.id + '）'); })()) : null);
+        return b;
+      },
+      l: function (d, w) { p.deco.push({ d: d, w: w || p.lw }); return b; },
+      f: function (d, col) { p.deco.push({ d: d, f: col ? PAL[col] || col : INK, w: 0 }); return b; },
+      done: function () { EXTRA.push(p); return p; }
+    };
+    return b;
+  }
+
+  window.NurieKit = {
+    INK: INK, PAL: PAL, n: n, C: C, E: E, R: R, P: P, polar: polar, M: M, X: X, XA: XA, BG: BG, ground: ground, star: star,
+    eye: eye, dot: dot, line: line, at: at, leafD: leafD, petalD: petalD, sakuraD: sakuraD, mapleD: mapleD, mapleVeins: mapleVeins,
+    cloudD: cloudD, heartD: heartD, spiralD: spiralD, sliceQuad: sliceQuad, sectorD: sectorD, pic: pic
+  };
 
   // ---------- きせつ ----------
   var KISETSU = [];
@@ -599,28 +774,86 @@
     piyo: ['うしろ', 'しっぽ', 'からだ', 'おなか', 'はね', 'くちばし']
   };
 
-  // ---------- テーマ ----------
-  var THEMES = [
-    { id: 'kisetsu', name: 'きせつ', groups: [
-      { id: 'haru', name: 'はる', items: KISETSU.filter(function (x) { return x.season === 'haru'; }) },
-      { id: 'natsu', name: 'なつ', items: KISETSU.filter(function (x) { return x.season === 'natsu'; }) },
-      { id: 'aki', name: 'あき', items: KISETSU.filter(function (x) { return x.season === 'aki'; }) },
-      { id: 'fuyu', name: 'ふゆ', items: KISETSU.filter(function (x) { return x.season === 'fuyu'; }) }
-    ] },
-    { id: 'tochigi', name: 'とちぎの たべもの', groups: [{ id: 'all', name: '', items: TOCHIGI }] },
-    { id: 'chara', name: 'キャラクター', groups: [{ id: 'all', name: '', items: CHARA }] }
-  ];
-  var BY_ID = {};
-  THEMES.forEach(function (t) {
-    t.groups.forEach(function (g) {
-      g.items.forEach(function (p) {
-        p.theme = t.id;
-        p.names = NAMES[p.id];
-        if (!p.names || p.names.length !== p.regions.length) throw new Error('nurie art: ' + p.id + ' の 名前の 数が あいません');
-        BY_ID[p.id] = p;
-      });
-    });
-  });
+  // ---------- おてほんの いろ（むかしからの 絵） ----------
+  var SAMPLE = {
+    sakura: ['mizu', 'pink', 'pink', 'pink', 'pink', 'pink', 'kiiro'],
+    koinobori: ['mizu', 'shiro', 'kimidori', 'cha', 'kiiro', 'ao', 'shiro', 'aka', 'shiro'],
+    tulip: ['mizu', 'kiiro', 'midori', 'midori', 'kimidori', 'kimidori', 'aka', 'kiiro', 'cha'],
+    himawari: ['mizu', 'midori', 'kimidori', 'kimidori', 'kiiro', 'cha'],
+    suika: ['mizu', 'kiiro', 'midori', 'shiro', 'aka'],
+    kakigori: ['kiiro', 'hai', 'mizu', 'shiro', 'aka', 'mizu'],
+    momiji: ['hada', 'kiiro', 'aka'],
+    donguri: ['mizu', 'kiiro', 'hada', 'cha', 'hada', 'cha', 'hada'],
+    otsukimi: ['ao', 'kiiro', 'hada', 'hada', 'aka', 'cha', 'shiro', 'shiro', 'shiro'],
+    yukidaruma: ['mizu', 'shiro', 'shiro', 'shiro', 'aka', 'aka', 'ao', 'daidai'],
+    tree: ['mizu', 'cha', 'midori', 'midori', 'midori', 'kiiro', 'aka', 'ao', 'kiiro', 'pink', 'aka'],
+    kagamimochi: ['hada', 'aka', 'kiiro', 'shiro', 'shiro', 'daidai', 'midori'],
+    ichigo: ['kimidori', 'shiro', 'kiiro', 'aka', 'midori', 'midori'],
+    gyoza: ['kiiro', 'mizu', 'hada', 'hada', 'hada'],
+    kanpyo: ['mizu', 'kimidori', 'midori', 'hada', 'cha'],
+    lemon: ['mizu', 'kiiro', 'kiiro', 'shiro', 'shiro', 'shiro', 'kiiro', 'kiiro'],
+    yuba: ['hada', 'midori', 'mizu', 'kiiro', 'kiiro', 'kiiro'],
+    ramen: ['hada', 'kuro', 'aka', 'daidai', 'cha', 'shiro', 'kiiro'],
+    usagi: ['kimidori', 'shiro', 'shiro', 'pink', 'pink', 'shiro'],
+    kuma: ['mizu', 'cha', 'cha', 'hada', 'hada', 'cha', 'hada'],
+    neko: ['mizu', 'hai', 'hai', 'pink', 'pink', 'hai'],
+    inu: ['kimidori', 'hada', 'cha', 'shiro', 'cha', 'cha'],
+    zou: ['kiiro', 'hai', 'hai', 'pink', 'pink', 'hai'],
+    panda: ['kimidori', 'kuro', 'kuro', 'shiro', 'kuro', 'kuro'],
+    hiyoko: ['mizu', 'kiiro', 'kiiro', 'kiiro', 'daidai'],
+    kitsune: ['kimidori', 'daidai', 'daidai', 'hada', 'hada', 'daidai', 'shiro'],
+    piyo: ['mizu', 'kiiro', 'kiiro', 'shiro', 'kiiro', 'daidai']
+  };
+  // むかしからの きせつの 絵は、あう 月の「かんたん」に 入れる
+  var OLD_MONTH = { kagamimochi: 1, sakura: 4, tulip: 4, koinobori: 5, kakigori: 7, himawari: 8, suika: 8,
+    otsukimi: 9, momiji: 11, donguri: 11, yukidaruma: 12, tree: 12 };
+  var MONTHS = ['', 'おしょうがつ', 'せつぶん', 'ひなまつり', 'さくら・にゅうがくしき', 'こいのぼり・かぶと', 'あじさい・かたつむり・かえる',
+    'たなばた', 'はなび・すいか・ひまわり', 'おつきみ', 'ハロウィン・うんどうかい', 'もみじ・どんぐり・きのこ', 'クリスマス・ゆきだるま'];
+  var LEVELS = [{ id: 'kantan', name: 'かんたん' }, { id: 'futsuu', name: 'ふつう' }, { id: 'komakai', name: 'こまかい' }];
 
-  window.NurieArt = { themes: THEMES, get: function (id) { return BY_ID[id] || null; }, INK: INK };
+  // ---------- テーマ（ぜんぶの ファイルを 読んだ あとに 作る） ----------
+  var built = null;
+  function build() {
+    if (built) return built;
+    var old = [];
+    KISETSU.forEach(function (p) { p.theme = 'kisetsu'; p.month = OLD_MONTH[p.id]; old.push(p); });
+    TOCHIGI.forEach(function (p) { p.theme = 'tochigi'; old.push(p); });
+    CHARA.forEach(function (p) { p.theme = 'chara'; old.push(p); });
+    old.forEach(function (p) {
+      p.level = 'kantan';
+      p.lw = 5;
+      p.names = NAMES[p.id];
+      if (!p.names || p.names.length !== p.regions.length) throw new Error('nurie art: ' + p.id + ' の 名前の 数が あいません');
+      p.sample = sampleOf(SAMPLE[p.id] || []);
+      if (p.sample.length !== p.regions.length) throw new Error('nurie art: ' + p.id + ' の おてほんの 数が あいません');
+    });
+    var all = old.concat(EXTRA);
+    var by = {};
+    all.forEach(function (p) {
+      if (by[p.id]) throw new Error('nurie art: ' + p.id + ' が 2つ あります');
+      if (p.names.length !== p.regions.length || p.sample.length !== p.regions.length) throw new Error('nurie art: ' + p.id + ' の 数が あいません');
+      by[p.id] = p;
+    });
+    function of(theme) { return all.filter(function (p) { return p.theme === theme; }); }
+    var kis = of('kisetsu');
+    var themes = [
+      { id: 'kisetsu', name: 'きせつ', months: true, groups: MONTHS.slice(1).map(function (sub, i) {
+        return { id: 'm' + (i + 1), month: i + 1, name: (i + 1) + 'がつ', sub: sub, items: kis.filter(function (p) { return p.month === i + 1; }) };
+      }) },
+      { id: 'tochigi', name: 'とちぎの たべもの', groups: [{ id: 'all', name: '', items: of('tochigi') }] },
+      { id: 'chara', name: 'キャラクター', groups: [{ id: 'all', name: '', items: of('chara') }] }
+    ];
+    built = { all: all, by: by, themes: themes };
+    return built;
+  }
+
+  window.NurieArt = {
+    INK: INK,
+    COLORS14: COLORS14,
+    COLORS24: COLORS24,
+    LEVELS: LEVELS,
+    themes: function () { return build().themes; },
+    all: function () { return build().all; },
+    get: function (id) { return build().by[id] || null; }
+  };
 })();
