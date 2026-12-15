@@ -21,6 +21,16 @@ body {
   touch-action: none;
   background: var(--bg);
 }
+/* たいけい（3D）：three.js の がめんを うしろに おき、上の キャンバスには つぶ や ふきだし だけ かく */
+.cv.is-3d { background: transparent; }
+.cv3 {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
 
 /* ---------- ボタン（ほかの教材と同じ形） ---------- */
 .btn {
@@ -778,3 +788,7 @@ body {
   padding: 6px 24px;
 }
 .send-btn svg { width: 1.4em; height: 1.4em; flex: none; }
+
+/* せってい：がめんの みえかた */
+#viewWarn { margin: 12px 0 0; }
+.opt-btn:disabled { opacity: 0.45; cursor: default; }

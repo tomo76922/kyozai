@@ -29,11 +29,11 @@
   // ステージが すすむほど：はやさ 約10％アップ・しょうがいぶつが ふえて 間かくが せまく・
   // 種類が ふえる（1 石だけ → 2 池 → 3 切り株 → 4 2つ つづけて → 5 ぜんぶ）・池が ひろく・はね と ほしが へる
   var STAGES = [
-    { name: 'のはら',       count: 12, kinds: { stone: 1 },                        pairs: 0,    puddleW: 0,  feather: 2, star: 2 },
-    { name: 'おはなばたけ', count: 16, kinds: { stone: 1, puddle: 1 },             pairs: 0,    puddleW: 64, feather: 2, star: 1 },
-    { name: 'もりの みち',  count: 20, kinds: { stone: 1, puddle: 1, stump: 1.2 }, pairs: 0,    puddleW: 74, feather: 1, star: 1 },
-    { name: 'かわべ',       count: 25, kinds: { stone: 1, puddle: 1, stump: 1 },   pairs: 0.25, puddleW: 84, feather: 1, star: 1 },
-    { name: 'ゆうやけ',     count: 30, kinds: { stone: 1, puddle: 1, stump: 1.2 }, pairs: 0.4,  puddleW: 94, feather: 1, star: 0 }
+    { name: 'もりの なか',  count: 12, kinds: { stone: 1 },                        pairs: 0,    puddleW: 0,  feather: 2, star: 2 },
+    { name: 'くさはら',     count: 16, kinds: { stone: 1, puddle: 1 },             pairs: 0,    puddleW: 64, feather: 2, star: 1 },
+    { name: 'かわべ',       count: 20, kinds: { stone: 1, puddle: 1, stump: 1.2 }, pairs: 0,    puddleW: 74, feather: 1, star: 1 },
+    { name: 'ゆうがた',     count: 25, kinds: { stone: 1, puddle: 1, stump: 1 },   pairs: 0.25, puddleW: 84, feather: 1, star: 1 },
+    { name: 'ゴールの まえ', count: 30, kinds: { stone: 1, puddle: 1, stump: 1.2 }, pairs: 0.4,  puddleW: 94, feather: 1, star: 0 }
   ];
 
   // むずかしさ（どれでも ステージが すすむほど むずかしく なる しくみは 同じ）
@@ -48,13 +48,14 @@
   // こえで あそぶ：ジャンプしたあと、つぎの 声に 反応しない 時間（ミリびょう。せっていで かえられる）
   var KOE_COOLS = [300, 400, 600, 800, 1000];
 
-  // ステージごとの 色（目に やさしい おちついた色）
+  // ステージごとの 色（目に やさしい おちついた色）。けしきは 1 もり・2 くさはら・3 かわべ・4 ゆうがた・5 ゴールの まえ
+  // （へいめん（2D）の とき。たいけい（3D）の けしきは run3d.js）
   var THEMES = [
-    { sky: ['#dcebf0', '#f5f0e3'], sun: '#f8e3a3', far: '#cddfc6', near: '#b6d0ad', grass: '#9fc28f', grassDark: '#86ad78', dirt: '#e6d6b8', dirtDot: '#d8c49f', deco: 'bush' },
-    { sky: ['#e3ebf0', '#f7efe4'], sun: '#f8e3a3', far: '#d6e2c8', near: '#bdd5ad', grass: '#a6c690', grassDark: '#8db37a', dirt: '#e8d8ba', dirtDot: '#dac6a2', deco: 'flower' },
     { sky: ['#d9e8e0', '#f1efe1'], sun: '#f4e6b0', far: '#bcd3bd', near: '#9fc0a0', grass: '#93b985', grassDark: '#7aa16d', dirt: '#e0cfae', dirtDot: '#cfba93', deco: 'tree' },
+    { sky: ['#e3ebf0', '#f7efe4'], sun: '#f8e3a3', far: '#d6e2c8', near: '#bdd5ad', grass: '#a6c690', grassDark: '#8db37a', dirt: '#e8d8ba', dirtDot: '#dac6a2', deco: 'flower' },
     { sky: ['#d7e7f1', '#eef1ea'], sun: '#f8e3a3', far: '#c8dccb', near: '#b2cfb0', grass: '#9cc08d', grassDark: '#84a977', dirt: '#e4d5b7', dirtDot: '#d5c19c', deco: 'river' },
-    { sky: ['#f0d9c6', '#f6ebd8'], sun: '#f2c48d', far: '#d9cdb5', near: '#c3c39c', grass: '#a9bd86', grassDark: '#90a571', dirt: '#e6d2b2', dirtDot: '#d6be98', deco: 'tree' }
+    { sky: ['#f0d9c6', '#f6ebd8'], sun: '#f2c48d', far: '#d9cdb5', near: '#c3c39c', grass: '#a9bd86', grassDark: '#90a571', dirt: '#e6d2b2', dirtDot: '#d6be98', deco: 'tree', eve: true },
+    { sky: ['#d3e8f3', '#f8f0dc'], sun: '#f8e3a3', far: '#cfe0c4', near: '#b9d4a8', grass: '#a3c98c', grassDark: '#89b277', dirt: '#ead9b9', dirtDot: '#dbc7a1', deco: 'flag' }
   ];
 
   var INK = '#3d3a35';
@@ -64,7 +65,8 @@
   var STORE_KEY = 'piyorun-v1';
   var canSave = true;
   // sound：おと ぜんぶ／bgm：ゆびで あそぶ ときの おんがく／bgmVol・seVol：おんがく と こうかおんの 大きさ（1〜5）
-  var rec = { cleared: {}, best: {}, openAll: false, diff: 'normal', sound: true, input: 'yubi', koeCool: 400, bgm: true, bgmVol: 3, seVol: 4 };
+  // view：がめんの みえかた（3d たいけい／2d へいめん）／q：3D の ひょうじ（kirei きれい／futsu ふつう／karui かるい）
+  var rec = { cleared: {}, best: {}, openAll: false, diff: 'normal', sound: true, input: 'yubi', koeCool: 400, bgm: true, bgmVol: 3, seVol: 4, view: '3d', q: 'futsu' };
   function vol5(v, def) { v = Number(v); return v >= 1 && v <= 5 ? Math.round(v) : def; }
 
   (function load() {
@@ -87,6 +89,8 @@
       rec.bgm = d.bgm !== false;
       rec.bgmVol = vol5(d.bgmVol, 3);
       rec.seVol = vol5(d.seVol, 4);
+      rec.view = d.view === '2d' ? '2d' : '3d';
+      rec.q = ['kirei', 'futsu', 'karui'].indexOf(d.q) >= 0 ? d.q : 'futsu';
     } catch (e) {}
   })();
 
@@ -438,6 +442,7 @@
     viewW = cssW / scale;
     skyTheme = -1;
     trackW = progTrack.offsetWidth || trackW;
+    if (R3) R3.resize(cssW, cssH);
     if (!running) draw(0);
   }
 
@@ -780,17 +785,47 @@
     }
 
     var k = dpr * scale;
+    var vis = 1, blinkOff = false;
+    if (playing) {
+      if (S.goal) vis = clamp(1 - (S.goal.t - 0.15) / 0.4, 0, 1);
+      blinkOff = S.blink > 0 && Math.floor(S.blink * 10) % 2 === 1;
+    }
+
+    // たいけい（3D）：けしき・ひよこ・しょうがいぶつ などは run3d.js が かく
+    if (R3) {
+      try {
+        R3.render({
+          ti: ti, st: st, camX: camX, viewW: viewW, t: playing ? S.t : demo.phase / 9, goal: playing ? S.goal : null,
+          chick: playing ? {
+            x: meX, y: meY, phase: S.phase, air: !S.onGround, vy: S.vy, squash: S.squash,
+            star: S.star, feather: S.feather, hit: S.hit, alpha: vis, visible: !blinkOff, t: S.t
+          } : { x: meX, y: meY, phase: demo.phase, air: false, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, visible: true, t: demo.phase }
+        });
+      } catch (e) {
+        // 3D が うまく かけない ときは、いまの へいめんの 表示に する
+        fail3d(e);
+      }
+    }
+    if (R3) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      drawOverlay(playing, st, camX, meX, meY, blinkOff);
+      return;
+    }
+
     ctx.setTransform(k, 0, 0, k, 0, 0);
     setSky(th, ti);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, viewW + 2, VH);
 
-    drawSun(th, ti);
+    drawSun(th);
     drawClouds(camX);
     drawHills(camX * 0.18, th.far, 345, 34, 0.0042, 18, 0.011);
-    if (th.deco === 'tree') drawTrees(camX * 0.4, th, ti);
+    if (th.deco === 'tree') drawTrees(camX * 0.4, th);
     drawHills(camX * 0.4, th.near, 405, 20, 0.006, 12, 0.017);
-    if (th.deco === 'bush') drawBushes(camX * 0.6);
+    if (th.deco === 'flower') drawBushes(camX * 0.6);
+    if (th.deco === 'flag') drawFlags(camX * 0.6);
     if (th.deco === 'river') drawRiver(camX * 0.65);
     drawGround(camX, th);
 
@@ -806,9 +841,6 @@
     // ひよこ
     var cX = meX - camX;
     if (playing) {
-      var vis = 1;
-      if (S.goal) vis = clamp(1 - (S.goal.t - 0.15) / 0.4, 0, 1);
-      var blinkOff = S.blink > 0 && Math.floor(S.blink * 10) % 2 === 1;
       if (vis > 0 && !blinkOff) {
         drawChick(cX, meY, {
           phase: S.phase, air: !S.onGround, vy: S.vy, squash: S.squash,
@@ -822,8 +854,11 @@
     }
 
     drawParts(camX, true);
+    drawFade(playing);
+  }
 
-    // もどる ときは ふわっと うすく
+  // もどる ときは ふわっと うすく
+  function drawFade(playing) {
     if (playing && S.hit && !S.over) {
       var f = S.hit.t < 0.75 ? clamp((S.hit.t - 0.5) / 0.25, 0, 1) : clamp(1 - (S.hit.t - 0.75) / 0.25, 0, 1);
       if (f > 0) {
@@ -833,10 +868,29 @@
     }
   }
 
-  function drawSun(th, ti) {
-    var x = viewW * (ti === 4 ? 0.72 : 0.8);
-    var y = ti === 4 ? 250 : 105;
-    var r = ti === 4 ? 62 : 44;
+  // たいけい（3D）の とき、3D の 上に かさねて かく もの（つぶ・ふきだし・「いま！」・とぶ ところの しるし）
+  function drawOverlay(playing, st, camX, meX, meY, blinkOff) {
+    if (playing && st.help) drawJumpMarks(st, camX);
+    drawParts(camX, false);
+    if (playing) {
+      var cX = meX - camX;
+      if (S.star > 0 && !blinkOff && !S.goal) {
+        for (var s = 0; s < 4; s++) {
+          var a = S.t * 2.2 + s * Math.PI / 2;
+          sparkle(cX + Math.cos(a) * 46, meY - 30 + Math.sin(a) * 42, 6 + 2 * Math.sin(S.t * 8 + s), '#f0c75a');
+        }
+      }
+      if (S.hit) drawBubble(cX, meY - 78, S.hit.word, clamp(S.hit.t / 0.12, 0, 1));
+      if (S.cue) drawCue(cX, meY - 92, S.cue.t);
+    }
+    drawParts(camX, true);
+    drawFade(playing);
+  }
+
+  function drawSun(th) {
+    var x = viewW * (th.eve ? 0.72 : 0.8);
+    var y = th.eve ? 250 : 105;
+    var r = th.eve ? 62 : 44;
     ctx.fillStyle = th.sun;
     ctx.globalAlpha = 0.35;
     ctx.beginPath(); ctx.arc(x, y, r * 1.45, 0, 6.2832); ctx.fill();
@@ -875,7 +929,7 @@
     ctx.fill();
   }
 
-  function drawTrees(off, th, ti) {
+  function drawTrees(off, th) {
     var span = 190;
     var i0 = Math.floor((off - 100) / span);
     var i1 = Math.floor((off + viewW + 100) / span);
@@ -884,9 +938,9 @@
       var x = i * span + hash(i) * 90 - off;
       var s = 0.75 + hash(i + 3) * 0.5;
       var baseY = 412;
-      ctx.fillStyle = ti === 4 ? '#a89a7c' : '#a3876a';
+      ctx.fillStyle = th.eve ? '#a89a7c' : '#a3876a';
       ctx.fillRect(x - 6 * s, baseY - 70 * s, 12 * s, 72 * s);
-      ctx.fillStyle = ti === 4 ? '#b5b58e' : (hash(i + 11) < 0.5 ? '#8fb38c' : '#9cbd94');
+      ctx.fillStyle = th.eve ? '#b5b58e' : (hash(i + 11) < 0.5 ? '#8fb38c' : '#9cbd94');
       ctx.beginPath(); ctx.arc(x, baseY - 100 * s, 40 * s, 0, 6.2832); ctx.fill();
       ctx.beginPath(); ctx.arc(x - 28 * s, baseY - 74 * s, 28 * s, 0, 6.2832); ctx.fill();
       ctx.beginPath(); ctx.arc(x + 28 * s, baseY - 76 * s, 30 * s, 0, 6.2832); ctx.fill();
@@ -907,6 +961,29 @@
       ctx.arc(x + 30 * s, 470 - 8 * s, 20 * s, Math.PI, 0);
       ctx.arc(x - 28 * s, 470 - 6 * s, 18 * s, Math.PI, 0);
       ctx.fill();
+    }
+  }
+
+  // ゴールの まえ：いろとりどりの はた
+  function drawFlags(off) {
+    var span = 240, top = 340;
+    var cols = ['#e9a6a0', '#f3cf63', '#a9c7e0', '#b9d6a0', '#d9b8e0'];
+    var i0 = Math.floor((off - 40) / span) - 1;
+    var i1 = Math.floor((off + viewW + 40) / span);
+    for (var i = i0; i <= i1; i++) {
+      var x = i * span - off;
+      ctx.fillStyle = '#c9ab86';
+      ctx.fillRect(x - 3, top, 6, 432 - top);
+      ctx.fillStyle = '#f3cf63';
+      ctx.beginPath(); ctx.arc(x, top, 6, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = '#9b8a73';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, top + 10); ctx.quadraticCurveTo(x + span / 2, top + 40, x + span, top + 10); ctx.stroke();
+      for (var f = 1; f < 8; f++) {
+        var u = f / 8, fx = x + u * span, fy = top + 10 + 2 * u * (1 - u) * 30;
+        ctx.fillStyle = cols[((i * 7 + f) % 5 + 5) % 5];
+        ctx.beginPath(); ctx.moveTo(fx - 9, fy); ctx.lineTo(fx + 9, fy); ctx.lineTo(fx, fy + 17); ctx.closePath(); ctx.fill();
+      }
     }
   }
 
@@ -991,8 +1068,8 @@
     }
     ctx.stroke();
     // おはな
-    if (th.deco === 'flower' || th.deco === 'bush') {
-      span = th.deco === 'flower' ? 80 : 210;
+    if (th.deco === 'flower' || th.deco === 'flag') {
+      span = th.deco === 'flower' ? 80 : 130;
       i0 = Math.floor(camX / span) - 1;
       i1 = Math.floor((camX + viewW) / span) + 1;
       var cols = ['#f2b8c6', '#f3cf63', '#fffdf7', '#d9b8e0'];
@@ -1446,6 +1523,45 @@
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  // ---------- たいけい（3D）と へいめん（2D）の きりかえ（run3d.js を つかう） ----------
+  // 3D が つかえない iPad や、とちゅうで 3D が かけなく なった ときは、じどうで へいめんの 表示に する
+  var P3 = window.PiyoRun3D || null;
+  var has3d = !!(P3 && P3.supported());
+  var R3 = null;          // 3D の 表示（つかって いない ときは null）
+  var r3Failed = false;   // 3D が かけなかった（この ページを ひらいて いる あいだは へいめんに する）
+  function want3d() { return rec.view === '3d' && has3d && !r3Failed; }
+  function drop3d() {
+    if (R3) { try { R3.destroy(); } catch (e) {} }
+    R3 = null;
+    cv.classList.remove('is-3d');
+  }
+  function fail3d(e) {
+    if (e && window.console) console.error(e);
+    r3Failed = true;
+    drop3d();
+    if (!settings.hidden) renderSettings();
+    if (!running) draw(0);
+  }
+  function setup3d() {
+    if (!want3d()) { drop3d(); if (!running) draw(0); return; }
+    if (R3 && R3.q === rec.q) return;
+    drop3d();
+    P3.load().then(function (ok) {
+      if (!want3d() || (R3 && R3.q === rec.q)) return;
+      drop3d();
+      var v = null;
+      if (ok) {
+        try { v = P3.create(cv, { quality: rec.q, onLost: function () { fail3d(null); } }); } catch (e) { v = null; }
+      }
+      if (!v) { fail3d(null); return; }
+      R3 = v;
+      R3.q = rec.q;
+      cv.classList.add('is-3d');
+      R3.resize(cssW, cssH);
+      draw(running ? 0 : 1);
+    });
   }
 
   // ---------- まわす（なめらかに うごかす） ----------
@@ -2082,10 +2198,43 @@
     coolBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.cool) === rec.koeCool)); });
     bgmVolBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.bgmvol) === rec.bgmVol)); });
     seVolBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.sevol) === rec.seVol)); });
+    viewBtns.forEach(function (b) {
+      var v = b.dataset.view;
+      b.setAttribute('aria-pressed', String(v === (want3d() ? '3d' : '2d')));
+      b.disabled = v === '3d' && (!has3d || r3Failed);
+    });
+    qBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.q === rec.q));
+      b.disabled = !want3d();
+    });
+    viewWarn.hidden = !(rec.view === '3d' && !want3d());
+    viewWarn.textContent = !has3d ? 'この iPad では 3D が つかえないので、へいめん（2D）で ひょうじして います。'
+      : '3D が ひょうじ できなかったので、へいめん（2D）で ひょうじして います（ページを ひらきなおすと、もういちど 3D を ためします）。';
     var th = koe ? koe.getThreshold() : koeConf.threshold;
     thNote.textContent = 'はんのう する 声の 大きさ：' + Math.round(th * 100) +
       '（こえテストで、メーターを 見ながら かえられます）。この 大きさは、たべもの キャッチ など こえで あそぶ ほかの 教材とも 共通です。';
   }
+
+  // がめんの みえかた（たいけい／へいめん）と 3D の ひょうじ（きれい／ふつう／かるい）。この iPad に ほぞん
+  var viewBtns = Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
+  var qBtns = Array.prototype.slice.call(document.querySelectorAll('[data-q]'));
+  var viewWarn = document.getElementById('viewWarn');
+  viewBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      rec.view = b.dataset.view === '2d' ? '2d' : '3d';
+      save();
+      setup3d();
+      renderSettings();
+    });
+  });
+  qBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      rec.q = b.dataset.q;
+      save();
+      setup3d();
+      renderSettings();
+    });
+  });
 
   // おんがく と こうかおんの 大きさ（べつべつ）
   var bgmVolBtns = Array.prototype.slice.call(document.querySelectorAll('[data-bgmvol]'));
@@ -2191,4 +2340,5 @@
   renderStages();
   resize();
   startLoop();
+  setup3d();
 })();

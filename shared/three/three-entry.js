@@ -1,6 +1,6 @@
-// vendor/three-sugo.min.js の つくりかた（three.js の 中身は かえず、つかう 部分だけを まとめる）
+// shared/three/three.min.js の つくりかた（とちぎ たびすごろく・ぴよぴよ ラン で つかう）（three.js の 中身は かえず、つかう 部分だけを まとめる）
 //   npm i three@0.187.0 esbuild
-//   npx esbuild three-entry.js --bundle --minify --format=iife --global-name=THREE --legal-comments=inline --outfile=three-sugo.min.js
+//   npx esbuild three-entry.js --bundle --minify --format=iife --global-name=THREE --legal-comments=inline --outfile=three.min.js
 export {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, HemisphereLight, DirectionalLight, AmbientLight,
   Mesh, Group, Object3D, InstancedMesh, Matrix4, Vector2, Vector3, Quaternion, Euler, Box3, Spherical,
