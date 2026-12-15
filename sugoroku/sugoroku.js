@@ -128,13 +128,27 @@
 
   // ---------- コマ・人 ----------
   function who(p) { return A.ANIMALS[p.animal]; }
+  // ---------- でんしゃ（ユーザーごとに おぼえる） ----------
+  var TR = window.SugoTrains;
+  var TRAIN_KEY = 'sugoroku-train';
+  function defTrain(i) { return TR.LIST[[0, 5, 3, 7, 1, 6, 4, 2][i % 8]].id; }
+  function trainOf(p) { return TR.get(p.train || defTrain(p.animal)); }
+  // 運転士：ユーザーの どうぶつ（いない ときは コマの どうぶつ）
+  function drvBody(p) {
+    var u = p.uid && window.KUser ? KUser.get(p.uid) : null;
+    if (u && !u.guest && !u.sensei && KUser.ANIMALS[u.a]) return KUser.ANIMALS[u.a].draw(KUser.COLORS[u.c].fill);
+    return A.animalBody(p.animal);
+  }
+  function trainSvg(p, cls) { return TR.side(trainOf(p).id, drvBody(p), who(p).fill, cls || 'tr-side'); }
+  // はしりだす ときの 音（SL は ポッポー、路面電車は チンチン、ほかは ガタンゴトン）
+  function trainFx(p, first) { SND.fx(first ? trainOf(p).sound : 'gatan'); }
   function whoText(p) { return p.uid && window.KUser && KUser.get(p.uid) ? KUser.label(p.uid) : who(p).color + 'の ' + who(p).name; }
   // その人の しるし（ユーザーの いろと どうぶつ）
   function umark(p) { return p.uid && window.KUser && KUser.get(p.uid) ? KUser.markSvg(p.uid, 'umark') : ''; }
   var CPU_MARK = '<svg class="cpu-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="#fffdf7" stroke="#3d3a35" stroke-width="2.2"/><path d="M9 20h6M12 16v4" stroke="#3d3a35" stroke-width="2.2" stroke-linecap="round"/><circle cx="9" cy="10" r="1.6" fill="#3d3a35"/><circle cx="15" cy="10" r="1.6" fill="#3d3a35"/></svg>';
   function token(p, cls) {
     var a = who(p);
-    return '<span class="token ' + (cls || '') + (p.cpu ? ' is-cpu' : '') + '" style="--pc:' + a.fill + ';--pl:' + a.light + '">' + A.animal(p.animal) + (p.cpu ? CPU_MARK : '') + '</span>';
+    return '<span class="token ' + (cls || '') + (p.cpu ? ' is-cpu' : '') + '" style="--pc:' + a.fill + ';--pl:' + a.light + '">' + A.svg(drvBody(p)) + (p.cpu ? CPU_MARK : '') + '</span>';
   }
   function cpuTag(p) { return p.cpu ? '<span class="cpu-tag">コンピュータ</span>' : ''; }
   function toast(msg) {
@@ -217,8 +231,83 @@
   $('goBtn').addEventListener('click', function () {
     SND.unlock();
     unlockSpeech();
-    prepareInputs(function () { startGame(null); });
+    pickTrains(function () { prepareInputs(function () { startGame(null); }); });
   });
+
+  // ---------- でんしゃを えらぶ（あそぶ ひとごとに。ユーザーごとに おぼえる） ----------
+  var chosenTrains = [];
+  function trainStore(i) { return KP[i] && window.KUser ? KUser.storeFor(KP[i].id) : kyozaiStore; }
+  function trainKey(i) { return KP[i] ? TRAIN_KEY : TRAIN_KEY + '-' + i; }
+  function savedTrain(i) {
+    var id = null;
+    try { id = trainStore(i).getItem(trainKey(i)); } catch (e) {}
+    return id && TR.get(id).id === id ? id : defTrain(i);
+  }
+  function cpuTrain(i) {
+    // ひとが えらんで いない でんしゃから
+    var used = chosenTrains.slice(0, pref.players);
+    for (var k = 0; k < TR.LIST.length; k++) {
+      var id = TR.LIST[(i * 3 + k) % TR.LIST.length].id;
+      if (used.indexOf(id) < 0) return id;
+    }
+    return defTrain(i);
+  }
+  function pickTrains(done) {
+    chosenTrains = [];
+    var n = pref.players;
+    var ov = document.createElement('div');
+    ov.className = 'tr-pick';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', 'でんしゃを えらぶ');
+    document.body.appendChild(ov);
+    var i = 0, sel = '';
+    function show() {
+      var pl = { animal: i, uid: KP[i] ? KP[i].id : null };
+      var name = KP[i] ? KUser.label(KP[i].id) : (n > 1 ? (i + 1) + 'ばんの ひと' : '');
+      var sayName = KP[i] ? KUser.sayLabel(KP[i].id) : name;
+      sel = savedTrain(i);
+      ov.innerHTML = '<div class="tr-card">' +
+        '<p class="tr-title">' + token(pl, 'tr-who') +
+          '<span>' + (name ? esc(name) + ' の<br>' : '') + 'でんしゃを えらんでね</span>' + (n > 1 ? '<small>' + (i + 1) + ' / ' + n + '</small>' : '') + '</p>' +
+        '<div class="tr-list">' + TR.LIST.map(function (t) {
+          return '<button type="button" class="tr-btn" data-t="' + t.id + '" aria-pressed="' + (t.id === sel) + '">' +
+            TR.side(t.id, drvBody(pl), who(pl).fill, 'tr-pic') + '<span class="tr-name">' + esc(t.name).replace('・', '・<br>').replace('（', '<br>（') + '</span></button>';
+        }).join('') + '</div>' +
+        '<div class="tr-row"><button type="button" class="btn tr-back" data-act="back">' + (i ? 'まえの ひと' : 'もどる') + '</button>' +
+          '<button type="button" class="btn go-btn tr-go" data-act="go">' + (i < n - 1 ? 'つぎの ひと' : 'しゅっぱつ！') + '</button></div>' +
+        '</div>';
+      var b = ov.querySelector('[aria-pressed="true"]');
+      if (b) { try { b.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+      say((sayName ? sayName + 'さんの ' : '') + 'でんしゃを えらんでね').catch(function () {});
+    }
+    ov.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-t]');
+      if (t) {
+        sel = t.getAttribute('data-t');
+        Array.prototype.forEach.call(ov.querySelectorAll('[data-t]'), function (x) { x.setAttribute('aria-pressed', String(x === t)); });
+        var tr = TR.get(sel);
+        SND.fx(tr.sound);
+        say(tr.say).catch(function () {});
+        return;
+      }
+      var a = e.target.closest('[data-act]');
+      if (!a) return;
+      if (a.getAttribute('data-act') === 'back') {
+        hush();
+        if (i === 0) { ov.remove(); return; }
+        i--; show();
+        return;
+      }
+      chosenTrains[i] = sel;
+      try { trainStore(i).setItem(trainKey(i), sel); } catch (e2) {}
+      if (i < n - 1) { i++; show(); return; }
+      hush();
+      ov.remove();
+      done();
+    });
+    show();
+  }
   $('contBtn').addEventListener('click', function () {
     SND.unlock();
     unlockSpeech();
@@ -234,7 +323,7 @@
     var d = {
       v: 1, start: G.board.start, goal: G.board.goal, turn: G.turn, finished: G.finished, koe: G.koe, me: G.me,
       players: G.players.map(function (p) {
-        return { animal: p.animal, cpu: !!p.cpu, uid: p.uid || null, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
+        return { animal: p.animal, train: trainOf(p).id, cpu: !!p.cpu, uid: p.uid || null, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
       })
     };
     try { kyozaiStore.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) {}
@@ -531,6 +620,63 @@
     return d + 'Z';
   }
   function curveD(cv) { return 'M' + cv.a.x + ' ' + cv.a.y + ' Q' + cv.c.x.toFixed(1) + ' ' + cv.c.y.toFixed(1) + ' ' + cv.b.x + ' ' + cv.b.y; }
+  // 2本の レールと まくら木（2D）
+  var GAUGE = 5.5, TIE = 11, TIE_GAP = 13;
+  function qAt(cv, t) {
+    var u = 1 - t;
+    return {
+      x: u * u * cv.a.x + 2 * u * t * cv.c.x + t * t * cv.b.x,
+      y: u * u * cv.a.y + 2 * u * t * cv.c.y + t * t * cv.b.y,
+      dx: 2 * u * (cv.c.x - cv.a.x) + 2 * t * (cv.b.x - cv.c.x),
+      dy: 2 * u * (cv.c.y - cv.a.y) + 2 * t * (cv.b.y - cv.c.y)
+    };
+  }
+  function f1(v) { return Math.round(v * 10) / 10; }
+  function trackOf(cv) {
+    var len = Math.hypot(cv.c.x - cv.a.x, cv.c.y - cv.a.y) + Math.hypot(cv.b.x - cv.c.x, cv.b.y - cv.c.y);
+    var n = Math.max(8, Math.ceil(len / 8)), L = '', R = '', ties = '';
+    for (var i = 0; i <= n; i++) {
+      var q = qAt(cv, i / n), m = Math.hypot(q.dx, q.dy) || 1;
+      var nx = -q.dy / m, ny = q.dx / m;
+      L += (i ? 'L' : 'M') + f1(q.x + nx * GAUGE) + ' ' + f1(q.y + ny * GAUGE);
+      R += (i ? 'L' : 'M') + f1(q.x - nx * GAUGE) + ' ' + f1(q.y - ny * GAUGE);
+    }
+    var nt = Math.max(2, Math.round(len / TIE_GAP));
+    for (var k = 0; k <= nt; k++) {
+      var p = qAt(cv, k / nt), mm = Math.hypot(p.dx, p.dy) || 1;
+      var tx = -p.dy / mm * TIE, ty = p.dx / mm * TIE;
+      ties += 'M' + f1(p.x + tx) + ' ' + f1(p.y + ty) + 'L' + f1(p.x - tx) + ' ' + f1(p.y - ty);
+    }
+    return { rails: L + R, ties: ties };
+  }
+  // 分かれ道・合流の 駅に ポイント（てんてつき）の しるし
+  function pointsSvg(board) {
+    var outs = {}, ins = {};
+    board.lines.forEach(function (l) {
+      var cv = l.curve;
+      (outs[l.from] = outs[l.from] || []).push({ x: cv.c.x - cv.a.x, y: cv.c.y - cv.a.y });
+      (ins[l.to] = ins[l.to] || []).push({ x: cv.c.x - cv.b.x, y: cv.c.y - cv.b.y });
+    });
+    var h = '';
+    [outs, ins].forEach(function (grp) {
+      Object.keys(grp).forEach(function (k) {
+        var ds = grp[k];
+        if (ds.length < 2 || !M.STATIONS[k]) return;
+        var st = M.STATIONS[k];
+        var u = ds.slice(0, 2).map(function (d) { var m = Math.hypot(d.x, d.y) || 1; return { x: d.x / m, y: d.y / m }; });
+        var bx = u[0].x + u[1].x, by = u[0].y + u[1].y, bm = Math.hypot(bx, by);
+        if (bm < 0.2) { bx = -u[0].y; by = u[0].x; bm = 1; }
+        bx /= bm; by /= bm;
+        // 駅の ふちに ポイントの マーク（まっすぐの 線路から 1本 分かれる 形）
+        var R = 34, ang = Math.atan2(by, bx) * 180 / Math.PI + 90;
+        h += '<g class="pt-sign" transform="translate(' + f1(st.x + bx * (R + 6)) + ' ' + f1(st.y + by * (R + 6)) + ') rotate(' + f1(ang) + ')">' +
+          '<circle r="14" class="pt-bg"/>' +
+          '<path d="M-9 6h12M-9 0h13M-9 -6h16" class="pt-tie"/>' +
+          '<path d="M-6 9V-10M0 9V-10M-6 4Q-5 -5 6 -10M0 4Q1 -2 9 -6" class="pt-rail"/></g>';
+      });
+    });
+    return h;
+  }
   function kindIcon(kind) {
     var K = M.KINDS[kind];
     if (K.short) return '<text class="sq-t" y="1">' + K.short + '</text>';
@@ -555,11 +701,12 @@
       if (onRoute[l[0] + '|' + l[1]]) return;
       h += '<path class="rail-off" d="' + curveD(M.curveOf(l[0], l[1])) + '"/>';
     });
-    // つかう 線路
-    board.lines.forEach(function (l) {
-      var d = curveD(l.curve);
-      h += '<path class="rail" d="' + d + '"/><path class="rail-tie" d="' + d + '"/>';
-    });
+    // つかう 線路（じゃり・まくら木・2本の レール）
+    var tr = board.lines.map(function (l) { return trackOf(l.curve); });
+    h += '<g class="track">' +
+      board.lines.map(function (l) { return '<path class="rail-bed" d="' + curveD(l.curve) + '"/>'; }).join('') +
+      '<path class="rail-tie" d="' + tr.map(function (t) { return t.ties; }).join('') + '"/>' +
+      '<path class="rail" d="' + tr.map(function (t) { return t.rails; }).join('') + '"/></g>';
     h += '<g id="hiLayer"></g>';
     // マス
     Object.keys(board.squares).forEach(function (id) {
@@ -594,6 +741,7 @@
           '<text class="st-tag-t" y="8" text-anchor="middle">' + tag + '</text></g>' : '') +
         '</g>';
     });
+    h += '<g class="points">' + pointsSvg(board) + '</g>';
     h += '<g id="pieces"></g>';
     mapEl.innerHTML = h;
   }
@@ -612,9 +760,10 @@
         el.setAttribute('data-p', i);
         el.setAttribute('class', 'piece');
         var a = who(p);
-        el.innerHTML = '<g class="piece-in"><circle class="piece-glow" r="46" fill="' + a.fill + '"/><circle class="piece-ring" r="34" fill="none" stroke="' + a.fill + '"/>' +
-          '<circle r="27" fill="' + a.light + '" stroke="' + a.fill + '" stroke-width="6"/>' +
-          '<g transform="translate(-24 -24) scale(0.48)">' + A.animalBody(p.animal) + '</g></g>';
+        // でんしゃ（よこから 見た 絵）と 運転士。下の まるい 台の 色で だれの コマか わかる
+        el.innerHTML = '<g class="piece-in"><circle class="piece-glow" r="48" fill="' + a.fill + '"/><circle class="piece-ring" r="38" fill="none" stroke="' + a.fill + '"/>' +
+          '<circle r="30" fill="' + a.light + '" stroke="' + a.fill + '" stroke-width="5"/>' +
+          '<g transform="translate(-37 -22) scale(0.37)">' + TR.sideBody(trainOf(p).id, drvBody(p), a.fill) + '</g></g>';
         layer.appendChild(el);
       }
       var sq = G.board.squares[p.pos];
@@ -733,7 +882,7 @@
   async function showBanner(p) {
     var g = G;
     var a = who(p);
-    bannerEl.innerHTML = token(p, 'banner-token') + '<span class="banner-t">' + umark(p) + esc(whoText(p)) + 'の ばん</span>' + cpuTag(p);
+    bannerEl.innerHTML = trainSvg(p, 'tr-side banner-train') + '<span class="banner-t">' + umark(p) + esc(whoText(p)) + 'の ばん</span>' + cpuTag(p);
     bannerEl.style.setProperty('--pc', a.fill);
     bannerEl.style.setProperty('--pl', a.light);
     bannerLayer.classList.remove('is-out');
@@ -995,7 +1144,7 @@
     if (!S3 || !S3.supported()) { toast('この iPad では 3D が つかえないので、へいめんで ひょうじします'); return Promise.resolve(); }
     return S3.load().then(function (ok) {
       if (G !== g) return;
-      try { V3 = ok ? S3.create($('mapWrap'), G.board, { quality: pref.q }) : null; } catch (e) { console.error(e); V3 = null; }
+      try { V3 = ok ? S3.create($('mapWrap'), G.board, { quality: pref.q, driver: drvBody }) : null; } catch (e) { console.error(e); V3 = null; }
       if (!V3) { toast('3D が ひょうじ できないので、へいめんで ひょうじします'); return; }
       document.body.classList.add('is-3d');
       drawPieces();
@@ -1148,6 +1297,7 @@
   async function moveForward(p, n) {
     var g = G;
     await zoomIn(p);
+    if (!V3 && n > 0) SND.fx(trainOf(p).sound);
     for (var i = 0; i < n; i++) {
       var sq = G.board.squares[p.pos];
       if (p.pos === G.board.goal) break;
@@ -1166,7 +1316,7 @@
       p.trail.push(nx);
       if (V3) {
         // でんしゃが 線路の 上を 走る（ガタンゴトン）
-        SND.fx('gatan');
+        trainFx(p, i === 0);
         await V3.step(G.players.indexOf(p), from, nx, stepMs());
         live(g);
         drawPieces();
@@ -1189,7 +1339,7 @@
       var from2 = p.trail.pop();
       p.pos = p.trail[p.trail.length - 1];
       if (V3) {
-        SND.fx('gatan');
+        trainFx(p, i === 0);
         await V3.step(G.players.indexOf(p), from2, p.pos, stepMs());
         live(g);
         drawPieces();
@@ -1267,7 +1417,7 @@
     sparkle();
     var single = G.players.length === 1;
     await showMsg({
-      pics: [A.animal(p.animal)],
+      pics: [trainSvg(p)],
       sub: esc(st.kana),
       text: '<b>ゴール！</b>' + (single ? '' : '<br>' + RANK[p.rank]),
       say: single ? 'ゴール！ ' + st.kana + 'に ついたよ' : whoText(p) + 'さん、ゴール！ ' + RANK[p.rank] + ' だよ',
@@ -1289,7 +1439,7 @@
         p.rest = false;
         await showBanner(p);
         SND.fx('rest');
-        await showMsg({ pics: [A.animal(p.animal)], text: esc(whoText(p)) + 'は<br><b>おやすみ</b>', say: whoText(p) + 'さんは おやすみ', tone: 'rest', min: 1800 });
+        await showMsg({ pics: [trainSvg(p)], text: esc(whoText(p)) + 'は<br><b>おやすみ</b>', say: whoText(p) + 'さんは おやすみ', tone: 'rest', min: 1800 });
       } else {
         var again = true, first = true;
         while (again) {
@@ -1325,14 +1475,15 @@
     if (sv) {
       board = sv.board;
       players = sv.players.map(function (q) {
-        return { animal: q.animal, cpu: !!q.cpu, uid: q.uid || null, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
+        return { animal: q.animal, train: trainOf(q).id, cpu: !!q.cpu, uid: q.uid || null, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
       });
       turn = sv.turn; finished = sv.finished | 0;
     } else {
       board = M.build(pref.start, pref.goal);
       players = [];
       for (var i = 0; i < pref.players + pref.cpus; i++) {
-        players.push({ animal: i, cpu: i >= pref.players, uid: i < pref.players && KP[i] ? KP[i].id : null, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
+        var human = i < pref.players;
+        players.push({ animal: i, train: human ? (chosenTrains[i] || savedTrain(i)) : cpuTrain(i), cpu: !human, uid: human && KP[i] ? KP[i].id : null, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
       }
     }
     G = { board: board, players: players, turn: turn, finished: finished, over: false, koe: pref.koe && !!koe && koe.isRunning(), me: pref.me && !!eye && eye.isRunning() };
