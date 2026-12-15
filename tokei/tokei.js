@@ -174,6 +174,7 @@
   var total = 180;          // 0時からの分（はじめは 3じ）
   var dragId = null;        // 動かしている ゆび
   var show = true;
+  var step = 1;             // ながい はりが とまる 間かく（1ぷんずつ / 10ぷんずつ）
 
   try {
     var savedTime = Number(localStorage.getItem('tokei-time'));
@@ -181,7 +182,11 @@
       total = Math.round(savedTime);
     }
     show = localStorage.getItem('tokei-show') !== '0';
+    step = localStorage.getItem('tokei-step') === '10' ? 10 : 1;
   } catch (e) {}
+
+  // step ごとの いちに ぴったり あわせる
+  function snap(t) { return ((Math.round(t / step) * step) % 720 + 720) % 720; }
 
   function renderMove() {
     moveClock.set(total);
@@ -200,6 +205,22 @@
 
   showBtn.addEventListener('click', function () { setShow(!show); });
 
+  // 「1ぷんずつ」「10ぷんずつ」
+  var stepBtns = Array.prototype.slice.call(document.querySelectorAll('.step-btn'));
+  function setStep(n) {
+    step = n;
+    stepBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.step) === n));
+    });
+    try { localStorage.setItem('tokei-step', String(n)); } catch (e) {}
+    total = snap(total);
+    renderMove();
+    try { localStorage.setItem('tokei-time', String(total)); } catch (e) {}
+  }
+  stepBtns.forEach(function (b) {
+    b.addEventListener('click', function () { setStep(Number(b.dataset.step)); });
+  });
+
   // ゆびの ばしょに、ながい はりを むける。12を こえたら 短い針も つぎの 時へ
   function follow(e) {
     var r = moveSvg.getBoundingClientRect();
@@ -209,6 +230,7 @@
     var ang = Math.atan2(dx, -dy) * 180 / Math.PI;
     if (ang < 0) ang += 360;
     var target = ang / 6;                       // 0〜60
+    if (step > 1) target = (Math.round(target / step) * step) % 60;  // 10ぷんずつ：ぴたっと とまる
     var cur = ((total % 60) + 60) % 60;
     var d = target - cur;
     if (d > 30) d -= 60;
@@ -237,7 +259,7 @@
     if (e.pointerId !== dragId) return;
     dragId = null;
     moveSvg.classList.remove('is-drag');
-    total = Math.round(total) % 720;  // 1分の ところに ぴったり あわせる
+    total = snap(total);  // 1分（10ぷんずつの ときは 10分）の ところに ぴったり あわせる
     renderMove();
     try { localStorage.setItem('tokei-time', String(total)); } catch (err) {}
     var t = split(total);
@@ -250,7 +272,7 @@
   window.kyozaiBusy = function () { return dragId !== null || quiz.busy(); };
 
   setShow(show);
-  renderMove();
+  setStep(step);
 
   // ---------- なんじかな ----------
   // せいかいの あとの 自動で つぎへ・10もんで 一区切り は 共通の部品（shared/mondai.js）
@@ -259,14 +281,16 @@
   var quizSvg = document.getElementById('quizClock');
   var quizText = document.getElementById('quizText');
   var answersBox = document.getElementById('answers');
-  var levelBtns = Array.prototype.slice.call(document.querySelectorAll('.seg-btn'));
+  var levelBtns = Array.prototype.slice.call(document.querySelectorAll('.seg-btn[data-level]'));
   var quizClock = buildClock(quizSvg);
 
-  // むずかしさ：0 ちょうど / 1 ちょうど・はん / 2 5ふんごと / 3 1ぷんごと
-  var LEVEL_MINUTES = [[0], [0, 30], [], []];
+  // むずかしさ：0 ちょうど / 1 ちょうど・はん / 2 10ぷんごと / 3 5ふんごと / 4 1ぷんごと
+  // 30分を「はん」と よむのは「ちょうど・はん」の ときだけ（10ぷんごと では「さんじゅっぷん」）
+  var LEVEL_MINUTES = [[0], [0, 30], [], [], []];
   for (var lm = 0; lm < 60; lm++) {
-    if (lm % 5 === 0) LEVEL_MINUTES[2].push(lm);
-    LEVEL_MINUTES[3].push(lm);
+    if (lm % 10 === 0) LEVEL_MINUTES[2].push(lm);
+    if (lm % 5 === 0) LEVEL_MINUTES[3].push(lm);
+    LEVEL_MINUTES[4].push(lm);
   }
 
   var level = 0;
@@ -275,8 +299,15 @@
   var sayTimer = null;
 
   try {
-    var lv = Number(localStorage.getItem('tokei-level'));
-    if (lv >= 0 && lv <= 3) level = Math.floor(lv);
+    var lvSaved = localStorage.getItem('tokei-lv');
+    var lv = Number(lvSaved);
+    if (lvSaved === null) {
+      // まえの 版の きろく（0 ちょうど / 1 ちょうど・はん / 2 5ふんごと / 3 1ぷんごと）を うつす
+      var old = Number(localStorage.getItem('tokei-level'));
+      lv = [0, 1, 3, 4][old] || 0;
+      localStorage.removeItem('tokei-level');
+    }
+    if (lv >= 0 && lv <= 4) level = Math.floor(lv);
   } catch (e) {}
 
   function randOf(list) { return list[Math.floor(Math.random() * list.length)]; }
@@ -305,9 +336,14 @@
       // 長い針と短い針を とりちがえた こたえ
       var sh = Math.round(a.m / 5);
       if (sh >= 1 && sh <= 12) near.push({ h: sh, m: (a.h % 12) * 5 });
+    }
+    if (level === 2) {
+      near.push({ h: a.h, m: wrapMin(a.m + 10) }, { h: a.h, m: wrapMin(a.m - 10) });
+    }
+    if (level >= 3) {
       near.push({ h: a.h, m: wrapMin(a.m + 5) }, { h: a.h, m: wrapMin(a.m - 5) });
     }
-    if (level === 3) {
+    if (level === 4) {
       near.push({ h: a.h, m: wrapMin(a.m + 1) }, { h: a.h, m: wrapMin(a.m - 1) },
                 { h: a.h, m: wrapMin(a.m + 10) }, { h: a.h, m: wrapMin(a.m - 10) });
     }
@@ -380,7 +416,7 @@
     levelBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.level) === n));
     });
-    try { localStorage.setItem('tokei-level', String(n)); } catch (e) {}
+    try { localStorage.setItem('tokei-lv', String(n)); } catch (e) {}
     quiz.start();
   }
 

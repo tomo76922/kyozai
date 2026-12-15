@@ -136,7 +136,7 @@ body[data-mode="play"][data-play="run"] .gear { display: none; }
 
 /* はじめ */
 .start { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(16px, 3vh, 30px); overflow-y: auto; }
-.hows { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 3vw, 30px); width: min(900px, 100%); }
+.hows { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 3vw, 30px); width: min(1150px, 100%); }
 .choice {
   display: flex;
   flex-direction: column;
@@ -621,6 +621,8 @@ body[data-play="end"] .half .half-ring, body[data-play="end"] .half .half-name, 
 .g-key-art svg { height: 100%; width: auto; max-height: 130px; }
 .lanes-1 .g-key { flex-direction: row; justify-content: center; gap: 20px; padding: 8px 20px; background: color-mix(in srgb, var(--c) 45%, #fffdf7); }
 .lanes-1 .g-key-name { font-size: clamp(28px, 4vw, 44px); }
+.lanes-many .g-key-name { font-size: clamp(15px, 1.9vw, 26px); padding: 2px 3px; }
+.lanes-many .g-key { padding-left: 2px; padding-right: 2px; border-width: 3px; }
 .lanes-1 .g-key-art { flex: 0 0 auto; height: 100%; }
 .g-key.is-next { transform: translateY(-6px) scale(1.05); box-shadow: 0 0 0 5px #fffdf7, 0 0 0 10px var(--gold), 0 0 26px rgba(224, 169, 42, 0.8); z-index: 1; }
 .g-key.is-hit { animation: keyhit 0.22s ease-out; }
@@ -636,6 +638,120 @@ body[data-play="end"] .half .half-ring, body[data-play="end"] .half .half-name, 
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .end-counts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: clamp(22px, 3vw, 30px); font-weight: 700; }
 .end-counts b { display: inline-block; min-width: 2em; text-align: right; font-size: 1.2em; }
+
+/* ---------- ワンタッチ えんそう ---------- */
+.ot-lead { margin: 0; color: var(--text); font-weight: 700; }
+.ot-inst { gap: 6px; padding-left: 10px; }
+.ot-inst svg { width: 44px; height: 44px; }
+.ot-inst[aria-pressed="true"] { border-color: var(--accent); }
+/* えんそうの 画面：くろい 背景に、鳴った 音の 名前を 画面いっぱいに */
+.ot-play {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  color: #fff;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+.ot-name {
+  font-size: min(62vmin, 70vw);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 0 0.08em rgba(255, 255, 255, 0.25);
+}
+.ot-name.is-two { font-size: min(52vmin, 44vw); }
+.ot-name.is-wait, .ot-name.is-done { font-size: min(30vmin, 16vw); letter-spacing: 0.02em; }
+.ot-name.pop { animation: ot-pop 0.35s ease-out; }
+.ot-sub { position: absolute; left: 0; right: 0; bottom: 34px; margin: 0; text-align: center; font-size: clamp(18px, 2.4vw, 26px); font-weight: 700; color: #8f8f8f; pointer-events: none; }
+.ot-prog { position: absolute; left: 10%; right: 10%; bottom: 16px; height: 8px; border-radius: 999px; background: #262626; pointer-events: none; }
+.ot-prog i { display: block; height: 100%; width: 0; border-radius: 999px; background: #6d6d6d; transition: width 0.2s; }
+/* 右上の すみ（3びょう ながおしで もどる）。ふつうは 見えない */
+.ot-corner { position: absolute; top: 0; right: 0; width: 130px; height: 130px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.ot-corner.is-on { opacity: 1; }
+.ot-corner svg { width: 84px; height: 84px; transform: rotate(-90deg); }
+.ot-corner span { font-size: 16px; font-weight: 700; color: #ddd; }
+.ot-ring-bg { fill: none; stroke: #333; stroke-width: 10; }
+.ot-ring { fill: none; stroke: #ffd43b; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+body.is-onetouch { overflow: hidden; }
+@keyframes ot-pop { 0% { transform: scale(0.82); opacity: 0.4; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
+
+/* ---------- がっきの なかま（タブ） ---------- */
+.pick-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; flex: none; }
+.pick-tab {
+  min-height: 56px;
+  min-width: 120px;
+  padding: 4px 22px;
+  font: inherit;
+  font-size: clamp(20px, 2.5vw, 26px);
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border: 3px solid var(--card-border);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.pick-tab[aria-selected="true"] { color: var(--text); background: var(--card); border-color: var(--active-border); }
+.pick-tab.has-sel::after { content: "●"; margin-left: 6px; font-size: 0.6em; color: #e0852a; vertical-align: middle; }
+.pick-tab.is-lit { border-color: var(--gold); box-shadow: 0 0 0 6px rgba(224, 169, 42, 0.45); transform: scale(1.06); }
+.pick-tab:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+.inst-back { background: #ece7dc; }
+.inst-back svg { width: 60%; height: 60%; color: var(--muted); }
+.ot-group { flex-basis: 100%; margin-top: 4px; font-size: clamp(16px, 1.9vw, 19px); font-weight: 700; color: var(--muted); }
+
+/* ---------- 曲を えらぶ（songpick.js） ---------- */
+.sp { display: flex; flex-direction: column; gap: 10px; }
+.sp-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-tab {
+  min-height: 48px;
+  padding: 4px 16px;
+  font: inherit;
+  font-size: clamp(17px, 2vw, 20px);
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border: 3px solid var(--card-border);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.sp-tab[aria-selected="true"] { color: var(--text); background: var(--card); border-color: var(--active-border); }
+.sp-tab-fav { color: #b57a00; }
+.sp-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.sp-item { display: inline-flex; align-items: stretch; }
+.sp-item .sp-song { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.sp-star {
+  min-width: 52px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 24px;
+  color: #b9b1a2;
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+  cursor: pointer;
+}
+.sp-star[aria-pressed="true"] { color: #e0a92a; }
+.sp-now { margin: 0; font-size: clamp(16px, 1.9vw, 19px); color: var(--muted); }
+.sp-tab:focus-visible, .sp-star:focus-visible { outline: 4px solid var(--active-border); outline-offset: 2px; }
+
+/* ひくい ド より 下・上の ド より 上の けんばん（その 曲で つかう ときだけ 出る） */
+.g-key.is-low { filter: brightness(0.86); }
+.g-key.is-high { filter: brightness(1.08) saturate(0.85); }
+.g-key.is-low .g-key-name::after, .g-key.is-high .g-key-name::before { content: "・"; display: block; line-height: 0.6; font-size: 0.8em; }
+.half-keys i.is-low { filter: brightness(0.86); }
+.half-keys i.is-high { filter: brightness(1.08) saturate(0.85); }
 
 /* スタート・カウントダウン・おしまい */
 .center-layer {
@@ -787,6 +903,7 @@ body[data-mode="play"] .ctrl:not([hidden]) + .vol-btn { margin-left: 0; }
   .pick-stage { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .ot-name.pop { animation: none; }
   .hm-line { animation: none; stroke-dashoffset: 0; }
   .g-wait { animation: none; }
   .inst.is-lit, .half.is-lit { animation: none; }

@@ -16,6 +16,11 @@
 //   });
 //   sw.start().then(...).catch(function (err) { alert(KoeSwitch.errorMessage(err)); });  // タップの中で よぶ
 //   sw.stop();
+//
+// 声を 録音して かえす 教材（おうむがえし など）むけ:
+//   sw.getContext() / sw.getSource()  // マイクの 音の しくみ（start の あと）。録音は 教材の がわで その場かぎりに
+//   sw.getRawLevel()                  // いまの 大きさ（さがるときも すぐ さがる。声の おわりを みるとき）
+//   KoeSwitch.levelOf(Float32Array)   // 音の かたまりの 大きさ（0〜1。しきい値と 同じ ものさし）
 (function (global) {
   'use strict';
 
@@ -31,6 +36,19 @@
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function num(v, d) { v = Number(v); return isFinite(v) ? v : d; }
+
+  // -60dB を 0、-6dB を 1 に する（しきい値と 同じ ものさし）
+  function rmsToLevel(rms) {
+    var db = 20 * Math.log(rms + 1e-8) / Math.LN10;
+    return clamp((db + 60) / 54, 0, 1);
+  }
+  // 音の かたまり（-1〜1 の 数の ならび）の 大きさ
+  function levelOf(samples) {
+    if (!samples || !samples.length) return 0;
+    var sum = 0;
+    for (var i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    return rmsToLevel(Math.sqrt(sum / samples.length));
+  }
 
   function isSupported() {
     return !!(AC && global.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -98,9 +116,15 @@
       stop: stop,
       isRunning: function () { return running; },
       getLevel: function () { return shown; },
+      getRawLevel: function () { return level; },
+      // マイクの 音の しくみ（start の あと。録音して かえす 教材むけ）
+      getContext: function () { return running ? ctx : null; },
+      getSource: function () { return running ? src : null; },
       getThreshold: function () { return threshold; },
       setThreshold: function (v) { threshold = clamp(num(v, threshold), 0.05, 0.95); },
       getCooldown: function () { return cooldown; },
+      setMinDuration: function (ms) { minDuration = Math.max(0, num(ms, minDuration)); },
+      getMinDuration: function () { return minDuration; },
       setCooldown: function (ms) { cooldown = Math.max(0, num(ms, cooldown)); },
       // 教材が 自分で 音を 出す ときなどに、しばらく 反応しないように する
       ignoreFor: function (ms) { ignoreUntil = Math.max(ignoreUntil, now() + ms); },
@@ -183,10 +207,7 @@
         var v = (buf[i] - 128) / 128;
         sum += v * v;
       }
-      var rms = Math.sqrt(sum / buf.length);
-      // -60dB を 0、-6dB を 1 に する
-      var db = 20 * Math.log(rms + 1e-8) / Math.LN10;
-      return clamp((db + 60) / 54, 0, 1);
+      return rmsToLevel(Math.sqrt(sum / buf.length));
     }
 
     function tick(ts) {
@@ -228,6 +249,7 @@
     loadSettings: loadSettings,
     saveSettings: saveSettings,
     errorMessage: errorMessage,
+    levelOf: levelOf,
     DEFAULTS: DEFAULTS
   };
 })(window);

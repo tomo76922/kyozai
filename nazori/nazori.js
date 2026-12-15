@@ -29,11 +29,16 @@
 
   var NUM_READ = ['ぜろ', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう'];
 
+  // 小さい もじ（ぁ → あ のように、1つ あとが 大きい もじ）
+  var SMALL = 'ぁぃぅぇぉっゃゅょゎ';
+
   // 読み上げる ことば（カタカナは ひらがなに して読む。「を」は「お」と読む）
   function reading(ch) {
     if (/[0-9]/.test(ch)) return NUM_READ[+ch];
+    if (ch === 'ー') return 'のばす ぼう';
     var c = ch.charCodeAt(0);
     if (c >= 0x30a1 && c <= 0x30f6) ch = String.fromCharCode(c - 0x60);
+    if (SMALL.indexOf(ch) >= 0) return 'ちいさい ' + String.fromCharCode(ch.charCodeAt(0) + 1);
     return ch === 'を' ? 'お' : ch;
   }
 
@@ -130,6 +135,8 @@
   function strokeSound() { playNotes([[0, 660, 0.06]]); }
   // ぜんぶ なぞれた：やさしい「ピン・ポン・ピン」（ひかえめな音量）
   function doneSound() { playNotes([[0, 784, 0.15], [0.22, 1047, 0.13], [0.44, 1319, 0.1]]); }
+  // さいごまで かけた：ド・ミ・ソ・ド を やさしく
+  function endSound() { playNotes([[0, 523, 0.12], [0.2, 659, 0.12], [0.4, 784, 0.13], [0.65, 1047, 0.12]]); }
 
   // ---------- 線の ふとさ ----------
   var thinBtn = document.getElementById('thinBtn');
@@ -160,7 +167,10 @@
 
   // ---------- いちらん ----------
   var listView = document.getElementById('listView');
+  var customView = document.getElementById('customView');
   var traceView = document.getElementById('traceView');
+  var endView = document.getElementById('endView');
+  var seqBar = document.getElementById('seqBar');
   var charsBox = document.getElementById('chars');
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
   var setName = 'hira';
@@ -209,6 +219,12 @@
       t.setAttribute('aria-selected', String(on));
       t.tabIndex = on ? 0 : -1;
     });
+    // ほかの タブに うつったら、いれた もじは すぐ けす
+    clearSeq();
+    if (tab.dataset.set === 'custom') {
+      showCustom();
+      return;
+    }
     listView.setAttribute('aria-labelledby', tab.id);
     setName = tab.dataset.set;
     try { localStorage.setItem('nazori-set', setName); } catch (e) {}
@@ -225,13 +241,23 @@
     });
   });
 
-  function showList() {
+  // なぞる がめん・おわりの がめんを とじる
+  function closeTrace() {
     stopDemo();
     cancelDrawing();
-    buildList();
+    clearWait();
     traceView.hidden = true;
-    listView.hidden = false;
+    endView.hidden = true;
+    seqBar.hidden = true;
+    customView.hidden = true;
+    listView.hidden = true;
     document.body.classList.remove('is-trace');
+  }
+
+  function showList() {
+    closeTrace();
+    buildList();
+    listView.hidden = false;
     window.scrollTo(0, 0);
   }
 
@@ -274,16 +300,27 @@
     return pts;
   }
 
+  // 「゜」のような 小さな わは、ふとい せんだと つぶれて 見えるので ほそめに
+  function isSmallLoop(len, pts) {
+    return len < 60 && dist(pts[0], pts[pts.length - 1]) < 4;
+  }
+  function guideWidthFor(s) { return s.loop ? Math.round(guideWidth() * 0.55) : guideWidth(); }
+
   function applyWidths() {
-    Array.prototype.forEach.call(guideG.childNodes, function (p) { p.setAttribute('stroke-width', guideWidth()); });
+    strokes.forEach(function (s) { s.el.setAttribute('stroke-width', guideWidthFor(s)); });
     Array.prototype.forEach.call(inkG.childNodes, function (p) { p.setAttribute('stroke-width', inkWidth()); });
   }
 
   function openChar(c) {
     ch = c;
+    clearWait();
     listView.hidden = true;
+    customView.hidden = true;
+    endView.hidden = true;
     traceView.hidden = false;
     document.body.classList.add('is-trace');
+    // いれた もじで れんしゅう している ときは「おわる」（いれた もじを けす）
+    backBtn.textContent = seq ? 'おわる' : 'いちらん';
     charLabel.textContent = c;
     charLabel.setAttribute('aria-label', reading(c) + '（よみを きく）');
     board.setAttribute('aria-label', c + ' を なぞる ところ');
@@ -294,6 +331,7 @@
   function reset() {
     stopDemo();
     cancelDrawing();
+    clearWait();
     guideG.innerHTML = '';
     markG.innerHTML = '';
     inkG.innerHTML = '';
@@ -314,10 +352,13 @@
       t.textContent = String(i + 1);
       g.appendChild(t);
       markG.appendChild(g);
-      strokes.push({ el: p, len: len, pts: pts, mark: g, d: dStr });
+      var s = { el: p, len: len, pts: pts, mark: g, d: dStr, loop: isSmallLoop(len, pts) };
+      if (s.loop) p.setAttribute('stroke-width', guideWidthFor(s));
+      strokes.push(s);
     });
     updateMarks();
     setMsg(guideText(), '');
+    if (seq) renderSeq();
   }
 
   function guideText() {
@@ -542,16 +583,20 @@
     finished = true;
     updateMarks();
     setMsg('よく できました', 'ok');
-    markDone(ch);
-    drawHanamaru();
+    // いれた もじは きろくに のこさない
+    if (!seq) markDone(ch);
+    drawHanamaru(hanaG);
     doneSound();
+    if (seq) renderSeq();
     var c = ch;
     setTimeout(function () { if (ch === c && finished && !traceView.hidden) speak(reading(c)); }, 900);
+    // じどうで つぎへ
+    if (autoNext) startWait();
   }
 
   // ---------- はなまる ----------
-  function drawHanamaru() {
-    hanaG.innerHTML = '';
+  function drawHanamaru(g) {
+    g.innerHTML = '';
     var cx = 54.5, cy = 54.5, pts = [], i, a, r;
     // まんなかの うずまき
     for (i = 0; i <= 120; i++) {
@@ -568,7 +613,7 @@
     }
     var dStr = 'M' + pts.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L');
     var p = el('path', { d: dStr });
-    hanaG.appendChild(p);
+    g.appendChild(p);
     var len = p.getTotalLength();
     p.style.strokeDasharray = len + ' ' + len;
     p.style.strokeDashoffset = String(len);
@@ -641,22 +686,305 @@
 
   clearBtn.addEventListener('click', function () { reset(); });
 
-  nextBtn.addEventListener('click', function () {
-    unlockAudio();
+  // つぎの もじへ（いれた もじの ときは、さいごまで かけたら おわりの がめん）
+  function goNext() {
+    clearWait();
+    if (seq) {
+      if (seqIdx + 1 < seq.length) openSeq(seqIdx + 1);
+      else showEnd();
+      return;
+    }
     var list = flat(setName);
     var i = list.indexOf(ch);
     openChar(list[(i + 1) % list.length]);
+  }
+
+  nextBtn.addEventListener('click', function () {
+    unlockAudio();
+    goNext();
   });
 
-  backBtn.addEventListener('click', function () { showList(); });
+  backBtn.addEventListener('click', function () {
+    if (seq) { endSeq(); return; }
+    showList();
+  });
 
   charLabel.addEventListener('click', function () {
     unlockAudio();
     speak(reading(ch));
   });
 
-  // なぞっている とちゅうは、新しい版への 切り替えで 再読み込みしない
-  window.kyozaiBusy = function () { return !traceView.hidden && cur > 0 && !finished; };
+  // ---------- じどうで つぎへ（せいかいの あと まって すすむ。まっている 間に タップで すぐ つぎへ） ----------
+  // まつ 時間は 共通の部品（shared/mondai.js）と おなじく はじめは 3びょう。せっていは なぞりがき だけの もの
+  var WAIT_MIN = 2, WAIT_MAX = 5, WAIT_DEFAULT = 3;
+  var TAP_GUARD_MS = 350;   // かきおわった ゆびで すぐ すすまないように
+  var autoNext = true;
+  var waitSec = WAIT_DEFAULT;
+  try {
+    autoNext = localStorage.getItem('nazori-auto') !== '0';
+    var w = Math.round(Number(localStorage.getItem('nazori-wait')) || WAIT_DEFAULT);
+    waitSec = (w >= WAIT_MIN && w <= WAIT_MAX) ? w : WAIT_DEFAULT;
+  } catch (e) {}
+
+  var waitLayer = document.createElement('div');
+  waitLayer.className = 'md-wait';
+  waitLayer.hidden = true;
+  waitLayer.innerHTML = '<div class="md-tap"><span class="md-tap-text">タップで つぎへ</span>' +
+    '<span class="md-bar"><span></span></span></div>';
+  document.body.appendChild(waitLayer);
+  var barFill = waitLayer.querySelector('.md-bar span');
+  var waitTimer = 0;
+  var waitAt = 0;
+
+  function isWaiting() { return !waitLayer.hidden; }
+
+  function startWait() {
+    clearWait();
+    waitLayer.hidden = false;
+    barFill.style.animationDuration = waitSec + 's';
+    void waitLayer.offsetWidth;
+    waitLayer.classList.add('is-run');
+    waitAt = Date.now();
+    waitTimer = setTimeout(goNext, waitSec * 1000);
+  }
+
+  function clearWait() {
+    clearTimeout(waitTimer);
+    waitTimer = 0;
+    waitLayer.hidden = true;
+    waitLayer.classList.remove('is-run');
+  }
+
+  waitLayer.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (!isWaiting() || Date.now() - waitAt < TAP_GUARD_MS) return;
+    unlockAudio();
+    goNext();
+  });
+  waitLayer.addEventListener('click', function (e) { e.preventDefault(); });
+  document.addEventListener('keydown', function (e) {
+    if (isWaiting() && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      goNext();
+    }
+  });
+
+  // ---------- 先生用の せってい（ながおしで ひらく）：じどうで つぎへ・まつ じかん ----------
+  function settingsSection() {
+    var sec = document.createElement('section');
+    sec.className = 'md-set-sec';
+    sec.setAttribute('aria-labelledby', 'nzSetH');
+    sec.innerHTML = '<h3 class="md-set-h" id="nzSetH">かけたら じどうで つぎの もじへ</h3>' +
+      '<p class="md-set-note">1もじ かけたら、はなまるの あと この じかん まってから 自動で つぎの もじに なります' +
+      '（まっている 間に 画面を タップすると すぐ つぎへ）。「つぎ」ボタンでも すすめます。</p>' +
+      '<div class="md-set-waits" role="group" aria-label="じどうで つぎへ" data-k="auto"></div>' +
+      '<h3 class="md-set-h nz-set-h2">つぎの もじまで まつ じかん</h3>' +
+      '<div class="md-set-waits" role="group" aria-label="まつ じかん" data-k="wait"></div>';
+    var autoBox = sec.querySelector('[data-k="auto"]');
+    var waitBox = sec.querySelector('[data-k="wait"]');
+    function render() {
+      autoBox.innerHTML =
+        '<button type="button" class="md-set-wait" data-auto="1" aria-pressed="' + autoNext + '">オン</button>' +
+        '<button type="button" class="md-set-wait" data-auto="0" aria-pressed="' + !autoNext + '">オフ</button>';
+      var html = '';
+      for (var n = WAIT_MIN; n <= WAIT_MAX; n++) {
+        html += '<button type="button" class="md-set-wait" data-s="' + n + '" aria-pressed="' + (n === waitSec) + '"' +
+          (autoNext ? '' : ' disabled') + '>' + n + 'びょう</button>';
+      }
+      waitBox.innerHTML = html;
+    }
+    autoBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-auto]');
+      if (!b) return;
+      autoNext = b.dataset.auto === '1';
+      try { localStorage.setItem('nazori-auto', autoNext ? '1' : '0'); } catch (err) {}
+      render();
+    });
+    waitBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-s]');
+      if (!b) return;
+      waitSec = Number(b.dataset.s);
+      try { localStorage.setItem('nazori-wait', String(waitSec)); } catch (err) {}
+      render();
+    });
+    render();
+    sec.mondaiRender = render;
+    return sec;
+  }
+
+  if (window.Mondai) {
+    Mondai.bindGear(document.getElementById('gearBtn'), document.getElementById('gearHint'),
+      function () { stopDemo(); clearWait(); }, null, { section: settingsSection() });
+  }
+
+  // ---------- もじを いれる（せんせいが その場で きめる） ----------
+  // いれた もじは この ページの メモリに おく だけ。localStorage・IndexedDB・URL・りれきには かかない
+  var customInput = document.getElementById('customInput');
+  var customClear = document.getElementById('customClear');
+  var customPreview = document.getElementById('customPreview');
+  var customErr = document.getElementById('customErr');
+  var startBtn = document.getElementById('startBtn');
+  var seqCount = document.getElementById('seqCount');
+  var seqChars = document.getElementById('seqChars');
+  var endWord = document.getElementById('endWord');
+  var endHanaG = document.getElementById('endHanaG');
+  var againBtn = document.getElementById('againBtn');
+  var endBtn = document.getElementById('endBtn');
+  endHanaG.setAttribute('class', 'hana');
+
+  var MAX_CHARS = 20;
+  var seq = null;       // いま れんしゅう している もじの ならび（なければ null）
+  var seqIdx = 0;
+  var pending = [];     // いれている とちゅうの もじ（「はじめる」で seq に なる）
+
+  // いれた ことばを 1もじずつに わける（全角の すうじ・半角カナ は ふつうの もじに なおす）
+  function parseInput(text) {
+    var t = String(text || '');
+    try { t = t.normalize('NFKC'); } catch (e) {}
+    t = t.replace(/[-‐‑‒–—―−ｰ～〜]/g, 'ー').replace(/\s+/g, '');
+    return Array.from ? Array.from(t) : t.split('');
+  }
+
+  function renderInput() {
+    var list = parseInput(customInput.value);
+    var bad = [];
+    customPreview.innerHTML = '';
+    list.forEach(function (c) {
+      var ok = !!DATA[c];
+      if (!ok && bad.indexOf(c) < 0) bad.push(c);
+      var sp = document.createElement('span');
+      sp.className = 'custom-chip' + (ok ? '' : ' is-bad');
+      sp.textContent = c;
+      customPreview.appendChild(sp);
+    });
+    var msgs = [];
+    if (bad.length) {
+      msgs.push('つかえない もじ：' + bad.map(function (c) { return '「' + c + '」'; }).join('') +
+        '（かきじゅんの データが ありません。けして ください）');
+    }
+    if (list.length > MAX_CHARS) msgs.push(MAX_CHARS + 'もじ までに してください（いま ' + list.length + 'もじ）');
+    customErr.textContent = msgs.join(' ');
+    customErr.hidden = !msgs.length;
+    var ok = list.length > 0 && !bad.length && list.length <= MAX_CHARS;
+    pending = ok ? list : [];
+    startBtn.disabled = !ok;
+  }
+
+  // いれた もじを ぜんぶ けす（メモリからも 画面からも）
+  function clearSeq() {
+    seq = null;
+    seqIdx = 0;
+    pending = [];
+    customInput.value = '';
+    customPreview.innerHTML = '';
+    customErr.textContent = '';
+    customErr.hidden = true;
+    startBtn.disabled = true;
+    seqChars.innerHTML = '';
+    seqCount.textContent = '';
+    endWord.textContent = '';
+    endHanaG.innerHTML = '';
+  }
+
+  function showCustom() {
+    closeTrace();
+    clearSeq();
+    customView.hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  customInput.addEventListener('input', renderInput);
+  customInput.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    startSeq();
+  });
+  customClear.addEventListener('click', function () {
+    clearSeq();
+    customInput.focus();
+  });
+  startBtn.addEventListener('click', startSeq);
+
+  function startSeq() {
+    renderInput();
+    if (!pending.length) return;
+    unlockAudio();
+    seq = pending.slice();
+    pending = [];
+    customInput.value = '';   // 入力らんには のこさない
+    customPreview.innerHTML = '';
+    customInput.blur();
+    openSeq(0);
+  }
+
+  function openSeq(i) {
+    seqIdx = i;
+    seqBar.hidden = false;
+    openChar(seq[i]);
+    renderSeq();
+  }
+
+  // 上の ならび：いま なんもじめか（例：2/4）と、いれた もじ（いまの もじを めだたせる）
+  function renderSeq() {
+    if (!seq) return;
+    seqCount.textContent = (seqIdx + 1) + '/' + seq.length;
+    seqCount.setAttribute('aria-label', seq.length + 'もじ の うち ' + (seqIdx + 1) + 'もじめ');
+    seqChars.innerHTML = '';
+    seq.forEach(function (c, i) {
+      var li = document.createElement('li');
+      var done = i < seqIdx || (i === seqIdx && finished);
+      li.className = 'seq-char' + (i === seqIdx ? ' is-now' : '') + (done ? ' is-done' : '');
+      li.textContent = c;
+      if (i === seqIdx) li.setAttribute('aria-current', 'step');
+      seqChars.appendChild(li);
+    });
+  }
+
+  // さいごまで かけた
+  function showEnd() {
+    if (!seq) return;
+    closeTrace();
+    endWord.textContent = seq.join('');
+    endView.hidden = false;
+    drawHanamaru(endHanaG);
+    endSound();
+    setTimeout(function () { if (seq && !endView.hidden) speak('ぜんぶ かけたね'); }, 900);
+    againBtn.focus({ preventScroll: true });
+  }
+
+  // もういちど：おなじ もじで はじめから
+  againBtn.addEventListener('click', function () {
+    if (!seq) { showCustom(); return; }
+    unlockAudio();
+    endView.hidden = true;
+    openSeq(0);
+  });
+
+  // おわる：いれた もじを すぐ けして、からの 入力らんに もどる
+  function endSeq() {
+    if (synth) synth.cancel();
+    clearSeq();
+    showCustom();
+  }
+  endBtn.addEventListener('click', endSeq);
+
+  // もくじに もどるとき・教材を とじるときも すぐ けす
+  var homeBtn = document.querySelector('.home-btn');
+  if (homeBtn) homeBtn.addEventListener('click', function () { clearSeq(); });
+  window.addEventListener('pagehide', function () {
+    clearWait();
+    // もどる ボタンで もどってきた ときに、とちゅうの 画面が のこらないように
+    if (seq || !customView.hidden) showCustom();
+    clearSeq();
+  });
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted) clearSeq();
+  });
+
+  // なぞっている とちゅう・いれた もじで れんしゅう している 間は、新しい版への 切り替えで 再読み込みしない
+  window.kyozaiBusy = function () {
+    return !!seq || isWaiting() || (!traceView.hidden && cur > 0 && !finished);
+  };
 
   // ほかの画面に切り替えたら、おてほんを止める
   document.addEventListener('visibilitychange', function () {
@@ -667,6 +995,7 @@
   setThick(thick);
   var savedSet = 'hira';
   try { savedSet = localStorage.getItem('nazori-set') || 'hira'; } catch (e) {}
+  if (!SETS[savedSet]) savedSet = 'hira';
   var firstTab = tabs.filter(function (t) { return t.dataset.set === savedSet; })[0] || tabs[0];
   selectTab(firstTab);
 })();

@@ -9,30 +9,42 @@
   var INK = ART.INK;
   var STORE_KEY = 'nurie-v1';
   var MAX_WORKS = 120;
-  var WAIT_MS = 1500;          // めで ぬる：ぬったあと、次の 場所が 光るまで
-  var LIT = '#ffe86a';         // 光る いろ
+  var LIT = '#ffe86a';         // めで ぬる：光る いろ
   var LIT_LINE = '#e8862a';
+  var CHOSEN_LINE = '#e3b43f';
+  var BLINK_MS = 2400;         // ゆっくり 点めつ（1かいに 2.4びょう。はやい 点めつは しない）
+  var DECIDE_MS = 1000;        // きまってから つぎへ すすむまで
 
   var COLORS = [
-    { c: '#e8524a', name: 'あか' },
-    { c: '#f6a5bd', name: 'ピンク' },
-    { c: '#f39a3c', name: 'だいだい' },
-    { c: '#f7d64a', name: 'きいろ' },
-    { c: '#b5dc5e', name: 'きみどり' },
-    { c: '#4fa35a', name: 'みどり' },
-    { c: '#8fd0ef', name: 'みずいろ' },
-    { c: '#4a7fd0', name: 'あお' },
-    { c: '#9b72c9', name: 'むらさき' },
-    { c: '#a8703e', name: 'ちゃいろ' },
-    { c: '#f8d3b0', name: 'うすだいだい' },
-    { c: '#a9a59c', name: 'はいいろ' },
-    { c: '#4b4742', name: 'くろ' },
-    { c: '#ffffff', name: 'しろ' }
+    { c: '#e8524a', name: 'あか', iro: 'あかいろ' },
+    { c: '#f6a5bd', name: 'ピンク', iro: 'ピンクいろ' },
+    { c: '#f39a3c', name: 'だいだい', iro: 'だいだいいろ' },
+    { c: '#f7d64a', name: 'きいろ', iro: 'きいろ' },
+    { c: '#b5dc5e', name: 'きみどり', iro: 'きみどりいろ' },
+    { c: '#4fa35a', name: 'みどり', iro: 'みどりいろ' },
+    { c: '#8fd0ef', name: 'みずいろ', iro: 'みずいろ' },
+    { c: '#4a7fd0', name: 'あお', iro: 'あおいろ' },
+    { c: '#9b72c9', name: 'むらさき', iro: 'むらさきいろ' },
+    { c: '#a8703e', name: 'ちゃいろ', iro: 'ちゃいろ' },
+    { c: '#f8d3b0', name: 'うすだいだい', iro: 'うすだいだいいろ' },
+    { c: '#a9a59c', name: 'はいいろ', iro: 'はいいろ' },
+    { c: '#4b4742', name: 'くろ', iro: 'くろいろ' },
+    { c: '#ffffff', name: 'しろ', iro: 'しろいろ' }
   ];
+  function colorOf(hex) { return COLORS.filter(function (c) { return c.c === hex; })[0] || null; }
   var LIGHT = { '#f7d64a': 1, '#b5dc5e': 1, '#8fd0ef': 1, '#f8d3b0': 1, '#ffffff': 1, '#f6a5bd': 1 };
 
   // ---------- ほぞん（この iPad の中だけ） ----------
-  var rec = { works: [], how: 'finger', speed: 2.5, sound: true };
+  var EYE_COLORS = ['#e8524a', '#4a7fd0', '#f7d64a', '#4fa35a', '#f6a5bd', '#a8703e'];   // あか・あお・きいろ・みどり・ピンク・ちゃいろ
+  var rec = {
+    works: [], how: 'finger', sound: true,
+    // めで ぬる（せんせいが えらぶ）
+    pickHow: 'dwell',      // 'dwell'：みつめて えらぶ／'long'：ながく みたほう
+    dwellSec: 2,           // みつめて えらぶ：おなじ ほうを みつづける じかん
+    longSec: 8,            // ながく みたほう：はかる じかん
+    autoNext: 10,          // なにいろ？：どちらも えらばない ときに つぎの 2しょくへ（0 は かえない）
+    eyeColors: EYE_COLORS.slice()
+  };
   var canSave = true;
   (function load() {
     try {
@@ -40,7 +52,14 @@
       if (d) {
         if (Array.isArray(d.works)) rec.works = d.works.filter(function (w) { return w && ART.get(w.pic) && Array.isArray(w.fills); });
         if (d.how === 'eye') rec.how = 'eye';
-        if ([1.5, 2.5, 4, 6].indexOf(d.speed) >= 0) rec.speed = d.speed;
+        if (d.pickHow === 'long') rec.pickHow = 'long';
+        if ([1, 1.5, 2, 3, 4].indexOf(d.dwellSec) >= 0) rec.dwellSec = d.dwellSec;
+        if ([5, 8, 10, 12, 15].indexOf(d.longSec) >= 0) rec.longSec = d.longSec;
+        if ([0, 6, 10, 15, 20].indexOf(d.autoNext) >= 0) rec.autoNext = d.autoNext;
+        if (Array.isArray(d.eyeColors)) {
+          var ec = d.eyeColors.filter(function (c, i, a) { return colorOf(c) && a.indexOf(c) === i; }).slice(0, 6);
+          if (ec.length >= 2) rec.eyeColors = ec;
+        }
         if (d.sound === false) rec.sound = false;
       }
       localStorage.setItem(STORE_KEY + '-t', '1');
@@ -93,17 +112,29 @@
   }
   function sPaint() { play(function (t) { tone(t, 520, 0.08, 0.12, 'triangle'); tone(t + 0.06, 780, 0.06, 0.16, 'triangle'); }); }
   function sPick() { play(function (t) { tone(t, 880, 0.05, 0.1, 'sine'); }); }
+  // きまった：やさしい「ポーン」
+  function sChoose() { play(function (t) { bell(t, 659, 0.1); bell(t + 0.14, 988, 0.07); }); }
   function sDone() { play(function (t) { [523, 659, 784, 1047].forEach(function (f, i) { bell(t + i * 0.17, f, 0.12); }); }); }
-  function say(text) {
-    if (!rec.sound || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  // よみあげ（onEnd：よみおわったら。よめない ときも かならず よぶ）
+  var sayToken = 0;
+  function say(text, onEnd) {
+    var my = ++sayToken;
+    var called = false;
+    function end() { if (called || my !== sayToken) return; called = true; if (onEnd) onEnd(); }
+    if (!rec.sound || !window.speechSynthesis || !window.SpeechSynthesisUtterance) { setTimeout(end, 300); return; }
     try {
       speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(text);
       u.lang = 'ja-JP';
       u.rate = 0.9;
+      u.onend = end;
+      u.onerror = end;
       speechSynthesis.speak(u);
-    } catch (e) {}
+    } catch (e) { setTimeout(end, 300); return; }
+    // よみあげが おわった しらせが こない ときの ために
+    setTimeout(end, 1200 + text.length * 220);
   }
+  function hush() { sayToken++; try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
 
   // ---------- べんりな もの ----------
   function $(id) { return document.getElementById(id); }
@@ -379,13 +410,14 @@
     if (!t || !P) return;
     unlockAudio();
     var i = Number(t.getAttribute('data-i'));
+    if (E.on) { eyeTapRegion(i); return; }   // めで ぬる：せんせいが ばしょを えらぶ
     paint(i, COLORS[colorIdx].c);
-    if (E.on && i === E.lit) afterEyePaint(i);
   });
 
-  $('undoBtn').addEventListener('click', undo);
+  $('undoBtn').addEventListener('click', function () { undo(); if (E.on) enterStep(1, { reorder: true }); });
   $('clearBtn').addEventListener('click', function () {
-    ask({ title: 'ぜんぶ けす？', sub: 'ぬった いろが ぜんぶ きえるよ。', yes: 'ぜんぶ けす', no: 'けさない', onYes: clearAll });
+    ask({ title: 'ぜんぶ けす？', sub: 'ぬった いろが ぜんぶ きえるよ。', yes: 'ぜんぶ けす', no: 'けさない',
+      onYes: function () { clearAll(); if (E.on) enterStep(1, { reorder: true }); } });
   });
 
   // パレット
@@ -407,11 +439,6 @@
   })();
   function renderColor() {
     palBtns.forEach(function (b, i) { b.setAttribute('aria-checked', String(i === colorIdx)); });
-    var c = COLORS[colorIdx];
-    $('curSwatch').style.background = c.c;
-    $('curName').textContent = c.name;
-    var tip = $('brushTip');
-    if (tip) tip.setAttribute('fill', c.c);
   }
 
   // できた！
@@ -424,7 +451,7 @@
     $('doneThumb').innerHTML = picSvg(P.pic, P.fills);
     $('doneSub').textContent = ok ? '「さくひん」に ほぞん したよ。'
       : (canSave ? 'さくひんが いっぱいで ほぞん できなかったよ。いらない さくひんを けしてね。' : 'この iPad では さくひんを ほぞん できません。');
-    if (E.on) unlight();
+    if (E.on) { hush(); unlight(); }
     openOverlay($('doneEl'));
     sDone();
     say('できたね');
@@ -453,7 +480,7 @@
   $('donePhotoBtn').addEventListener('click', function () { if (P) savePhoto(P.pic, P.fills); });
   $('doneMoreBtn').addEventListener('click', function () {
     closeOverlay($('doneEl'));
-    if (E.on) { E.phase = 'wait'; E.waitUntil = performance.now() + WAIT_MS; }
+    if (E.on) enterStep(1, { reorder: true });
   });
   $('doneNextBtn').addEventListener('click', function () {
     closeOverlay($('doneEl'));
@@ -481,16 +508,39 @@
   }
 
   // ---------- めで ぬる（../shared/shisen.js） ----------
+  // 1 どこを ぬる？ → 2 なにいろ？ → 3 これで いい？ の じゅんに、1つずつ 左右の 2たくで きめる
+  //   みつめて えらぶ：おなじ ほうを rec.dwellSec びょう みつづけたら きまる（きまったら まんなかを みるまで つぎは きまらない）
+  //   ながく みたほう：rec.longSec びょうの あいだに ながく みていた ほう（どっちかな と おなじ きまり）
   var eye = window.Shisen ? Shisen.create({}) : null;
-  var E = { on: false, order: [], lit: -1, litT0: 0, phase: 'cycle', waitUntil: 0, held: null, heldT: 0, fired: false, last: 0, raf: 0, msg: '' };
+  var E = {
+    on: false, step: 1, order: [], pos: 0, region: -1, pair: 0, color: null,
+    listen: false, pending: null, paused: false,
+    held: null, heldT: 0, needCenter: false, idle: 0,
+    M: { el: 0, L: 0, R: 0 },
+    last: 0, raf: 0, msg: '', state: '', calibrated: false
+  };
+
+  var ICON = {
+    next: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 24h28M26 12l12 12-12 12" fill="none" stroke="#3d3a35" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    brush: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 6l12 12-16 16-12-12z" fill="#fffdf7" stroke="#3d3a35" stroke-width="3" stroke-linejoin="round"/><path d="M14 22l12 12-4 4c-4 4-10 4-14 6 2-4 2-10 6-14z" fill="#e8862a" stroke="#3d3a35" stroke-width="3" stroke-linejoin="round"/></svg>',
+    redo: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 28 8 18l10-10" fill="none" stroke="#3d3a35" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 18h20a12 12 0 0 1 0 24h-6" fill="none" stroke="#3d3a35" stroke-width="5" stroke-linecap="round"/></svg>',
+    ok: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 25l10 10 20-22" fill="none" stroke="#3d3a35" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
 
   function setEyeUi(on) {
     $('sideL').hidden = !on;
     $('sideR').hidden = !on;
+    $('steps').hidden = !on;
+    $('eyeBar').hidden = !on;
+    $('palette').hidden = on;
     var prev = !!(on && eye && Shisen.loadSettings().preview);
     $('camPrev').hidden = !prev;
     if (eye) eye.showPreview(prev ? $('camPrev') : null);
-    if (!on) { $('camMsg').hidden = true; E.msg = ''; }
+    if (!on) {
+      $('camMsg').hidden = true; E.msg = '';
+      $('restEl').hidden = true;
+      $('maruPop').hidden = true;
+    }
   }
 
   // カメラを つかう：なぜ つかうかを せつめい → きょか → めの じゅんび（calib が true なら かならず あわせる）
@@ -516,19 +566,14 @@
     useCam(function () {
       if (mode !== 'paint') { stopEye(); return; }
       E.on = true;
-      E.order = [];
-      for (var i = 1; i < P.pic.regions.length; i++) E.order.push(i);
-      E.order.push(0);   // うしろの 背景は さいごに
-      E.lit = -1;
-      E.lastPainted = null;
-      E.phase = 'wait';
-      E.waitUntil = performance.now() + 800;
-      E.held = null; E.heldT = 0; E.fired = false;
+      E.paused = false;
+      E.region = -1;
+      E.pair = 0;
       E.last = performance.now();
       setEyeUi(true);
-      renderColor();
       cancelAnimationFrame(E.raf);
       E.raf = requestAnimationFrame(eyeTick);
+      enterStep(1, { reorder: true });
     }, function () {
       // やめた ときは ゆびで ぬれる まま
       stopEye();
@@ -537,42 +582,31 @@
   }
   function stopEye() {
     cancelAnimationFrame(E.raf);
-    if (E.on) unlight();
+    if (E.on) { hush(); unlight(); }
     E.on = false;
+    E.pending = null;
     setEyeUi(false);
     if (eye && eye.isRunning()) eye.stop();
   }
 
-  // つぎに 光る 場所（まだ ぬっていない 場所を じゅんばんに。ぜんぶ ぬったら ぜんぶの 中から）
-  function nextLit(from) {
-    var o = E.order, start = o.indexOf(from), k;
-    for (k = 1; k <= o.length; k++) {
-      var i = o[(start + k + o.length) % o.length];
-      if (!P.fills[i]) return i;
-    }
-    return o[(start + 1 + o.length) % o.length];
+  // ---- いろ ----
+  function eyeColors() { return rec.eyeColors.map(colorOf).filter(Boolean); }
+  function pairCount() { return Math.max(1, Math.ceil(eyeColors().length / 2)); }
+  function pairColors() {
+    var cs = eyeColors(), n = cs.length, k = (E.pair % pairCount()) * 2;
+    return [cs[k % n], cs[(k + 1) % n]];
   }
+
+  // ---- ひかる 場所 ----
   function unlight() {
-    if (E.lit >= 0 && paths[E.lit]) {
-      var p = paths[E.lit];
-      p.setAttribute('stroke', INK);
-      p.setAttribute('stroke-width', '5');
-      applyFill(E.lit);
-    }
-    E.lit = -1;
+    paths.forEach(function (p, i) {
+      if (p.getAttribute('stroke') !== INK) { p.setAttribute('stroke', INK); p.setAttribute('stroke-width', '5'); applyFill(i); }
+    });
   }
-  function setLit(i, now) {
+  function light(i, line) {
     unlight();
-    E.lit = i;
-    E.litT0 = now;
     var p = paths[i];
-    if (p) { p.setAttribute('stroke', LIT_LINE); p.setAttribute('stroke-width', '10'); }
-  }
-  function afterEyePaint(i) {
-    E.lastPainted = i;
-    unlight();
-    E.phase = 'wait';
-    E.waitUntil = performance.now() + WAIT_MS;
+    if (p) { p.setAttribute('stroke', line); p.setAttribute('stroke-width', '10'); }
   }
   function mix(a, b, t) {
     var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
@@ -582,66 +616,294 @@
     return 'rgb(' + r + ',' + g + ',' + bl + ')';
   }
   function setRing(id, a) { $(id).style.strokeDashoffset = String(1 - Math.max(0, Math.min(1, a))); }
+  function regionName(i) { return P.pic.names[i] || ''; }
 
-  function eyeAct(dir, now) {
-    if (dir === 'right') {
-      if (E.phase !== 'cycle' || E.lit < 0) return;
-      var i = E.lit;
-      paint(i, COLORS[colorIdx].c);
-      afterEyePaint(i);
+  // ---- だんかい ----
+  function renderSteps() {
+    Array.prototype.forEach.call(document.querySelectorAll('.step'), function (li) {
+      var k = Number(li.getAttribute('data-step'));
+      li.classList.toggle('is-now', k === E.step);
+      li.classList.toggle('is-past', k < E.step);
+      if (k === E.step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    });
+    $('stepBackBtn').disabled = E.step === 1;
+    $('otherBtn').hidden = E.step !== 2;
+  }
+  function setFace(side, html, bg, label) {
+    var f = $(side === 'L' ? 'faceL' : 'faceR');
+    f.innerHTML = html;
+    f.style.background = bg || '';
+    $(side === 'L' ? 'labelL' : 'labelR').textContent = label;
+    $(side === 'L' ? 'chooseL' : 'chooseR').setAttribute('aria-label', (side === 'L' ? 'ひだり：' : 'みぎ：') + label);
+  }
+  function renderChoices() {
+    if (E.step === 1) {
+      setFace('L', ICON.next, '', 'つぎの ところ');
+      setFace('R', ICON.brush, '', 'ここを ぬる');
+    } else if (E.step === 2) {
+      var pc = pairColors();
+      setFace('L', '', pc[0].c, pc[0].name);
+      setFace('R', '', pc[1].c, pc[1].name);
     } else {
-      colorIdx = (colorIdx + 1) % COLORS.length;
-      renderColor();
-      sPick();
-      say(COLORS[colorIdx].name);
-      if (E.phase === 'cycle') E.litT0 = now;   // いろを かえた ぶん、いまの 場所を すこし 長く 光らせる
+      setFace('L', ICON.redo, '', 'やりなおす');
+      setFace('R', ICON.ok, '', 'いいよ');
+    }
+  }
+  function setState(t) {
+    if (t === E.state) return;
+    E.state = t;
+    $('eyeState').textContent = t;
+  }
+  function stateText() {
+    var name = E.region >= 0 ? regionName(E.region) : '';
+    if (E.step === 1) return 'いま ひかっている ところ：' + name;
+    if (E.step === 2) return name + ' を なにいろに する？';
+    return name + ' を ' + (E.color ? E.color.iro : '') + 'に するよ';
+  }
+
+  // えらぶ ための じゅんびを もどす（あたらしく えらびはじめる）
+  function resetInput() {
+    E.held = null; E.heldT = 0; E.idle = 0;
+    E.M.el = 0; E.M.L = 0; E.M.R = 0;
+    setRing('ringL', 0); setRing('ringR', 0);
+    $('sideL').classList.remove('is-look', 'is-chosen');
+    $('sideR').classList.remove('is-look', 'is-chosen');
+    $('timerEl').hidden = true;
+  }
+  // よみあげて から えらびはじめる
+  function speakThenListen(text) {
+    E.listen = false;
+    resetInput();
+    setState(stateText());
+    say(text, function () {
+      if (!E.on) return;
+      resetInput();
+      E.listen = true;
+    });
+  }
+
+  // opts.reorder：まだ ぬっていない 場所から じゅんばんを つくりなおす
+  function enterStep(step, opts) {
+    opts = opts || {};
+    E.pending = null;
+    E.step = step;
+    renderSteps();
+    if (step === 1) {
+      if (opts.reorder || !E.order.length) {
+        var base = [];
+        for (var i = 1; i < P.pic.regions.length; i++) base.push(i);
+        base.push(0);   // うしろの 背景は さいごに
+        E.order = base.filter(function (k) { return !P.fills[k]; }).concat(base.filter(function (k) { return !!P.fills[k]; }));
+        E.pos = 0;
+      }
+      E.region = E.order[E.pos];
+      light(E.region, LIT_LINE);
+      renderChoices();
+      speakThenListen('どこを ぬる？ ' + regionName(E.region));
+    } else if (step === 2) {
+      light(E.region, LIT_LINE);
+      renderChoices();
+      var pc = pairColors();
+      speakThenListen('なにいろ？ ' + pc[0].name + '？ ' + pc[1].name + '？');
+    } else {
+      light(E.region, CHOSEN_LINE);
+      renderChoices();
+      speakThenListen(regionName(E.region) + 'を ' + E.color.iro + 'に するよ。いい？');
+    }
+  }
+  function nextRegion() {
+    E.pos = (E.pos + 1) % E.order.length;
+    E.region = E.order[E.pos];
+    light(E.region, LIT_LINE);
+    speakThenListen(regionName(E.region));
+  }
+  function nextPair() {
+    E.pair = (E.pair + 1) % pairCount();
+    renderChoices();
+    var pc = pairColors();
+    speakThenListen(pc[0].name + '？ ' + pc[1].name + '？');
+  }
+
+  // きまった：やさしい 音 → 1びょう おいて すすむ
+  function decide(side) {
+    if (!E.on || E.pending || E.paused) return;
+    E.listen = false;
+    hush();
+    sChoose();
+    $(side === 'L' ? 'sideL' : 'sideR').classList.add('is-chosen');
+    $(side === 'L' ? 'sideL' : 'sideR').classList.remove('is-look');
+    setRing(side === 'L' ? 'ringL' : 'ringR', 1);
+    setRing(side === 'L' ? 'ringR' : 'ringL', 0);
+    $('timerEl').hidden = true;
+    E.needCenter = true;
+    E.pending = { t: DECIDE_MS, fn: function () { act(side); } };
+  }
+  function act(side) {
+    if (E.step === 1) {
+      if (side === 'L') nextRegion();
+      else { E.pair = 0; enterStep(2); }
+    } else if (E.step === 2) {
+      E.color = pairColors()[side === 'L' ? 0 : 1];
+      enterStep(3);
+    } else if (side === 'L') {
+      enterStep(2);
+    } else {
+      // いいよ：ぬって、はなまると キラキラ → 1 に もどる
+      var i = E.region;
+      unlight();
+      paint(i, E.color.c);
+      celebrate(i);
+      E.listen = false;
+      setState('');
+      say('できたね');
+      E.pending = { t: 2600, fn: function () { $('maruPop').hidden = true; enterStep(1, { reorder: true }); } };
     }
   }
 
+  // せんせいが 絵の 場所を タップ（1 どこを ぬる？ の とき）
+  function eyeTapRegion(i) {
+    if (E.step !== 1 || E.pending || E.paused) return;
+    var k = E.order.indexOf(i);
+    if (k < 0) return;
+    E.pos = k;
+    E.region = i;
+    light(i, LIT_LINE);
+    decide('R');
+  }
+
+  // はなまると キラキラ
+  function celebrate(i) {
+    var pop = $('maruPop');
+    pop.innerHTML = hanamaruSvg();
+    pop.hidden = false;
+    var box = $('canvasBox').getBoundingClientRect();
+    var r = paths[i] ? paths[i].getBoundingClientRect() : box;
+    var cx = r.left + r.width / 2 - box.left, cy = r.top + r.height / 2 - box.top;
+    var fx = $('fx');
+    for (var k = 0; k < 10; k++) {
+      var a = k / 10 * Math.PI * 2, dist = 60 + Math.random() * 50;
+      var sp = document.createElement('span');
+      sp.className = 'spark';
+      sp.style.left = cx + 'px';
+      sp.style.top = cy + 'px';
+      sp.style.setProperty('--dx', Math.round(Math.cos(a) * dist) + 'px');
+      sp.style.setProperty('--dy', Math.round(Math.sin(a) * dist) + 'px');
+      sp.innerHTML = '<svg viewBox="0 0 20 20"><path d="M10 0 L12.5 7.5 L20 10 L12.5 12.5 L10 20 L7.5 12.5 L0 10 L7.5 7.5Z" fill="' + (k % 2 ? '#f0c75a' : '#f6a5bd') + '"/></svg>';
+      fx.appendChild(sp);
+      setTimeout(function (x) { return function () { if (x.parentNode) x.parentNode.removeChild(x); }; }(sp), 1200);
+    }
+    sDone();
+  }
+
+  // せんせい：ひとつ まえ・ほかの いろ・いちじ ていし・ひだり／みぎを タップ
+  $('stepBackBtn').addEventListener('click', function () {
+    if (!E.on || E.paused || E.step === 1) return;
+    hush();
+    $('maruPop').hidden = true;
+    enterStep(E.step - 1);
+  });
+  $('otherBtn').addEventListener('click', function () {
+    if (!E.on || E.paused || E.step !== 2 || E.pending) return;
+    unlockAudio();
+    nextPair();
+  });
+  function setPaused(on) {
+    if (!E.on) return;
+    E.paused = on;
+    $('restEl').hidden = !on;
+    $('pauseBtn').setAttribute('aria-pressed', String(on));
+    if (on) {
+      hush();
+      E.listen = false;
+      resetInput();
+      setState('ひと やすみ ちゅう');
+    } else {
+      // つづける：いまの だんかいを もういちど よみあげて から
+      E.state = '';
+      if (E.pending) return;   // すすむ とちゅう だった ときは そのまま すすむ
+      if (E.step === 1) speakThenListen('どこを ぬる？ ' + regionName(E.region));
+      else enterStep(E.step);
+    }
+  }
+  $('pauseBtn').addEventListener('click', function () { setPaused(!E.paused); });
+  $('resumeBtn').addEventListener('click', function () { unlockAudio(); setPaused(false); });
+  $('chooseL').addEventListener('click', function () { unlockAudio(); decide('L'); });
+  $('chooseR').addEventListener('click', function () { unlockAudio(); decide('R'); });
+
   function eyeTick(now) {
     E.raf = requestAnimationFrame(eyeTick);
-    var dt = Math.min(0.1, (now - E.last) / 1000);
+    var dt = Math.min(0.1, Math.max(0, (now - E.last) / 1000));
     E.last = now;
     if (!E.on || !P) return;
-    var paused = anyOverlay();
+    var blocked = anyOverlay() || E.paused;
     var st = eye.isRunning() ? eye.getStatus() : 'loading';
-    var frozen = !paused && st !== 'ok';
-    var msg = !frozen ? '' : st === 'dark' ? 'へやを あかるくしてね' : st === 'noface' ? 'かおが みえないよ' : 'じゅんびしています…';
+    var msg = blocked || st === 'ok' ? '' : st === 'dark' ? 'へやを あかるくしてね' : st === 'noface' ? 'かおが みえないよ' : 'じゅんびしています…';
     if (msg !== E.msg) { E.msg = msg; $('camMsg').textContent = msg; $('camMsg').hidden = !msg; }
 
-    var dwell = Shisen.loadSettings().dwell;
-    var d = paused || frozen ? null : eye.getDir();
-    if (d === 'left' || d === 'right') {
-      if (d !== E.held) { E.held = d; E.heldT = 0; E.fired = false; }
-      if (!E.fired) {
-        E.heldT += dt;
-        if (E.heldT >= dwell) { E.fired = true; eyeAct(d, now); }
-      }
-    } else {
-      E.held = null; E.heldT = 0; E.fired = false;
+    // ひかっている 場所を ゆっくり 点めつ（3 では えらんだ いろで）
+    if (E.region >= 0 && paths[E.region] && !(E.pending && E.step === 3 && $('maruPop').hidden === false)) {
+      var a = 0.5 - 0.5 * Math.cos((now % BLINK_MS) / BLINK_MS * Math.PI * 2);
+      var p = paths[E.region];
+      if (E.step === 3 && E.color) p.setAttribute('fill', mix(E.color.c, '#ffffff', 0.55 * a));
+      else p.setAttribute('fill', mix(P.fills[E.region] || '#ffffff', LIT, 0.2 + 0.6 * a));
     }
-    setRing('ringL', E.held === 'left' && !E.fired ? E.heldT / dwell : 0);
-    setRing('ringR', E.held === 'right' && !E.fired ? E.heldT / dwell : 0);
-    $('sideL').classList.toggle('is-look', E.held === 'left');
-    $('sideR').classList.toggle('is-look', E.held === 'right');
 
-    // 光る 場所を すすめる（とまっている・見ている 間は すすめない）
-    if (paused || frozen || (E.held && !E.fired)) {
-      E.litT0 += dt * 1000;
-      E.waitUntil += dt * 1000;
+    if (blocked) return;
+    // きまってから すすむまで（とめている あいだは まつ）
+    if (E.pending) {
+      E.pending.t -= dt * 1000;
+      if (E.pending.t <= 0) { var f = E.pending.fn; E.pending = null; f(); }
+      return;
     }
-    if (E.phase === 'wait') {
-      if (now >= E.waitUntil) {
-        E.phase = 'cycle';
-        setLit(nextLit(E.lastPainted != null ? E.lastPainted : E.order[E.order.length - 1]), now);
+    if (!E.listen || st === 'loading') return;
+
+    var d = st === 'ok' ? eye.getDir() : null;
+    if (rec.pickHow === 'long') {
+      // ながく みたほう：かおが みえない 時間・まんなかの 時間は かぞえない
+      var T = rec.longSec;
+      E.M.el += dt;
+      if (d === 'left') E.M.L += dt;
+      else if (d === 'right') E.M.R += dt;
+      setRing('ringL', E.M.L / T);
+      setRing('ringR', E.M.R / T);
+      $('sideL').classList.toggle('is-look', d === 'left');
+      $('sideR').classList.toggle('is-look', d === 'right');
+      $('timerEl').hidden = false;
+      $('timerFg').style.strokeDashoffset = String(Math.min(1, E.M.el / T));
+      var left = String(Math.max(0, Math.ceil(T - E.M.el)));
+      if ($('timerText').textContent !== left) $('timerText').textContent = left;
+      if (E.M.el >= T) {
+        var l = E.M.L, r = E.M.R;
+        if ((l < 2 && r < 2) || Math.abs(l - r) < 1) {
+          // きまらない：なにいろ？ で 2しょくを かえる せってい なら つぎの 2しょく、それ いがいは もういちど はかる
+          if (E.step === 2 && rec.autoNext > 0) nextPair();
+          else speakThenListen('もういちど みてね');
+        } else {
+          decide(l > r ? 'L' : 'R');
+        }
       }
-    } else if (now - E.litT0 >= rec.speed * 1000) {
-      setLit(nextLit(E.lit), now);
+      return;
     }
-    // 光って いる 場所を ゆっくり 点めつ
-    if (E.lit >= 0 && paths[E.lit]) {
-      var a = 0.5 + 0.5 * Math.sin((now - E.litT0) / 1000 * Math.PI * 2 / 0.9 - Math.PI / 2);
-      paths[E.lit].setAttribute('fill', mix(P.fills[E.lit] || '#ffffff', LIT, 0.25 + 0.6 * a));
+
+    // みつめて えらぶ
+    if (d === 'center') E.needCenter = false;
+    var side = d === 'left' ? 'L' : d === 'right' ? 'R' : null;
+    if (side && !E.needCenter) {
+      if (side !== E.held) { E.held = side; E.heldT = 0; }
+      E.heldT += dt;
+      if (E.heldT >= rec.dwellSec) { decide(side); return; }
+    } else {
+      E.held = null; E.heldT = 0;
+    }
+    setRing('ringL', E.held === 'L' ? E.heldT / rec.dwellSec : 0);
+    setRing('ringR', E.held === 'R' ? E.heldT / rec.dwellSec : 0);
+    $('sideL').classList.toggle('is-look', E.held === 'L');
+    $('sideR').classList.toggle('is-look', E.held === 'R');
+    setState(side && E.needCenter ? 'まんなかを みてから えらんでね' : stateText());
+    // なにいろ？：どちらも えらばない まま じかんが たったら つぎの 2しょく
+    if (E.step === 2 && rec.autoNext > 0 && st === 'ok') {
+      if (!E.held) E.idle += dt;
+      if (E.idle >= rec.autoNext) nextPair();
     }
   }
 
@@ -764,19 +1026,36 @@
   gearBtn.addEventListener('keyup', function (e) { if (e.key === 'Enter' || e.key === ' ') endHold(); });
 
   function openSettings() { renderSettings(); openOverlay($('setEl')); }
-  function renderSettings() {
-    var c = window.Shisen ? Shisen.loadSettings() : { source: 'both', dwell: 0.5 };
-    Array.prototype.forEach.call(document.querySelectorAll('[data-speed]'), function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === rec.speed)); });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-dwell]'), function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.dwell) === c.dwell)); });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-cam-src]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.camSrc === c.source)); });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-sound]'), function (b) { b.setAttribute('aria-pressed', String((b.dataset.sound === '1') === rec.sound)); });
+  function pressAll(sel, attr, val) {
+    Array.prototype.forEach.call(document.querySelectorAll(sel), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute(attr) === String(val))); });
   }
-  Array.prototype.forEach.call(document.querySelectorAll('[data-speed]'), function (b) {
-    b.addEventListener('click', function () { rec.speed = Number(b.dataset.speed); save(); renderSettings(); });
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-dwell]'), function (b) {
-    b.addEventListener('click', function () { if (window.Shisen) Shisen.saveSettings({ dwell: Number(b.dataset.dwell) }); renderSettings(); });
-  });
+  function renderSettings() {
+    var c = window.Shisen ? Shisen.loadSettings() : { source: 'both' };
+    pressAll('[data-pickhow]', 'data-pickhow', rec.pickHow);
+    pressAll('[data-dwellsec]', 'data-dwellsec', rec.dwellSec);
+    pressAll('[data-longsec]', 'data-longsec', rec.longSec);
+    pressAll('[data-autonext]', 'data-autonext', rec.autoNext);
+    pressAll('[data-cam-src]', 'data-cam-src', c.source);
+    pressAll('[data-sound]', 'data-sound', rec.sound ? '1' : '0');
+    $('pickHowNote').textContent = rec.pickHow === 'long'
+      ? 'ながく みたほう：はかる じかんの あいだに、ひだりと みぎを みていた じかんを くらべて、ながい ほうに きめます（どちらも 2びょう みまん、または さが 1びょう みまん の ときは きめずに もういちど はかります）。'
+      : 'みつめて えらぶ：おなじ ほうを きまった じかん みつづけたら きまります。きまった あとは、まんなかを みてから つぎを えらびます。';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-eyecolor]'), function (b) {
+      b.setAttribute('aria-pressed', String(rec.eyeColors.indexOf(b.getAttribute('data-eyecolor')) >= 0));
+    });
+    $('eyeColorCount').textContent = rec.eyeColors.length + ' / 6';
+    if (window.Shisen && Shisen.renderCalButtons) Shisen.renderCalButtons();
+  }
+  function bindOpt(sel, attr, fn) {
+    Array.prototype.forEach.call(document.querySelectorAll(sel), function (b) {
+      b.addEventListener('click', function () { fn(b.getAttribute(attr)); save(); renderSettings(); });
+    });
+  }
+  bindOpt('[data-pickhow]', 'data-pickhow', function (v) { rec.pickHow = v; if (E.on && !E.pending && !E.paused) enterStep(E.step); });
+  bindOpt('[data-dwellsec]', 'data-dwellsec', function (v) { rec.dwellSec = Number(v); });
+  bindOpt('[data-longsec]', 'data-longsec', function (v) { rec.longSec = Number(v); });
+  bindOpt('[data-autonext]', 'data-autonext', function (v) { rec.autoNext = Number(v); });
+  bindOpt('[data-sound]', 'data-sound', function (v) { rec.sound = v === '1'; });
   Array.prototype.forEach.call(document.querySelectorAll('[data-cam-src]'), function (b) {
     b.addEventListener('click', function () {
       if (!window.Shisen) return;
@@ -785,9 +1064,33 @@
       renderSettings();
     });
   });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-sound]'), function (b) {
-    b.addEventListener('click', function () { rec.sound = b.dataset.sound === '1'; save(); renderSettings(); });
-  });
+  // めで ぬる で つかう いろ（2〜6いろ。えらんだ じゅんに 2つずつ だす）
+  (function buildEyeColors() {
+    var box = $('eyeColorOpts');
+    COLORS.forEach(function (c) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn opt-btn';
+      b.setAttribute('data-eyecolor', c.c);
+      b.setAttribute('aria-pressed', 'false');
+      b.innerHTML = '<i style="background:' + c.c + '"></i>' + c.name;
+      b.addEventListener('click', function () {
+        var k = rec.eyeColors.indexOf(c.c);
+        if (k >= 0) {
+          if (rec.eyeColors.length <= 2) { toast('2いろ いじょう えらんでね'); return; }
+          rec.eyeColors.splice(k, 1);
+        } else {
+          if (rec.eyeColors.length >= 6) { toast('6いろまで です。ほかの いろを はずしてから えらんでね'); return; }
+          rec.eyeColors.push(c.c);
+        }
+        E.pair = 0;
+        save();
+        renderSettings();
+        if (E.on && E.step === 2 && !E.pending && !E.paused) enterStep(2);
+      });
+      box.appendChild(b);
+    });
+  })();
   $('setClose').addEventListener('click', function () { closeOverlay($('setEl')); });
   $('setTestBtn').addEventListener('click', function () {
     closeOverlay($('setEl'));
