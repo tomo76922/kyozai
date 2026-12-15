@@ -29,7 +29,9 @@
   var INK = '#3d3a35';
   var WHITE = '#fffaf0';
   // iPad ぜんたいで 1つの もの（ユーザーごとに しない もの）。1人目を けす ときに のこす
-  var DEVICE_KEYS = [DATA_KEY, 'kyozai-lock-v1', 'kyozai-ranking-v1', 'kyozai-ranking-view', 'kyozai-ranking-cam'];
+  // iPad ぜんたいの 保存（ユーザーの ものでは ない。1人目の ひきつぎ・けす・うつす で さわらない）
+  var DEVICE_KEYS = [DATA_KEY, 'kyozai-lock-v1', 'kyozai-unlocked', 'kyozai-ranking-v1', 'kyozai-ranking-view', 'kyozai-ranking-cam',
+    'kyozai-name-v1', 'kimochi-slow', 'kimochi-tab', 'slow', 'tab', 'timer-minutes'];
 
   // ---------- いろと どうぶつ ----------
   var COLORS = [
@@ -761,6 +763,68 @@
     return ov;
   }
 
+  // ---------- ユーザーを うつす（べつの iPad へ） ----------
+  // そのユーザーの 設定と 記録を ぜんぶ とりだす：{ u:{ i, c, a }, d:{ 保存の なまえ: 中身 } }
+  function exportUser(id) {
+    var u = findUser(id);
+    if (!u) return null;
+    var pre = 'ku.' + id + '.';
+    var d = {};
+    LS.keys().forEach(function (k) {
+      if (k && k.indexOf(pre) === 0) { var v = LS.get(k); if (v !== null) d[k.slice(pre.length)] = v; }
+    });
+    // 1人目は、まえの 名前で 保存した ものも（まだ ひきついで いる とき）
+    if (u.legacy && !data.legacyGone) {
+      LS.keys().forEach(function (k) {
+        if (!k || k.indexOf('ku.') === 0 || DEVICE_KEYS.indexOf(k) !== -1 || d.hasOwnProperty(k)) return;
+        var v = LS.get(k);
+        if (v !== null) d[k] = v;
+      });
+    }
+    return { u: { i: u.i, c: u.c, a: u.a }, d: d };
+  }
+  function validPack(p) {
+    return !!(p && p.u && /^[A-Z]{2}$/.test(p.u.i) && p.u.c >= 0 && p.u.c < COLORS.length && p.u.a >= 0 && p.u.a < ANIMALS.length &&
+      p.d && typeof p.d === 'object');
+  }
+  // おなじ ひと（イニシャル・いろ・どうぶつが おなじ）
+  function findSame(pu) {
+    for (var i = 0; i < data.list.length; i++) {
+      var u = data.list[i];
+      if (u.i === pu.i && u.c === pu.c && u.a === pu.a) return u.id;
+    }
+    return '';
+  }
+  // うけとった ものを 入れる。opt.into：うわがき する ユーザー（なければ あたらしく ふやす。しるしが つかわれて いたら しっぱい）
+  function importUser(p, opt) {
+    opt = opt || {};
+    if (!validPack(p)) return { ok: false, why: 'bad' };
+    var id = opt.into;
+    if (id) {
+      if (!findUser(id)) return { ok: false, why: 'bad' };
+      wipeUser(id);
+      var t = findUser(id);
+      if (t.legacy) data.legacyGone = true;   // まえの 名前の 保存は けしたので、もう ひきつがない
+    } else {
+      if (data.list.length >= MAX) return { ok: false, why: 'full' };
+      if (taken(p.u.c, p.u.a)) return { ok: false, why: 'mark' };
+      data.seq++;
+      id = 'u' + data.seq;
+      data.list.push({ id: id, i: p.u.i, c: p.u.c, a: p.u.a, legacy: false });
+      data.made = true;
+    }
+    var pre = 'ku.' + id + '.';
+    var bad = 0;
+    Object.keys(p.d).forEach(function (k) {
+      if (typeof p.d[k] !== 'string' || !k || DEVICE_KEYS.indexOf(k) !== -1 || k.indexOf('ku.') === 0) return;
+      try { localStorage.setItem(pre + k, p.d[k]); } catch (e) { bad++; }
+    });
+    saveData();
+    storeCache = {};
+    notify();
+    return { ok: true, id: id, full: bad > 0 };
+  }
+
   // ---------- たしかめる（はい／いいえ） ----------
   function confirmBox(opt) {
     var ov = overlay(
@@ -1412,6 +1476,11 @@
   Object.defineProperty(api, 'store', { get: function () { return storeFor(currentIds()[0]); } });
   api.editPref = editPref;
   api.rec = rec;
+  api.exportUser = exportUser;
+  api.importUser = importUser;
+  api.validPack = validPack;
+  api.findSame = findSame;
+  api.markTaken = function (c, a) { return taken(c, a); };
   // 教材の ページで「だれが やる？」を ひらく（ひとを かえる）
   api.switchUser = function () { if (page && who !== 'none') askSwitch(false); };
   api.progressHtml = progressHtml;

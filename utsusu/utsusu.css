@@ -1,0 +1,154 @@
+/* ユーザーを うつす（せんせい よう） */
+html, body { height: 100%; }
+body { overflow: hidden; }
+.page { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: clamp(8px, 1.6vh, 16px) var(--side) 12px; }
+.head { display: flex; align-items: center; gap: 16px; flex: none; }
+.title { flex: 1; margin: 0; font-size: clamp(26px, 4vw, 40px); letter-spacing: 0.04em; text-align: center; }
+.seg { display: flex; border: 3px solid var(--btn-border); border-radius: 999px; overflow: hidden; flex: none; }
+.seg-btn { min-height: 60px; padding: 4px 22px; font: inherit; font-size: clamp(18px, 2.3vw, 24px); font-weight: 700; color: var(--text); background: var(--card); border: 0; cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 3px solid var(--btn-border); }
+.seg-btn[aria-pressed="true"] { background: var(--btn-on); }
+
+.board {
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 12px clamp(14px, 2.4vw, 28px) 20px;
+  background: var(--card); border: 3px solid var(--card-border); border-radius: 28px; box-shadow: var(--shadow);
+}
+.h { margin: 10px 0 8px; font-size: clamp(20px, 2.5vw, 26px); }
+.pick { display: flex; flex-wrap: wrap; gap: 10px; }
+.pbtn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 60px; padding: 4px 18px 4px 10px;
+  font: inherit; font-size: clamp(18px, 2.2vw, 23px); font-weight: 700; color: var(--text);
+  background: var(--card); border: 3px solid var(--card-border); border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+#what .pbtn { padding: 4px 20px; }
+.pbtn[aria-pressed="true"] { background: var(--active); border-color: var(--active-border); }
+.pbtn .ku-mark { width: 44px; height: 44px; }
+.big, .tbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 72px; padding: 6px 30px; font: inherit; font-size: clamp(20px, 2.6vw, 26px); font-weight: 700;
+  color: var(--text); background: var(--btn); border: 3px solid var(--btn-border); border-radius: 999px;
+  box-shadow: 0 4px 0 #c9d6cd; cursor: pointer; touch-action: manipulation;
+}
+.big:disabled { opacity: 0.4; cursor: default; }
+.tbtn { min-height: 56px; padding: 4px 20px; font-size: clamp(17px, 2vw, 20px); background: var(--card); border-color: var(--card-border); box-shadow: none; }
+.tbtn-go { background: var(--btn); border-color: var(--btn-border); }
+.big:focus-visible, .tbtn:focus-visible, .pbtn:focus-visible, .seg-btn:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+.note { margin: 10px 0 0; font-size: clamp(15px, 1.8vw, 18px); line-height: 1.6; color: var(--muted); font-weight: 700; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.done {
+  display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 12px 16px;
+  font-size: clamp(18px, 2.2vw, 22px); font-weight: 700; background: #e3f1e6; border: 3px solid #8fc39f; border-radius: 20px;
+}
+.done .ku-mark { width: 52px; height: 52px; flex: none; }
+.done.ng { background: #f7e3dc; border-color: #e0b3a5; }
+
+/* QRコードを 見せる */
+.qr-show {
+  position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 30px);
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background: var(--bg);
+}
+.qr-box { flex: none; width: min(92vh, 58vw); height: min(92vh, 58vw); background: #fff; border: 3px solid var(--card-border); border-radius: 18px; }
+.qr-box svg { display: block; width: 100%; height: 100%; }
+.qr-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.qr-title { margin: 0; font-size: clamp(24px, 3vw, 32px); }
+.qr-who { display: flex; align-items: center; gap: 10px; margin: 0; font-size: clamp(22px, 2.8vw, 30px); font-weight: 700; }
+.qr-who .ku-mark { width: 1.6em; height: 1.6em; }
+.qr-count { margin: 0; font-size: clamp(30px, 4vw, 44px); font-weight: 800; }
+@media (orientation: portrait) {
+  .qr-show { flex-direction: column; }
+  .qr-box { width: min(92vw, 58vh); height: min(92vw, 58vh); }
+}
+
+/* よみとった ぶん */
+.cells { display: flex; flex-wrap: wrap; gap: 5px; }
+.cells i { width: 22px; height: 22px; border-radius: 6px; background: #ece6d8; border: 2px solid var(--card-border); }
+.cells i.on { background: #7fbf8f; border-color: #4f9d5d; }
+
+.toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 70; padding: 12px 24px; background: #3d3a35; color: #fff; border-radius: 999px; font-size: 20px; font-weight: 700; }
+
+/* カメラ（ランキングを あつめる と おなじ） */
+.scan {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  gap: clamp(10px, 2vw, 24px);
+  padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  background: var(--bg);
+}
+.scan-view {
+  position: relative;
+  flex: 1.4;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #2d2b28;
+  border-radius: 24px;
+}
+.scan-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.scan-video.is-mirror { transform: scaleX(-1); }
+.scan-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(60%, 60vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 6px solid rgba(255, 253, 247, 0.9);
+  border-radius: 24px;
+  box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.18);
+  transition: border-color 0.15s ease;
+}
+.scan-frame.is-ok { border-color: #7fd39a; }
+.scan-frame.is-ng { border-color: #f0a08c; }
+.scan-wait {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin: 0;
+  transform: translateY(-50%);
+  padding: 0 20px;
+  color: #fffdf7;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+}
+.scan-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.scan-title { margin: 0; font-size: clamp(24px, 3vw, 32px); }
+.scan-msg {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 3.2em;
+  margin: 0;
+  padding: 10px 16px;
+  font-size: clamp(20px, 2.6vw, 28px);
+  font-weight: 700;
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 20px;
+}
+.scan-msg .kr-mark { width: 1.3em; height: 1.3em; }
+.scan-msg.is-ok { background: #e3f1e6; border-color: #8fc39f; }
+.scan-msg.is-same { background: var(--active); border-color: var(--active-border); }
+.scan-msg.is-ng { background: #f7e3dc; border-color: #e0b3a5; }
+.scan-side .note { margin: 0; }
+@media (orientation: portrait) {
+  .scan { flex-direction: column; }
+  .scan-view { flex: 1.2; }
+}

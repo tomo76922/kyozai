@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ユーザーを うつす</title>
+  <meta name="description" content="ユーザーの せっていと きろくを べつの iPad に うつす（QRコード・ファイル。ネットは つかわない。せんせい よう）">
+  <meta name="theme-color" content="#f3efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="きょうざい">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="./utsusu.css">
+  <!-- せんせい よう なので「だれが やる？」は 出さない -->
+  <script src="../shared/user.js"></script>
+</head>
+<body>
+  <div class="page">
+    <header class="head">
+      <a class="home-btn" href="../" aria-label="もくじに もどる">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+        <span class="home-text">もくじ</span>
+      </a>
+      <h1 class="title">ユーザーを うつす</h1>
+      <div class="seg" role="group" aria-label="おくる か うけとる か">
+        <button type="button" class="seg-btn" data-view="send" aria-pressed="true">おくる</button>
+        <button type="button" class="seg-btn" data-view="recv" aria-pressed="false">うけとる</button>
+      </div>
+    </header>
+
+    <main class="board">
+      <!-- おくる -->
+      <section id="sendView">
+        <h2 class="h">1. だれを おくる？</h2>
+        <div class="pick" id="users"></div>
+        <h2 class="h">2. なにを おくる？</h2>
+        <div class="pick" id="what">
+          <button type="button" class="pbtn" data-what="all" aria-pressed="true">せっていと きろく（ぜんぶ）</button>
+          <button type="button" class="pbtn" data-what="pref" aria-pressed="false">せってい だけ</button>
+        </div>
+        <p class="note" id="size"></p>
+        <h2 class="h">3. おくりかた</h2>
+        <div class="pick">
+          <button type="button" class="big" id="qrBtn">QRコードで おくる</button>
+          <button type="button" class="big" id="fileBtn">ファイルで おくる</button>
+        </div>
+        <p class="note">ネットは つかいません。QRコードは うけとる iPad の カメラで よみとります。ファイルは AirDrop などで わたします
+          （ファイルには イニシャル・しるし・せってい・きろく が はいります。なまえ・しゃしんは はいりません）。
+          おくった あとも、この iPad の ユーザーは のこります。</p>
+      </section>
+
+      <!-- うけとる -->
+      <section id="recvView" hidden>
+        <h2 class="h">うけとりかた</h2>
+        <div class="pick">
+          <button type="button" class="big" id="scanBtn">QRコードを よみとる</button>
+          <button type="button" class="big" id="openBtn">ファイルを よみこむ</button>
+          <input type="file" id="fileIn" accept=".json,application/json,text/plain" hidden>
+        </div>
+        <p class="note">おなじ ひと（イニシャル と しるしが おなじ）が この iPad に いる ときは、その ひとの せっていと きろくを おきかえます。
+          いない ときは、あたらしい ユーザーとして ふやします（10にん まで）。どっちかな の セット（しゃしん）は うつりません。</p>
+        <div id="recvLog"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- QRコードを 見せる -->
+  <div class="qr-show" id="qrShow" role="dialog" aria-modal="true" aria-labelledby="qrTitle" hidden>
+    <div class="qr-box" id="qrBox"></div>
+    <div class="qr-side">
+      <h2 class="qr-title" id="qrTitle">QRコードで おくる</h2>
+      <p class="qr-who" id="qrWho"></p>
+      <p class="qr-count" id="qrCount" aria-live="polite"></p>
+      <p class="note">うけとる iPad で「ユーザーを うつす」→「うけとる」→「QRコードを よみとる」。QRコードは じゅんばんに かわります。
+        ぜんぶ よみとれるまで うつして ください（じゅんばんは ばらばらで だいじょうぶ）。</p>
+      <div class="row">
+        <button type="button" class="tbtn" id="qrPrev">◀ まえ</button>
+        <button type="button" class="tbtn" id="qrPlay">とめる</button>
+        <button type="button" class="tbtn" id="qrNext">つぎ ▶</button>
+      </div>
+      <div class="row">
+        <button type="button" class="tbtn" id="qrSlow">ゆっくり にする</button>
+        <button type="button" class="tbtn tbtn-go" id="qrEnd">おわる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QRコードを よみとる -->
+  <div class="scan" id="scan" role="dialog" aria-modal="true" aria-labelledby="scanTitle" hidden>
+    <div class="scan-view">
+      <video class="scan-video" id="video" playsinline muted autoplay></video>
+      <div class="scan-frame" id="scanFrame" aria-hidden="true"></div>
+      <p class="scan-wait" id="scanWait">カメラを じゅんび しています…</p>
+    </div>
+    <div class="scan-side">
+      <h2 class="qr-title" id="scanTitle">QRコードを よみとる</h2>
+      <p class="scan-msg" id="scanMsg" role="status" aria-live="polite">おくる iPad の QRコードを カメラに うつしてね</p>
+      <div class="cells" id="cells" aria-hidden="true"></div>
+      <div class="row">
+        <button type="button" class="tbtn" id="flipBtn">そとの カメラに する</button>
+        <button type="button" class="tbtn tbtn-go" id="scanEndBtn">やめる</button>
+      </div>
+      <p class="note">カメラの えいぞうは ほぞんも そうしんも しません。QRコードを よむ ためだけに つかいます。</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="../shared/qr/qrcode.js"></script>
+  <script src="../shared/qr/jsQR.js"></script>
+  <script src="./utsusu.js"></script>
+  <script src="../pwa.js"></script>
+</body>
+</html>
