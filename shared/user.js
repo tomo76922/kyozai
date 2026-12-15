@@ -1412,6 +1412,8 @@
   Object.defineProperty(api, 'store', { get: function () { return storeFor(currentIds()[0]); } });
   api.editPref = editPref;
   api.rec = rec;
+  // 教材の ページで「だれが やる？」を ひらく（ひとを かえる）
+  api.switchUser = function () { if (page && who !== 'none') askSwitch(false); };
   api.progressHtml = progressHtml;
   api.progStyle = progStyle;
   api.readPref = readPref;

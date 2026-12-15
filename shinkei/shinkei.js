@@ -352,6 +352,7 @@
         ? G.L.name + ' の いちばん：' + b.moves + 'かい'
         : (G.players === 2 ? 'ふたりで のときは きろくは のこりません' : '');
       $('sendBtn').hidden = !G.kiroku;
+      if (window.Kiroku) Kiroku.showPlace($('sendBtn'), G.kiroku);
       clearEl.hidden = false;
       sClear();
       $('againBtn').focus({ preventScroll: true });

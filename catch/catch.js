@@ -1602,6 +1602,7 @@
     // ランキング用の きろく（「きろくを おくる」で QRコードに する）。「じかん なし」は ランキングに いれない
     G.kiroku = window.Kiroku && G.key ? Kiroku.makeRecord({ g: 'catch', d: G.key, s: G.score }) : null;
     sendBtn.hidden = !G.kiroku;
+    if (window.Kiroku) Kiroku.showPlace(sendBtn, G.kiroku);
     var isNew = !!G.key && G.score > 0 && G.score > prev;
     document.getElementById('overWhy').textContent = G.end === 'time' ? 'じかんに なったよ' : 'ハートが なくなったよ';
     document.getElementById('overScore').textContent = G.score;

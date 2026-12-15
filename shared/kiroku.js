@@ -1,23 +1,27 @@
-// きろく（共通の部品）：なまえ（イニシャルと いろの マーク）と、きろくを QRコードで おくる
+// きろく（共通の部品）：ゲームの きろくを ユーザーごとに のこし、QRコードで おくる
 //
-// ・なまえは アルファベット 2もじ（れい：T.K）と、いろの マーク 8しゅるいから 1つ。
-//   この iPad の中（ブラウザの保存領域）に 保存し、つぎも つかう。
-// ・ゲームが おわったら、きろくを QRコードに して 大きく 見せる（ネットは つかわない）。
+// ・なまえは「だれが やる？」で えらんだ ユーザーの イニシャルと しるし（いろ・どうぶつ）を そのまま つかう（shared/user.js）。
+//   ゲスト・せんせいの ときは きろくを のこさない（QRコードも 出ない）。
+// ・ゲームが おわったら、その ユーザーの きろくとして この iPad の中に 保存し、
+//   「この iPad で 〇い」「じこベスト こうしん」を 出す（メニューの「ランキング」でも 見られる）。
+// ・きろくを QRコードに して 大きく 見せる（ネットは つかわない）。
 //   あつめる 係の iPad（メニューの「せってい」→「ランキングを あつめる」）で 読みとる。
 // ・QRコードを 作る プログラムは shared/qr/qrcode.js（さきに 読みこんで おく）。
 //
 // つかいかた（くわしくは README の「ランキング」）:
+//   <script src="../shared/user.js" data-page="game" data-who="one"></script>
 //   <script src="../shared/qr/qrcode.js"></script>
 //   <script src="../shared/kiroku.js"></script>
-//   Kiroku.mountChip(el)                … 「T.K ● なまえを かえる」の ボタンを el に 入れる
-//   Kiroku.ensureName(fn)               … なまえが なければ きいてから fn()
-//   var r = Kiroku.makeRecord({ g: 'piyo', d: 'normal', st: 3, s: 12 })
+//   Kiroku.mountChip(el)                … 「T.K（しるし） ひとを かえる」の ボタンを el に 入れる
+//   var r = Kiroku.makeRecord({ g: 'piyo', d: 'normal', st: 3, s: 12 })   … おわった とき（ユーザーの きろくに 保存する）
+//   Kiroku.showPlace(sendBtn, r)        … 「この iPad で 〇い」「じこベスト こうしん」を sendBtn の まえに 出す
 //   Kiroku.showSend(r)                  … QRコードを 大きく 見せる
 (function (global) {
   'use strict';
 
-  var NAME_KEY = 'kyozai-name-v1';
-  var PREFIX = 'KYZ1';
+  var PREFIX = 'KYZ1';    // まえの かたち（いろの マーク 8しゅるい）
+  var PREFIX2 = 'KYZ2';   // いまの かたち（いろ 10 × どうぶつ 10）
+  var N_COLOR = 10, N_ANIMAL = 10;
   var INK = '#3d3a35';
 
   // いろの マーク（いろと かたちの 両方で 見わけられるように）
@@ -52,13 +56,19 @@
     '<path d="M50 5C50 5 85 45 85 63A35 35 0 0 1 15 63C15 45 50 5 50 5Z"/>'
   ];
 
-  function markSvg(c) {
+  function markSvg(c, a) {
+    if (a != null && a !== '' && a >= 0 && global.KUser && global.KUser.ANIMALS[a] && global.KUser.COLORS[c]) return global.KUser.artSvg(c, a, 'kr-mark');
     c = Number(c);
     if (!(c >= 0 && c < COLORS.length)) c = 0;
     return '<svg class="kr-mark" viewBox="0 0 100 100" aria-hidden="true">' +
       '<g fill="' + COLORS[c].fill + '" stroke="' + INK + '" stroke-width="6" stroke-linejoin="round">' + SHAPES[c] + '</g></svg>';
   }
-  function colorLabel(c) { var x = COLORS[c]; return x ? x.name + 'の ' + x.shape : ''; }
+  function colorLabel(c, a) {
+    var KU = global.KUser;
+    if (a != null && a !== '' && a >= 0 && KU && KU.ANIMALS[a] && KU.COLORS[c]) return KU.COLORS[c].adj + ' ' + KU.ANIMALS[a].name;
+    var x = COLORS[c];
+    return x ? x.name + 'の ' + x.shape : '';
+  }
 
   // ゲームと むずかしさ（ランキングの 画面でも つかう）
   //   order：'high' は 大きいほど 上、'low' は 小さいほど 上（めくった かいすう → じかん）
@@ -111,58 +121,148 @@
   }
   function initialsText(n) { return n ? n.charAt(0) + '.' + n.charAt(1) : ''; }
 
-  // ---------- なまえの ほぞん ----------
-  var memName = null;
+  // ---------- なまえ（いま つかって いる ユーザー） ----------
+  // ユーザーの イニシャル・いろ・どうぶつを そのまま つかう（shared/user.js）。ゲスト・せんせいは きろくを のこさない
   function getName() {
-    var d = memName;
-    try {
-      var raw = localStorage.getItem(NAME_KEY);
-      if (raw) d = JSON.parse(raw);
-    } catch (e) {}
-    if (d && /^[A-Z]{2}$/.test(d.i) && d.c >= 0 && d.c < COLORS.length) return { i: d.i, c: d.c | 0 };
-    return null;
-  }
-  function setName(i, c) {
-    memName = { i: i, c: c };
-    try { localStorage.setItem(NAME_KEY, JSON.stringify(memName)); } catch (e) {}
-    chips.forEach(renderChip);
+    var KU = global.KUser;
+    var u = KU && KU.current();
+    if (!u || u.guest || u.sensei || !/^[A-Z]{2}$/.test(u.i)) return null;
+    return { id: u.id, i: u.i, c: u.c, a: u.a };
   }
 
   // ---------- きろく（QRコードの 中身） ----------
-  // KYZ1|ゲーム|むずかしさ|ステージ|てん|じかん(ms)|イニシャル|いろ|日時(ms)|しるし
+  // KYZ2|ゲーム|むずかしさ|ステージ|てん|じかん(ms)|イニシャル|いろ|どうぶつ|日時(ms)|しるし
+  // （まえの KYZ1 は どうぶつ なし・いろの マーク 8しゅるい。よみとりは これからも できる）
   function makeRecord(o) {
     var n = getName();
     if (!n || !GAMES[o.g]) return null;
     var id = '';
     for (var k = 0; k < 8; k++) id += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(Math.floor(Math.random() * 32));
-    return {
+    var r = {
       id: id, g: o.g, d: o.d, st: o.st | 0, s: Math.max(0, Math.round(o.s || 0)), t: Math.max(0, Math.round(o.t || 0)),
-      n: n.i, c: n.c, at: Date.now()
+      n: n.i, c: n.c, a: n.a, at: Date.now()
     };
+    r.place = addScore(n.id, r);
+    return r;
   }
   function encode(r) {
+    if (r.a >= 0) return [PREFIX2, r.g, r.d, r.st || 0, r.s, r.t || 0, r.n, r.c, r.a, r.at.toString(36), r.id].join('|');
     return [PREFIX, r.g, r.d, r.st || 0, r.s, r.t || 0, r.n, r.c, r.at.toString(36), r.id].join('|');
   }
   // 読みとった もじから もどす（ちがう ものなら null）
   function decode(text) {
     if (typeof text !== 'string') return null;
     var p = text.trim().split('|');
-    if (p.length !== 10 || p[0] !== PREFIX) return null;
-    var r = {
-      g: p[1], d: p[2], st: parseInt(p[3], 10) || 0, s: parseInt(p[4], 10), t: parseInt(p[5], 10) || 0,
-      n: p[6], c: parseInt(p[7], 10), at: parseInt(p[8], 36), id: p[9]
-    };
+    var r;
+    if (p.length === 11 && p[0] === PREFIX2) {
+      r = {
+        g: p[1], d: p[2], st: parseInt(p[3], 10) || 0, s: parseInt(p[4], 10), t: parseInt(p[5], 10) || 0,
+        n: p[6], c: parseInt(p[7], 10), a: parseInt(p[8], 10), at: parseInt(p[9], 36), id: p[10]
+      };
+    } else if (p.length === 10 && p[0] === PREFIX) {
+      r = {
+        g: p[1], d: p[2], st: parseInt(p[3], 10) || 0, s: parseInt(p[4], 10), t: parseInt(p[5], 10) || 0,
+        n: p[6], c: parseInt(p[7], 10), at: parseInt(p[8], 36), id: p[9]
+      };
+    } else return null;
     return valid(r) ? r : null;
   }
+  // a（どうぶつ）が ある：あたらしい しるし（いろ 10 × どうぶつ 10）。ない：まえの いろの マーク（8）
+  function hasAnimal(r) { return r.a != null && r.a !== '' && !isNaN(r.a) && r.a >= 0; }
   function valid(r) {
     var G = r && GAMES[r.g];
     if (!G || !diffLabel(r.g, r.d)) return false;
-    if (!/^[A-Z]{2}$/.test(r.n) || !(r.c >= 0 && r.c < COLORS.length)) return false;
+    if (!/^[A-Z]{2}$/.test(r.n)) return false;
+    if (hasAnimal(r)) {
+      if (!(r.a >= 0 && r.a < N_ANIMAL && r.c >= 0 && r.c < N_COLOR && (r.a | 0) === r.a && (r.c | 0) === r.c)) return false;
+    } else if (!(r.c >= 0 && r.c < COLORS.length)) return false;
     if (!(r.s >= 0 && r.s < 1e7) || !(r.t >= 0 && r.t < 1e9)) return false;
     if (!(r.at > 1.5e12 && r.at < 4e12)) return false;
     if (!/^[a-z0-9]{6,16}$/.test(r.id)) return false;
     if (r.g === 'piyo' ? !(r.st >= 1 && r.st <= G.stages) : r.st !== 0) return false;
     return true;
+  }
+
+  // ---------- この iPad の ユーザーの きろく（ユーザーごとに 保存） ----------
+  // [{ g, d, st, s, t, at }]（あたらしい ものが うしろ）
+  var SCORE_KEY = 'kyozai-scores-v1';
+  var SCORE_MAX = 600;
+  function scoresOf(id) {
+    var KU = global.KUser;
+    if (!KU) return [];
+    var a = null;
+    try { a = JSON.parse(KU.storeFor(id).getItem(SCORE_KEY) || '[]'); } catch (e) {}
+    return Array.isArray(a) ? a.filter(function (x) { return x && GAMES[x.g] && x.s >= 0; }) : [];
+  }
+  function sameKind(x, g, d, st) { return x.g === g && x.d === d && (g !== 'piyo' || (x.st | 0) === (st | 0)); }
+  // a が b より いい とき 負
+  function better(a, b, g) {
+    if (GAMES[g].order === 'low') return (a.s - b.s) || ((a.t | 0) - (b.t | 0));
+    return b.s - a.s;
+  }
+  function bestOf(list, g) {
+    var b = null;
+    list.forEach(function (x) { if (!b || better(x, b, g) < 0) b = x; });
+    return b;
+  }
+  // この iPad の ユーザーの なかで、いちばん いい きろく（ひとり 1つ）の じゅんい
+  function board(g, d, st) {
+    var KU = global.KUser;
+    if (!KU) return [];
+    var out = [];
+    KU.list().forEach(function (u) {
+      var b = bestOf(scoresOf(u.id).filter(function (x) { return sameKind(x, g, d, st); }), g);
+      if (b) out.push({ u: u, best: b });
+    });
+    out.sort(function (p, q) { return better(p.best, q.best, g) || (p.best.at - q.best.at); });
+    out.forEach(function (x, k) {
+      x.rank = k > 0 && better(x.best, out[k - 1].best, g) === 0 ? out[k - 1].rank : k + 1;
+    });
+    return out;
+  }
+  // 保存して、じゅんいと じこベストを かえす
+  function addScore(uid, r) {
+    var KU = global.KUser;
+    if (!KU) return null;
+    var list = scoresOf(uid);
+    var prev = bestOf(list.filter(function (x) { return sameKind(x, r.g, r.d, r.st); }), r.g);
+    list.push({ g: r.g, d: r.d, st: r.st | 0, s: r.s, t: r.t | 0, at: r.at });
+    if (list.length > SCORE_MAX) list = list.slice(list.length - SCORE_MAX);
+    try { KU.storeFor(uid).setItem(SCORE_KEY, JSON.stringify(list)); } catch (e) {}
+    var b = board(r.g, r.d, r.st);
+    var me = null;
+    b.forEach(function (x) { if (x.u.id === uid) me = x; });
+    return {
+      first: !prev,
+      newBest: !!prev && better(r, prev, r.g) < 0,
+      prev: prev,
+      rank: me ? me.rank : 0,
+      of: b.length
+    };
+  }
+  // ゲームの おわりの がめんに「この iPad で 〇い」「じこベスト こうしん」を 出す（el の まえに 入れる）
+  function showPlace(el, r) {
+    if (!el || !el.parentNode) return;
+    addStyle();
+    var box = el.parentNode.querySelector('.kr-place');
+    if (!r || !r.place) { if (box) box.hidden = true; return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'kr-place';
+      box.setAttribute('role', 'status');
+      el.parentNode.insertBefore(box, el);
+    }
+    var p = r.place;
+    var h = '';
+    if (p.newBest) h += '<span class="kr-best">じこベスト こうしん！</span>';
+    else if (p.first) h += '<span class="kr-best kr-first">はじめての きろく！</span>';
+    if (p.rank) {
+      h += '<span class="kr-rank">' + markSvg(r.c, r.a) + 'この iPad で <b>' + p.rank + 'い</b>' +
+        (p.of > 1 ? '<small>（' + p.of + 'にん ちゅう）</small>' : '') + '</span>';
+    }
+    if (!p.first && !p.newBest && p.prev) h += '<span class="kr-prev">じこベスト：' + scoreText({ g: r.g, s: p.prev.s, t: p.prev.t }) + '</span>';
+    box.innerHTML = h;
+    box.hidden = false;
   }
 
   // ---------- 見た目（いちどだけ 入れる） ----------
@@ -218,6 +318,15 @@
     '.kr-send{flex-direction:row;flex-wrap:wrap;justify-content:center;max-width:min(96vw,900px)}',
     '.kr-send-info{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:340px}',
     '@media (orientation:portrait){.kr-send{flex-direction:column}.kr-qr{width:min(76vw,52vh);height:min(76vw,52vh)}}',
+    // おわりの がめんの じゅんい
+    '.kr-place{display:flex;flex-direction:column;align-items:center;gap:4px;margin:2px 0;color:var(--text,#3d3a35);font-weight:700;text-align:center}',
+    '.kr-best{padding:2px 16px;border-radius:999px;background:#fbe3a6;font-size:clamp(18px,2.4vw,24px)}',
+    '.kr-first{background:#e6efe9}',
+    '.kr-rank{display:inline-flex;align-items:center;gap:8px;font-size:clamp(18px,2.4vw,24px)}',
+    '.kr-rank .kr-mark{width:1.5em;height:1.5em}',
+    '.kr-rank b{font-size:1.3em}',
+    '.kr-rank small{font-size:.75em;color:var(--muted,#7a746a)}',
+    '.kr-prev{font-size:clamp(15px,1.9vw,18px);color:var(--muted,#7a746a)}',
     '@keyframes kr-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}',
     '@media (prefers-reduced-motion:reduce){.kr-card{animation:none}}'
   ].join('');
@@ -271,129 +380,23 @@
     };
   }
 
-  // ---------- なまえを えらぶ ----------
-  // opt: { onDone(name), onCancel() }
-  var LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  function pickName(opt) {
-    opt = opt || {};
-    var cur = getName();
-    var letters = cur ? [cur.i.charAt(0), cur.i.charAt(1)] : ['', ''];
-    var color = cur ? cur.c : -1;
-    var slot = cur ? 1 : 0;
-
-    var keys = '';
-    for (var i = 0; i < LETTERS.length; i++) {
-      keys += '<button type="button" class="kr-key" data-k="' + LETTERS[i] + '">' + LETTERS[i] + '</button>';
-    }
-    keys += '<button type="button" class="kr-key kr-key-del" data-k="del" aria-label="1もじ けす">けす</button>';
-    var cols = '';
-    COLORS.forEach(function (c, k) {
-      cols += '<button type="button" class="kr-col" data-c="' + k + '" aria-pressed="false" aria-label="' + colorLabel(k) + '">' + markSvg(k) + '</button>';
-    });
-
-    var ov = overlay(
-      '<div class="kr-card">' +
-        '<p class="kr-title">なまえ（イニシャル）を えらんでね</p>' +
-        '<div class="kr-name" aria-live="polite">' +
-          '<button type="button" class="kr-slot" data-slot="0" aria-label="1もじめ"></button>' +
-          '<span class="kr-dot">.</span>' +
-          '<button type="button" class="kr-slot" data-slot="1" aria-label="2もじめ"></button>' +
-          '<span class="kr-prev-mark"></span>' +
-        '</div>' +
-        '<div class="kr-keys" role="group" aria-label="アルファベット">' + keys + '</div>' +
-        '<p class="kr-h">いろの マークも 1つ えらんでね</p>' +
-        '<div class="kr-cols" role="group" aria-label="いろの マーク">' + cols + '</div>' +
-        '<div class="kr-row">' +
-          '<button type="button" class="kr-btn kr-btn-go" data-act="ok">これで いい</button>' +
-          '<button type="button" class="kr-btn" data-act="cancel">やめる</button>' +
-        '</div>' +
-      '</div>', 'なまえを えらぶ', cancel, function (e) {
-        var k = (e.key || '').toUpperCase();
-        if (/^[A-Z]$/.test(k) && !e.metaKey && !e.ctrlKey) { press(k); return true; }
-        if (e.key === 'Backspace') { press('del'); return true; }
-        return false;
-      });
-    var root = ov.el;
-    var slots = root.querySelectorAll('.kr-slot');
-    var prevMark = root.querySelector('.kr-prev-mark');
-    var okBtn = root.querySelector('[data-act="ok"]');
-
-    function render() {
-      for (var s = 0; s < 2; s++) {
-        slots[s].textContent = letters[s] || '';
-        slots[s].classList.toggle('is-on', s === slot);
-      }
-      prevMark.innerHTML = color >= 0 ? markSvg(color) : '<span class="kr-nomark" style="display:block"></span>';
-      Array.prototype.forEach.call(root.querySelectorAll('.kr-col'), function (b) {
-        b.setAttribute('aria-pressed', String(Number(b.dataset.c) === color));
-      });
-      okBtn.disabled = !(letters[0] && letters[1] && color >= 0);
-    }
-    function press(k) {
-      if (k === 'del') {
-        if (letters[slot]) letters[slot] = '';
-        else if (slot > 0) { slot--; letters[slot] = ''; }
-      } else {
-        letters[slot] = k;
-        if (slot === 0) slot = 1;
-      }
-      render();
-    }
-    function cancel() { ov.close(); if (opt.onCancel) opt.onCancel(); }
-
-    root.querySelector('.kr-keys').addEventListener('pointerdown', function (e) {
-      var b = e.target.closest('.kr-key');
-      if (!b) return;
-      e.preventDefault();
-      b.classList.add('is-down');
-      setTimeout(function () { b.classList.remove('is-down'); }, 120);
-      press(b.dataset.k);
-    });
-    root.querySelector('.kr-keys').addEventListener('click', function (e) {
-      var b = e.target.closest('.kr-key');
-      if (b && e.detail === 0) press(b.dataset.k);   // キーボードで おした とき
-    });
-    root.addEventListener('click', function (e) {
-      var t = e.target.closest('button');
-      if (!t) return;
-      if (t.classList.contains('kr-slot')) { slot = Number(t.dataset.slot); render(); }
-      else if (t.classList.contains('kr-col')) { color = Number(t.dataset.c); render(); }
-      else if (t.dataset.act === 'cancel') cancel();
-      else if (t.dataset.act === 'ok' && !okBtn.disabled) {
-        setName(letters[0] + letters[1], color);
-        ov.close();
-        if (opt.onDone) opt.onDone(getName());
-      }
-    });
-    render();
-  }
-
-  // なまえが なければ きいてから fn()
-  function ensureName(fn) {
-    if (getName()) { fn(); return; }
-    pickName({ onDone: function () { fn(); } });
-  }
-
-  // ---------- はじめの がめんの なまえ ボタン ----------
-  var chips = [];
-  function renderChip(el) {
-    var n = getName();
-    var b = el.querySelector('.kr-chip');
-    if (n) {
-      b.innerHTML = '<span class="kr-chip-name">' + markSvg(n.c) + initialsText(n.i) + '</span><span class="kr-chip-act">なまえを かえる</span>';
-      b.setAttribute('aria-label', 'なまえ ' + initialsText(n.i) + '、' + colorLabel(n.c) + '。おすと かえられる');
-    } else {
-      b.innerHTML = '<span class="kr-chip-name">?</span><span class="kr-chip-act">なまえを いれる</span>';
-      b.setAttribute('aria-label', 'なまえを いれる');
-    }
-  }
+  // ---------- はじめの がめんの なまえ ボタン（いまの ユーザー。おすと ひとを かえる） ----------
+  function ensureName(fn) { fn(); }
   function mountChip(el) {
     if (!el) return;
     addStyle();
+    var n = getName();
+    var KU = global.KUser;
     el.innerHTML = '<button type="button" class="kr-chip"></button>';
-    el.querySelector('.kr-chip').addEventListener('click', function () { pickName(); });
-    chips.push(el);
-    renderChip(el);
+    var b = el.querySelector('.kr-chip');
+    if (n) {
+      b.innerHTML = '<span class="kr-chip-name">' + markSvg(n.c, n.a) + initialsText(n.i) + '</span><span class="kr-chip-act">ひとを かえる</span>';
+      b.setAttribute('aria-label', initialsText(n.i) + '、' + colorLabel(n.c, n.a) + '。おすと ひとを かえられる');
+    } else {
+      b.innerHTML = '<span class="kr-chip-name">' + (KU ? KU.markSvg(KU.current(), 'kr-mark') : '') + (KU ? KU.label(KU.current()) : '') + '</span><span class="kr-chip-act">きろくは のこらないよ</span>';
+      b.setAttribute('aria-label', 'きろくは のこらない。おすと ひとを かえられる');
+    }
+    b.addEventListener('click', function () { if (KU && KU.switchUser) KU.switchUser(); });
   }
 
   // ---------- QRコードを 見せる ----------
@@ -426,7 +429,7 @@
         '<div class="kr-qr">' + (svg || '<p class="kr-sub">QRコードを つくれませんでした</p>') + '</div>' +
         '<div class="kr-send-info">' +
           '<p class="kr-title">きろくを おくる</p>' +
-          '<p class="kr-who">' + markSvg(r.c) + initialsText(r.n) + ' さん</p>' +
+          '<p class="kr-who">' + markSvg(r.c, r.a) + initialsText(r.n) + ' さん</p>' +
           '<p class="kr-what">' + what + '<br><b>' + scoreText(r) + '</b></p>' +
           '<p class="kr-sub">せんせいの iPad の カメラで よみとって もらってね</p>' +
           '<button type="button" class="kr-btn kr-btn-go" data-act="close">とじる</button>' +
@@ -448,7 +451,12 @@
     timeWords: timeWords,
     initialsText: initialsText,
     getName: getName,
-    pickName: pickName,
+    scoresOf: scoresOf,
+    board: board,
+    better: better,
+    showPlace: showPlace,
+    hasAnimal: hasAnimal,
+    SCORE_KEY: SCORE_KEY,
     ensureName: ensureName,
     mountChip: mountChip,
     makeRecord: makeRecord,

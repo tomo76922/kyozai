@@ -1,0 +1,128 @@
+/* ランキング（この iPad の みんな） */
+html, body { height: 100%; }
+body { overflow: hidden; }
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.2vh, 12px);
+  height: 100%;
+  padding: clamp(8px, 1.6vh, 16px) var(--side) clamp(8px, 1.4vh, 14px);
+}
+.head { display: flex; align-items: center; gap: 16px; flex: none; }
+.title { flex: 1; margin: 0; font-size: clamp(30px, 4.6vw, 46px); letter-spacing: 0.06em; text-align: center; }
+.head-sp { width: 150px; flex: none; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; flex: none; justify-content: center; }
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 4px 18px;
+  font: inherit;
+  font-size: clamp(17px, 2vw, 21px);
+  font-weight: 700;
+  color: var(--text);
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.games .tab { min-height: 60px; font-size: clamp(20px, 2.5vw, 26px); padding: 4px 24px; }
+.tab[aria-pressed="true"] { background: var(--active); border-color: var(--active-border); }
+.tab:focus-visible, .row:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+
+.main { flex: 1; min-height: 0; display: flex; gap: clamp(10px, 1.6vw, 18px); }
+.board, .graph {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(8px, 1.4vh, 16px) clamp(12px, 2vw, 22px);
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+}
+.board { flex: 1 1 46%; }
+.graph { flex: 1 1 54%; }
+.caption { margin: 0 0 8px; font-size: clamp(19px, 2.3vw, 25px); text-align: center; flex: none; }
+
+.list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 4px 14px;
+  font: inherit;
+  font-size: clamp(22px, 2.8vw, 30px);
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 3px solid transparent;
+  border-bottom: 3px dashed var(--card-border);
+  border-radius: 18px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.row[aria-pressed="true"] { background: var(--active); border-color: var(--active-border); }
+.rank {
+  flex: none;
+  width: 2.3em;
+  height: 1.5em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75em;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 3px solid var(--card-border);
+}
+.rank-1 .rank { background: #f7dc85; border-color: #c9a034; }
+.rank-2 .rank { background: #e3e3e3; border-color: #a9a9a9; }
+.rank-3 .rank { background: #ecc9a6; border-color: #b9835a; }
+.row .kr-mark { flex: none; width: 1.5em; height: 1.5em; }
+.score { margin-left: auto; text-align: right; white-space: nowrap; }
+.score small { font-size: 0.6em; margin-left: 0.15em; }
+.score .sub { display: block; font-size: 0.5em; color: var(--muted); }
+.empty { margin: auto; font-size: clamp(20px, 2.6vw, 26px); color: var(--muted); text-align: center; line-height: 1.6; }
+
+/* グラフ */
+.g-who { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 4px; font-size: clamp(22px, 2.8vw, 28px); font-weight: 700; }
+.g-who .kr-mark { width: 1.6em; height: 1.6em; }
+.g-praise { margin: 0 0 6px; text-align: center; font-size: clamp(22px, 2.8vw, 30px); font-weight: 800; color: #b5651d; min-height: 1.3em; }
+.g-wrap { position: relative; flex: 1; min-height: 0; }
+.chart { display: block; width: 100%; height: 100%; }
+.chart text { font-family: inherit; font-size: 20px; font-weight: 700; fill: var(--muted); }
+.chart .grid { stroke: #e7e1d3; stroke-width: 1.5; }
+.chart .line { fill: none; stroke: #3f6fc6; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: #3f6fc6; stroke: var(--card); stroke-width: 2; }
+.chart .dot.best { fill: #e3a43b; }
+.chart .dot.on { stroke: #3d3a35; stroke-width: 3; }
+.chart .hit { fill: transparent; cursor: pointer; }
+.tip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  margin-top: -16px;
+  padding: 6px 12px;
+  background: #3d3a35;
+  color: #fff;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.g-note { margin: 4px 0 0; text-align: center; font-size: clamp(15px, 1.8vw, 18px); font-weight: 700; color: var(--muted); }
+
+@media (orientation: portrait) {
+  .main { flex-direction: column; }
+  .board { flex: 1 1 50%; }
+  .graph { flex: 1 1 50%; }
+  .head-sp { width: 0; }
+}

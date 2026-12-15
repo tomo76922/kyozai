@@ -50,7 +50,7 @@
   MATS.forEach(function (m) { MAT[m.id] = m; });
 
   // きろくの 保存の なまえ（「きろくを けす」で けす もの。せっていは けさない）
-  var RECORD_KEYS = [KU.rec.KEY, 'nazori-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1'];
+  var RECORD_KEYS = [KU.rec.KEY, 'kyozai-scores-v1', 'nazori-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1'];
 
   // ---------- ひとりぶんの きろくを あつめる ----------
   function J(st, k, def) {

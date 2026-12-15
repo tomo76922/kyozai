@@ -1764,6 +1764,7 @@
     var nextBtn = document.getElementById('nextStageBtn');
     nextBtn.hidden = S.n >= STAGE_MAX;
     document.getElementById('sendBtn').hidden = !S.kiroku;
+    if (window.Kiroku) Kiroku.showPlace(document.getElementById('sendBtn'), S.kiroku);
     goalEl.hidden = false;
     (nextBtn.hidden ? document.getElementById('againBtn') : nextBtn).focus({ preventScroll: true });
   }
