@@ -956,7 +956,9 @@
     total: 10,
     make: makeNext,
     show: showQuestion,
-    speak: function (t) { speak(t); }
+    speak: function (t) { speak(t); },
+    record: { m: 'okane', part: function () { return 'レベル' + progress.level; },
+      label: function (q) { return q.type === 'count' ? 'いくら？ ' + q.total + 'えん' : (q.type === 'shop' ? q.item.name + ' ' + q.price + 'えん' : q.item.name + ' ' + q.price + 'えん（' + q.paid + 'えん だす）'); } }
   });
   renderLevels();
   renderStars(false);

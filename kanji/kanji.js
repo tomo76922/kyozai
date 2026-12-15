@@ -269,7 +269,29 @@
     });
   }
 
+  // すすみぐあい（ユーザーごと）：だんかい ごとに できた かず と「つぎは ここから」
+  var progEl = document.createElement('div');
+  progEl.className = 'ku-prog';
+  kanjiList.parentNode.insertBefore(progEl, kanjiList);
+  var STAGE_NAMES = ['なぞる', 'みて かく', 'おぼえて かく'];
+  var STAGE_COLORS = ['#9cc3e4', '#6f9fcb', '#3f6fc6'];
+  function nextKanji(list) {
+    for (var i = 0; i < list.length; i++) if (!((doneMap[list[i]] || 0) & (1 << (stage - 1)))) return list[i];
+    return '';
+  }
+  function renderProg(list) {
+    if (!window.KUser) { progEl.hidden = true; return; }
+    var any = list.some(function (c) { return doneMap[c]; });
+    var bars = STAGE_NAMES.map(function (nm, i) {
+      return { label: nm, color: STAGE_COLORS[i], n: list.filter(function (c) { return (doneMap[c] || 0) & (1 << i); }).length };
+    });
+    var nx = nextKanji(list);
+    progEl.innerHTML = KUser.progressHtml(bars, list.length, any && nx ? nx + '（' + STAGE_NAMES[stage - 1] + '）' : '');
+    return any ? nx : '';
+  }
+
   function buildList() {
+    var nx = renderProg(gradeList(grade));
     kanjiList.innerHTML = '';
     var frag = document.createDocumentFragment();
     gradeList(grade).forEach(function (c) {
@@ -281,6 +303,13 @@
       t.className = 'kanji-ch';
       t.textContent = c;
       b.appendChild(t);
+      if (c === nx) {
+        b.classList.add('is-next');
+        var tag = document.createElement('span');
+        tag.className = 'ku-next-tag';
+        tag.textContent = 'つぎ';
+        b.appendChild(tag);
+      }
       var m = doneMap[c] || 0;
       if (m) {
         var dots = document.createElement('span');

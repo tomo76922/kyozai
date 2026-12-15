@@ -897,7 +897,9 @@
     total: 10,
     make: makeNext,
     show: showQuestion,
-    speak: function (t) { speak(t); }
+    speak: function (t) { speak(t); },
+    record: { m: 'keisan', part: function () { return 'レベル' + progress.level; },
+      label: function (q) { return q.key + '='; } }
   });
   renderLevels();
   renderStars(false);

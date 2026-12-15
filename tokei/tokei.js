@@ -408,8 +408,42 @@
     total: 10,
     make: makeQuestion,
     show: showQuestion,
-    speak: function (t) { speak(t); }
+    speak: function (t) { speak(t); },
+    onFinish: function () { markLevels(); },
+    record: { m: 'tokei', part: function () { return 'なんじかな・' + (LEVEL_NAMES[level] || ''); },
+      label: function (q) { return q.h + 'じ' + (q.m ? q.m + 'ふん' : ''); } }
   });
+
+  // ユーザーの きろく：レベルの ボタンに まえの けっかと「つぎ」（shared/user.js）
+  var LEVEL_NAMES = ['ちょうど', 'ちょうど・はん', '10ぷんごと', '5ふんごと', '1ぷんごと'];
+  function markLevels() {
+    if (!window.KUser || !KUser.rec) return;
+    KUser.progStyle();
+    var next = -1, any = false;
+    levelBtns.forEach(function (b) {
+      var lv = Number(b.dataset.level);
+      var r = KUser.rec.result('tokei', 'なんじかな・' + LEVEL_NAMES[lv]);
+      var old = b.querySelector('.lv-rec');
+      if (old) old.remove();
+      var tag = b.querySelector('.ku-next-tag');
+      if (tag) tag.remove();
+      b.classList.remove('is-next');
+      if (r) {
+        any = true;
+        var sp = document.createElement('small');
+        sp.className = 'lv-rec';
+        sp.textContent = ' ' + (r.best.ok === r.best.n ? '◎' : r.last.ok + '/' + r.last.n);
+        b.appendChild(sp);
+      }
+      if (next < 0 && (!r || r.best.ok < r.best.n)) next = lv;
+    });
+    if (any && next >= 0) levelBtns.forEach(function (b) {
+      if (Number(b.dataset.level) !== next) return;
+      b.classList.add('is-next');
+      b.style.position = 'relative';
+      b.insertAdjacentHTML('beforeend', '<span class="ku-next-tag">つぎ</span>');
+    });
+  }
 
   function setLevel(n) {
     level = n;
@@ -423,6 +457,7 @@
   levelBtns.forEach(function (b) {
     b.addEventListener('click', function () { setLevel(Number(b.dataset.level)); });
   });
+  markLevels();
 
   answersBox.addEventListener('click', function (e) {
     var b = e.target.closest('.answer');

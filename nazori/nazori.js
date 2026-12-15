@@ -183,8 +183,28 @@
     return out;
   }
 
+  // すすみぐあい（ユーザーごと）と「つぎは ここから」
+  var progEl = document.createElement('div');
+  progEl.className = 'ku-prog';
+  var listCard = charsBox.parentNode;
+  listCard.parentNode.insertBefore(progEl, listCard);
+  var SET_NAMES = { hira: 'ひらがな', kata: 'カタカナ', num: 'すうじ' };
+  function nextChar() {
+    var all = flat(setName);
+    for (var i = 0; i < all.length; i++) if (!doneSet[all[i]]) return all[i];
+    return '';
+  }
+  function renderProg() {
+    var all = flat(setName);
+    var n = all.filter(function (c) { return doneSet[c]; }).length;
+    if (!window.KUser) { progEl.hidden = true; return; }
+    progEl.innerHTML = KUser.progressHtml([{ label: (SET_NAMES[setName] || '') + ' できた', n: n, color: '#6fb26a' }], all.length, n ? nextChar() : '');
+  }
+
   function buildList() {
     var rows = SETS[setName];
+    var nx = nextChar();
+    renderProg();
     charsBox.innerHTML = '';
     charsBox.classList.toggle('is-num', setName === 'num');
     charsBox.style.setProperty('--cols', String(rows.length + 1));
@@ -194,8 +214,9 @@
         if (!c || !DATA[c]) return;
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = 'char' + (doneSet[c] ? ' is-done' : '');
+        b.className = 'char' + (doneSet[c] ? ' is-done' : '') + (c === nx && nx !== '' && Object.keys(doneSet).length ? ' is-next' : '');
         b.textContent = c;
+        if (b.className.indexOf('is-next') >= 0) b.innerHTML = c + '<span class="ku-next-tag">つぎ</span>';
         b.dataset.ch = c;
         b.style.setProperty('--g', String(g));
         b.style.setProperty('--d', String(d));
@@ -585,6 +606,8 @@
     setMsg('よく できました', 'ok');
     // いれた もじは きろくに のこさない
     if (!seq) markDone(ch);
+    // いれた もじは もじを のこさず、れんしゅう した かず だけ のこす
+    else if (window.KUser && KUser.rec) KUser.rec.count('nazori', 'free', 1);
     drawHanamaru(hanaG);
     doneSound();
     if (seq) renderSeq();

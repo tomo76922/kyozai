@@ -1102,6 +1102,127 @@
     }
   }
 
+  // ---------- がくしゅうの きろく（ユーザーごと） ----------
+  // 'kyozai-kiroku-v1'：{ v:1, last:{ 教材:日時 }, days:{ 教材:{ 'YYYY-MM-DD':1 } },
+  //   rounds:[{ at, m:教材, p:くわしく（レベルなど）, n:もんだいの かず, ok:せいかい }],
+  //   miss:{ 教材:{ もんだい:まちがえた かず } }, cnt:{ 教材:{ なまえ:かず } } }
+  // ゲスト・せんせいの ときは のこらない（ページを とじると きえる 場所）
+  var REC_KEY = 'kyozai-kiroku-v1';
+  var ROUND_MAX = 1500;
+  function plain(t) { return String(t == null ? '' : t).replace(/\[([^:\]]+):[^\]]*\]/g, '$1').replace(/<[^>]*>/g, '').slice(0, 60); }
+  function dayStr(t) {
+    var d = new Date(t);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function recLoad(id) {
+    var d = null;
+    try { d = JSON.parse(storeFor(id).getItem(REC_KEY) || 'null'); } catch (e) {}
+    if (!d || typeof d !== 'object') d = {};
+    return {
+      v: 1,
+      last: d.last && typeof d.last === 'object' ? d.last : {},
+      days: d.days && typeof d.days === 'object' ? d.days : {},
+      rounds: Array.isArray(d.rounds) ? d.rounds : [],
+      miss: d.miss && typeof d.miss === 'object' ? d.miss : {},
+      cnt: d.cnt && typeof d.cnt === 'object' ? d.cnt : {}
+    };
+  }
+  function recSave(id, d) {
+    if (d.rounds.length > ROUND_MAX) d.rounds = d.rounds.slice(d.rounds.length - ROUND_MAX);
+    try { storeFor(id).setItem(REC_KEY, JSON.stringify(d)); } catch (e) {}
+  }
+  function recId() { return currentIds()[0]; }
+  var rec = {
+    // その 教材を つかった（さいごに やった 日）
+    touch: function (m) {
+      if (!m) return;
+      var id = recId(), d = recLoad(id), now = Date.now();
+      d.last[m] = now;
+      (d.days[m] = d.days[m] || {})[dayStr(now)] = 1;
+      recSave(id, d);
+    },
+    // 10もんごとの けっか
+    round: function (m, o) {
+      var id = recId(), d = recLoad(id);
+      d.rounds.push({ at: Date.now(), m: m, p: plain(o.p || ''), n: o.n | 0, ok: o.ok | 0 });
+      d.last[m] = Date.now();
+      recSave(id, d);
+    },
+    // まちがえた もんだい（まちがえやすい もんだいを しらべる ため）
+    miss: function (m, label) {
+      label = plain(label);
+      if (!label) return;
+      var id = recId(), d = recLoad(id);
+      var t = d.miss[m] = d.miss[m] || {};
+      t[label] = (t[label] || 0) + 1;
+      var ks = Object.keys(t);
+      if (ks.length > 80) {   // おおすぎる ときは すくない ものから けす
+        ks.sort(function (a, b) { return t[a] - t[b]; });
+        ks.slice(0, ks.length - 80).forEach(function (k) { delete t[k]; });
+      }
+      recSave(id, d);
+    },
+    // かずを ふやす（れい：もじを いれる で れんしゅう した もじの かず）
+    count: function (m, name, add) {
+      var id = recId(), d = recLoad(id);
+      var t = d.cnt[m] = d.cnt[m] || {};
+      t[name] = (t[name] || 0) + (add === undefined ? 1 : add);
+      recSave(id, d);
+    },
+    get: function (id) { return recLoad(id || recId()); },
+    // まちがえやすい もんだい（おおい じゅん）
+    missTop: function (m, k, id) {
+      var t = recLoad(id || recId()).miss[m] || {};
+      return Object.keys(t).sort(function (a, b) { return t[b] - t[a]; }).slice(0, k || 5).map(function (x) { return { q: x, n: t[x] }; });
+    },
+    // その 教材の さいきんの 10もん
+    rounds: function (m, id) { return recLoad(id || recId()).rounds.filter(function (r) { return r.m === m; }); },
+    // くわしく（p）が おなじ 10もんの、さいごと いちばん いい けっか
+    result: function (m, p, id) {
+      p = plain(p);
+      var l = recLoad(id || recId()).rounds.filter(function (r) { return r.m === m && r.p === p; });
+      if (!l.length) return null;
+      var best = l.reduce(function (a, r) { return r.ok / r.n > a.ok / a.n ? r : a; }, l[0]);
+      return { last: l[l.length - 1], best: best, times: l.length };
+    },
+    clear: function (id) { storeFor(id || recId()).removeItem(REC_KEY); },
+    KEY: REC_KEY,
+    plain: plain,
+    dayStr: dayStr
+  };
+
+  // ---------- すすみぐあいの バー（教材の 一覧で つかう） ----------
+  // bars：[{ label:'なぞる', n:12, color:'#6f9fcb' }]、total：ぜんぶの かず、next：「つぎは ここから」の もじ
+  var PCSS = '.ku-prog{display:flex;flex-direction:column;gap:6px;margin:0 0 12px;padding:10px 14px;background:var(--card,#fffdf7);' +
+    'border:3px solid var(--card-border,#e2dccf);border-radius:18px;color:var(--text,#3d3a35)}' +
+    '.ku-prog-row{display:flex;align-items:center;gap:10px;font-size:clamp(15px,1.8vw,18px);font-weight:700}' +
+    '.ku-prog-label{flex:none;min-width:6.5em}' +
+    '.ku-prog-bar{position:relative;flex:1;height:18px;background:#ece6d8;border-radius:999px;overflow:hidden}' +
+    '.ku-prog-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--c,#6fb26a)}' +
+    '.ku-prog-n{flex:none;min-width:4.5em;text-align:right}' +
+    '.ku-prog-next{margin:0;font-size:clamp(15px,1.8vw,18px);color:var(--muted,#7a746a)}' +
+    '.ku-prog-next b{color:var(--text,#3d3a35);font-size:1.3em}' +
+    '.ku-next-tag{position:absolute;top:-10px;left:50%;transform:translateX(-50%);padding:0 8px;font-size:13px;font-weight:700;line-height:1.5;' +
+    'color:#fff;background:#d9614f;border-radius:999px;white-space:nowrap;pointer-events:none;z-index:1}' +
+    '.is-next{box-shadow:0 0 0 4px #f0b6aa !important}';
+  function progStyle() {
+    if (document.getElementById('ku-prog-style')) return;
+    var st = document.createElement('style');
+    st.id = 'ku-prog-style';
+    st.textContent = PCSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function progressHtml(bars, total, next) {
+    progStyle();
+    return bars.map(function (b) {
+      var pct = total ? Math.round(100 * b.n / total) : 0;
+      return '<div class="ku-prog-row"><span class="ku-prog-label">' + esc(b.label) + '</span>' +
+        '<span class="ku-prog-bar" role="img" aria-label="' + esc(b.label) + ' ' + total + 'の うち ' + b.n + '"><i style="width:' + pct + '%;--c:' + (b.color || '#6fb26a') + '"></i></span>' +
+        '<span class="ku-prog-n">' + b.n + ' / ' + total + '</span></div>';
+    }).join('') + (next ? '<p class="ku-prog-next">つぎは ここから：<b>' + esc(next) + '</b></p>' :
+      (bars.length && bars[bars.length - 1].n >= total && total ? '<p class="ku-prog-next"><b>ぜんぶ できたね！</b></p>' : ''));
+  }
+
   // ---------- かわった ときに しらせる ----------
   var listeners = [];
   function onChange(fn) { listeners.push(fn); }
@@ -1237,11 +1358,14 @@
         var same = ids.join(',') === currentIds().join(',');
         commit(ids, page);
         if (!same) setTimeout(function () { global.location.reload(); }, 300);
-      }
+        else if (first) rec.touch(page);
+      },
+      onCancel: function () { if (first) rec.touch(page); }
     });
   }
   if (page && who !== 'none') {
     applyPref(curIds[0]);
+    if (!needAsk) rec.touch(page);
     var boot = function () {
       mountChip({ corner: corner, ids: currentIds, onHold: function () { askSwitch(false); } });
       if (needAsk) askSwitch(true);
@@ -1287,6 +1411,9 @@
   // いまの 人の 保存（教材は これを localStorage の かわりに つかう）
   Object.defineProperty(api, 'store', { get: function () { return storeFor(currentIds()[0]); } });
   api.editPref = editPref;
+  api.rec = rec;
+  api.progressHtml = progressHtml;
+  api.progStyle = progStyle;
   api.readPref = readPref;
   global.KUser = api;
   // 教材の プログラムは localStorage の かわりに これを つかう（いまの 人の 保存）
