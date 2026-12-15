@@ -79,6 +79,16 @@
     gatan: function (t) {
       [0, 0.13, 0.42, 0.55].forEach(function (d, i) { tone(t + d, i % 2 ? 150 : 190, 0.07, 0.1, 'triangle', null, 90); click(t + d, 0.06); });
     },
+    // SL の きてき：ポッポー（2つの 音を かさねて すこし ゆらす）
+    poppo: function (t) {
+      [[0, 0.16], [0.24, 0.7]].forEach(function (w) {
+        tone(t + w[0], 466, 0.09, w[1], 'sawtooth', null, 440);
+        tone(t + w[0], 587, 0.07, w[1], 'sawtooth', null, 560);
+        tone(t + w[0], 698, 0.05, w[1], 'triangle', null, 670);
+      });
+    },
+    // 路面電車の ベル：チンチン
+    chin: function (t) { bell(t, 1568, 0.12); bell(t + 0.22, 1568, 0.12); },
     // 出た目：ポン
     roll: function (t) { bell(t, 880, 0.12); },
     // 1ます すすむ：コトン（すこしずつ 高く）

@@ -206,8 +206,12 @@ body.is-playing .title { font-size: clamp(22px, 2.6vw, 30px); }
 .mt-snow { fill: #fbfaf4; }
 .lake { fill: #b9d5e6; stroke: #98bcd2; stroke-width: 3; }
 .rail-off { fill: none; stroke: #c9c1ad; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1 11; }
-.rail { fill: none; stroke: #857c6f; stroke-width: 12; stroke-linecap: round; }
-.rail-tie { fill: none; stroke: #fbf8ef; stroke-width: 4; stroke-dasharray: 9 9; }
+.rail-bed { fill: none; stroke: #cfc6b4; stroke-width: 26; stroke-linecap: round; }
+.rail-tie { fill: none; stroke: #8a6a4a; stroke-width: 4.5; stroke-linecap: butt; }
+.rail { fill: none; stroke: #5d5a55; stroke-width: 2.6; stroke-linejoin: round; }
+.pt-bg { fill: #fffdf7; stroke: #d0443a; stroke-width: 3.5; }
+.pt-rail { fill: none; stroke: #3d3a35; stroke-width: 2.4; stroke-linecap: round; }
+.pt-tie { stroke: #8a6a4a; stroke-width: 2; }
 .sq circle { fill: #fffdf7; stroke: #3d3a35; stroke-width: 3; }
 .sq.k-fwd1 circle, .sq.k-fwd2 circle, .sq.k-fwd3 circle { fill: #bfe0b0; }
 .sq.k-back1 circle, .sq.k-back2 circle { fill: #f4c6bf; }
@@ -336,6 +340,7 @@ body.is-playing .title { font-size: clamp(22px, 2.6vw, 30px); }
   animation: bannerin 0.5s ease both;
 }
 .banner-token { width: clamp(120px, 20vh, 180px); height: clamp(120px, 20vh, 180px); }
+.banner-train { width: clamp(260px, 44vh, 400px); height: auto; aspect-ratio: 2 / 1; overflow: visible; }
 .banner .cpu-tag { font-size: 0.4em; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
@@ -840,3 +845,52 @@ body.is-3d .map { visibility: hidden; }
 .who-user { cursor: default; }
 .who-user .umark-big { width: 46px; height: 46px; }
 .who-note { flex-basis: 100%; margin: 4px 0 0; font-size: 15px; color: var(--muted); text-align: center; }
+
+/* ---------- でんしゃを えらぶ ---------- */
+.tr-pick {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  padding: 14px;
+  background: rgba(40, 36, 30, 0.45);
+}
+.tr-card {
+  display: flex; flex-direction: column; gap: 12px;
+  width: min(1100px, 100%); max-height: 100%;
+  padding: 16px clamp(12px, 2vw, 24px);
+  background: var(--bg);
+  border: 4px solid var(--card-border);
+  border-radius: 28px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.tr-title { display: flex; align-items: center; gap: 14px; margin: 0; font-size: clamp(24px, 3vw, 32px); font-weight: 700; line-height: 1.3; }
+.tr-title span { flex: 1 1 auto; }
+.tr-title small { font-size: 0.8em; color: var(--muted); }
+.tr-title .token { width: 64px; height: 64px; flex: none; }
+.tr-list {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(8px, 1.4vw, 14px);
+  overflow-y: auto; min-height: 0; padding: 4px;
+}
+.tr-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+  padding: 18px 6px 10px;
+  font: inherit; color: var(--text);
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 20px;
+  box-shadow: 0 4px 0 #d9d2c3;
+  cursor: pointer;
+}
+.tr-btn[aria-pressed="true"] { background: var(--active); border-color: var(--active-border); border-width: 6px; padding: 15px 3px 7px; }
+.tr-btn:active { transform: scale(0.98); }
+.tr-btn:focus-visible { outline: 4px solid var(--active-border); outline-offset: 2px; }
+.tr-pic { width: 100%; height: auto; aspect-ratio: 2 / 1; overflow: visible; display: block; }
+.tr-name { font-size: clamp(17px, 2vw, 22px); font-weight: 700; line-height: 1.25; text-align: center; }
+.tr-row { display: flex; justify-content: space-between; gap: 12px; }
+.tr-back { min-height: 70px; min-width: 180px; font-size: clamp(22px, 2.6vw, 28px); }
+.tr-go { min-height: 76px; }
+@media (orientation: portrait), (max-width: 700px) {
+  .tr-list { grid-template-columns: repeat(2, 1fr); }
+}
+/* でんしゃの 絵（よこ長）を メッセージに 出す とき */
+.msg-pic svg.tr-side { overflow: visible; }
+.msg-pic:has(svg.tr-side) { width: min(56vh, 60vw); height: min(28vh, 30vw); }

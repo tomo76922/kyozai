@@ -140,19 +140,19 @@
     return texOf(c);
   }
 
-  function faceTexture(i) {
+  function faceTexture(i, drv) {
     var c = canvas(256, 256), ctx = c.getContext('2d');
     var a = A.ANIMALS[i];
     var tex = texOf(c);
     function draw(img) {
       ctx.clearRect(0, 0, 256, 256);
-      ctx.fillStyle = a.light; ctx.strokeStyle = a.fill; ctx.lineWidth = 16;
+      ctx.fillStyle = drv ? '#fffdf7' : a.light; ctx.strokeStyle = a.fill; ctx.lineWidth = 16;
       ctx.beginPath(); ctx.arc(128, 128, 116, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (img) ctx.drawImage(img, 18, 14, 220, 220);
       tex.needsUpdate = true;
     }
     draw(null);
-    svgImage(a.face).then(draw);
+    svgImage(drv || a.face).then(draw);
     return tex;
   }
 
@@ -362,6 +362,46 @@
       sqMeshes[id] = g;
     });
 
+    // 分かれ道・合流の 駅の ポイント：てんてつき と まるい ひょうじ
+    (function () {
+      var outs = {}, ins = {};
+      board.lines.forEach(function (l) {
+        var cv = l.curve;
+        (outs[l.from] = outs[l.from] || []).push({ x: cv.c.x - cv.a.x, y: cv.c.y - cv.a.y });
+        (ins[l.to] = ins[l.to] || []).push({ x: cv.c.x - cv.b.x, y: cv.c.y - cv.b.y });
+      });
+      var boxM = mat('#6f6a62'), inkM = mat(INK), white = mat('#fffdf7'), red = mat('#d0443a');
+      [outs, ins].forEach(function (grp) {
+        Object.keys(grp).forEach(function (k) {
+          var ds = grp[k], st = M.STATIONS[k];
+          if (ds.length < 2 || !st) return;
+          var u = ds.slice(0, 2).map(function (d) { var m = Math.hypot(d.x, d.y) || 1; return { x: d.x / m, y: d.y / m }; });
+          var bx = u[0].x + u[1].x, by = u[0].y + u[1].y, bm = Math.hypot(bx, by);
+          if (bm < 0.2) { bx = -u[0].y; by = u[0].x; bm = 1; }
+          bx /= bm; by /= bm;
+          // マスや 線路に かさならない ところを さがす（分かれる むきの まわり）
+          var sx = wx(st.x), sz = wz(st.y), base0 = Math.atan2(by, bx), at = null;
+          for (var tries = 0; tries < 24 && !at; tries++) {
+            var dist = 4.2 + (tries % 3) * 0.9, an = base0 + Math.ceil(tries / 6) * 0.45 * ((tries >> 1) % 2 ? -1 : 1) * (tries ? 1 : 0);
+            var cx = sx + Math.cos(an) * dist, cz = sz + Math.sin(an) * dist;
+            if (busy.every(function (o) { return Math.hypot(o.x - cx, o.z - cz) > o.r + 0.9; })) at = { x: cx, z: cz };
+          }
+          if (!at) at = { x: sx + bx * 4.4, z: sz + by * 4.4 };
+          var g = new T.Group();
+          g.position.set(at.x, 0, at.z);
+          g.rotation.y = Math.atan2(at.x - sx, at.z - sz);
+          var base = new T.Mesh(new T.BoxGeometry(1.1, 0.5, 0.8), boxM); base.position.y = 0.3; g.add(base);
+          var lever = new T.Mesh(new T.BoxGeometry(0.12, 0.9, 0.12), inkM); lever.position.set(0.3, 0.85, 0); lever.rotation.z = -0.5; g.add(lever);
+          var pole = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 1.6, 6), inkM); pole.position.set(-0.3, 1.2, 0); g.add(pole);
+          var rim = new T.Mesh(new T.CylinderGeometry(0.74, 0.74, 0.08, 18), red); rim.rotation.x = Math.PI / 2; rim.position.set(-0.3, 2.1, 0); g.add(rim);
+          var disc = new T.Mesh(new T.CylinderGeometry(0.58, 0.58, 0.12, 18), white); disc.rotation.x = Math.PI / 2; disc.position.set(-0.3, 2.1, 0); g.add(disc);
+          var bar = new T.Mesh(new T.BoxGeometry(0.7, 0.16, 0.16), red); bar.position.set(-0.3, 2.1, 0); g.add(bar);
+          if (kirei) g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+          scene.add(g);
+          busy.push({ x: g.position.x, z: g.position.z, r: 1.4 });
+        });
+      });
+    })();
     // 駅：ホーム・駅舎・名産品の 看板
     var r0 = rng(7);
     var signs = [];
@@ -581,29 +621,77 @@
     var ringGeo = new T.RingGeometry(2.6, 3.3, 36); ringGeo.rotateX(-Math.PI / 2);
     var wheelGeo = new T.CylinderGeometry(0.42, 0.42, 0.3, 10); wheelGeo.rotateZ(Math.PI / 2);
     var pinGeo = new T.ConeGeometry(0.8, 1.5, 8); pinGeo.rotateX(Math.PI);
+    function bx3(parent, w, h, d, m, x, y, z) {
+      var o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x || 0, y || 0, z || 0); parent.add(o); return o;
+    }
     function makeTrain(pl, idx) {
       var a = A.ANIMALS[pl.animal];
+      var TRS = global.SugoTrains;
+      var t = TRS ? TRS.get(pl.train) : null;
       var g = new T.Group();       // 位置と むき
       var body = new T.Group();    // はずむ ところ
       g.add(body);
-      var col = mat(a.fill), light = mat(a.light), dark = mat(INK), win = mat('#cfe7f2');
-      var box = new T.Mesh(new T.BoxGeometry(2.1, 1.5, 3.8), col); box.position.y = 1.35; body.add(box);
-      var roof = new T.Mesh(new T.BoxGeometry(2.2, 0.3, 3.9), light); roof.position.y = 2.25; body.add(roof);
-      var band = new T.Mesh(new T.BoxGeometry(2.16, 0.55, 2.4), win); band.position.set(0, 1.6, -0.45); body.add(band);
-      var front = new T.Mesh(new T.BoxGeometry(1.7, 0.7, 0.08), win); front.position.set(0, 1.65, 1.92); body.add(front);
-      var skirt = new T.Mesh(new T.BoxGeometry(2.0, 0.35, 3.6), dark); skirt.position.y = 0.55; body.add(skirt);
-      // パンタグラフ
-      var pan = new T.Mesh(new T.BoxGeometry(1.2, 0.08, 0.08), dark); pan.position.set(0, 2.85, -0.6); body.add(pan);
-      var pan2 = new T.Mesh(new T.BoxGeometry(0.08, 0.6, 0.08), dark); pan2.position.set(0, 2.6, -0.6); pan2.rotation.x = 0.5; body.add(pan2);
-      [[-1, -1.2], [1, -1.2], [-1, 1.2], [1, 1.2]].forEach(function (w) {
+      var dark = mat(INK), win = mat(t ? t.win : '#cfe7f2');
+      var kind = t ? t.kind : 'emu';
+      var wheelsAt = [[-1, -1.2], [1, -1.2], [-1, 1.2], [1, 1.2]];
+      var faceY = 3.2, faceZ = 1.1;
+      if (kind === 'sl') {
+        var bk = mat(t.body), rd = mat(t.band1);
+        var boiler = new T.Mesh(new T.CylinderGeometry(0.85, 0.85, 2.6, 16), bk); boiler.rotation.x = Math.PI / 2; boiler.position.set(0, 1.55, 0.6); body.add(boiler);
+        bx3(body, 2.0, 2.0, 1.4, bk, 0, 1.6, -1.2);              // うんてんしつ
+        bx3(body, 2.3, 0.25, 1.7, dark, 0, 2.7, -1.2);           // やね
+        bx3(body, 0.9, 0.6, 0.06, win, 0, 2.0, -0.48);           // まど
+        var chim = new T.Mesh(new T.CylinderGeometry(0.3, 0.24, 0.9, 10), bk); chim.position.set(0, 2.6, 1.5); body.add(chim);
+        var dome = new T.Mesh(new T.SphereGeometry(0.42, 10, 8), bk); dome.position.set(0, 2.35, 0.5); body.add(dome);
+        bx3(body, 2.0, 0.3, 3.8, rd, 0, 0.7, 0);                  // あかい だいしゃ
+        wheelsAt = [[-1, -1.3], [1, -1.3], [-1, 0], [1, 0], [-1, 1.2], [1, 1.2]];
+        var smoke = new T.Mesh(new T.SphereGeometry(0.45, 8, 6), mat('#fffdf7')); smoke.position.set(0, 3.3, 1.6); body.add(smoke);
+        faceY = 3.8; faceZ = -1.2;
+      } else if (kind === 'trolley') {
+        var tb = mat(t.body), rf = mat(t.roof);
+        bx3(body, 2.1, 0.9, 3.8, tb, 0, 1.0, 0);
+        bx3(body, 2.16, 0.18, 3.86, mat(t.band1), 0, 1.4, 0);
+        bx3(body, 2.2, 0.16, 3.9, rf, 0, 2.6, 0);                 // やね
+        [[-1, -1.8], [1, -1.8], [-1, 0], [1, 0], [-1, 1.8], [1, 1.8]].forEach(function (q) { bx3(body, 0.12, 1.2, 0.12, rf, q[0] * 1.0, 1.95, q[1]); });
+        faceY = 2.0; faceZ = 0.6;
+      } else {
+        var cb = mat(t ? t.body : a.fill), r1 = mat(t ? t.band1 : a.light), r2 = mat(t ? t.band2 : a.light), roof = mat(t ? t.roof : a.light);
+        var tram = kind === 'tram';
+        bx3(body, 2.1, 1.5, 3.8, cb, 0, tram ? 1.15 : 1.35, 0);
+        bx3(body, 2.2, 0.3, 3.9, roof, 0, tram ? 2.05 : 2.25, 0);
+        if (t && t.winBand) bx3(body, 2.14, 0.6, 3.6, mat(t.winBand), 0, 1.6, 0);
+        bx3(body, 2.16, 0.55, 2.4, win, 0, tram ? 1.45 : 1.6, -0.45);
+        bx3(body, 1.7, 0.7, 0.08, win, 0, tram ? 1.5 : 1.65, 1.92);
+        bx3(body, 2.14, 0.16, 3.84, r1, 0, tram ? 0.82 : 1.0, 0);
+        bx3(body, 2.14, 0.12, 3.84, r2, 0, tram ? 0.68 : 0.86, 0);
+        if (kind === 'express') {
+          // とっきゅうの はな
+          var nose = new T.Mesh(new T.CylinderGeometry(0.01, 1.05, 1.2, 4, 1), cb);
+          nose.rotation.x = Math.PI / 2; nose.rotation.y = Math.PI / 4; nose.scale.set(1, 1, 0.75); nose.position.set(0, 1.2, 2.5); body.add(nose);
+        }
+        if (!tram) bx3(body, 2.0, 0.35, 3.6, dark, 0, 0.55, 0);
+        if (kind === 'dc') {
+          bx3(body, 0.2, 0.5, 0.2, dark, 0.5, 2.6, -1.2);        // けむりだし
+        } else {
+          bx3(body, 1.2, 0.08, 0.08, dark, 0, tram ? 2.65 : 2.85, -0.6);
+          var pan2 = bx3(body, 0.08, 0.6, 0.08, dark, 0, tram ? 2.4 : 2.6, -0.6); pan2.rotation.x = 0.5;
+        }
+        if (t && t.battery) {
+          bx3(body, 0.9, 0.36, 0.05, mat('#fffdf7'), 1.08, 1.2, 0.6);
+          bx3(body, 0.5, 0.24, 0.05, r1, 1.1, 1.2, 0.5);
+        }
+        if (tram) { faceY = 2.9; wheelsAt = [[-1, -1.3], [1, -1.3], [-1, 1.3], [1, 1.3]]; }
+      }
+      wheelsAt.forEach(function (w) {
         var wh = new T.Mesh(wheelGeo, dark); wh.position.set(w[0] * 0.95, 0.45, w[1]); body.add(wh);
       });
       // ライト
-      var lamp = new T.Mesh(new T.BoxGeometry(0.35, 0.22, 0.06), mat('#fff3b0')); lamp.position.set(0, 0.95, 1.93); body.add(lamp);
+      bx3(body, 0.35, 0.22, 0.06, mat('#fff3b0'), 0, 0.95, kind === 'sl' ? 2.0 : kind === 'express' ? 2.9 : 1.93);
       // 運転士（いつも カメラの ほうを むく）
-      var face = new T.Sprite(new T.SpriteMaterial({ map: faceTexture(pl.animal) }));
+      var drv = opts && opts.driver ? opts.driver(pl) : null;
+      var face = new T.Sprite(new T.SpriteMaterial({ map: faceTexture(pl.animal, drv) }));
       face.scale.set(2.1, 2.1, 1);
-      face.position.set(0, 3.2, 1.1);
+      face.position.set(0, faceY, faceZ);
       body.add(face);
       if (kirei) body.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
       var blob = new T.Mesh(blobGeo, blobMat); blob.position.y = 0.36; g.add(blob);
