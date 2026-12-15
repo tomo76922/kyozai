@@ -302,7 +302,9 @@
   }
 
   // ---------- メニュー：data-lock の ついた リンクを おすと きく ----------
-  function bindMenu() {
+  // opt.go(a, href)：パスワードが あった あとに よぶ（なければ そのまま ひらく）
+  function bindMenu(opt) {
+    opt = opt || {};
     clearUnlock();
     // 「もどる」で メニューに もどった とき（ページが そのまま もどる とき）も けす
     global.addEventListener('pageshow', clearUnlock);
@@ -316,7 +318,7 @@
       ask({
         title: 'パスワードを いれてね',
         sub: name ? '「' + name + '」を ひらきます' : '',
-        onOk: function () { unlock(id); global.location.href = href; }
+        onOk: function () { unlock(id); if (opt.go) opt.go(a, href); else global.location.href = href; }
       });
     });
   }
