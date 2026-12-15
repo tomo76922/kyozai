@@ -50,8 +50,8 @@
   }
 
   // ---------- ほぞん（この iPad の中だけ） ----------
-  function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
-  function writeJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function readJSON(key) { try { return JSON.parse((global.kyozaiStore || localStorage).getItem(key) || 'null'); } catch (e) { return null; } }
+  function writeJSON(key, v) { try { (global.kyozaiStore || localStorage).setItem(key, JSON.stringify(v)); return true; } catch (e) { return false; } }
 
   function loadSettings() {
     var d = readJSON(SETTINGS_KEY) || {};
@@ -686,10 +686,10 @@
   }
   // ---------- しゃしん（この iPad の なかだけに ほぞん。どこにも おくらない） ----------
   function loadPhoto() {
-    try { var d = localStorage.getItem(PHOTO_KEY); return d && d.indexOf('data:image/') === 0 ? d : null; } catch (e) { return null; }
+    try { var d = (global.kyozaiStore || localStorage).getItem(PHOTO_KEY); return d && d.indexOf('data:image/') === 0 ? d : null; } catch (e) { return null; }
   }
-  function savePhoto(d) { try { localStorage.setItem(PHOTO_KEY, d); return true; } catch (e) { return false; } }
-  function removePhoto() { try { localStorage.removeItem(PHOTO_KEY); } catch (e) {} }
+  function savePhoto(d) { try { (global.kyozaiStore || localStorage).setItem(PHOTO_KEY, d); return true; } catch (e) { return false; } }
+  function removePhoto() { try { (global.kyozaiStore || localStorage).removeItem(PHOTO_KEY); } catch (e) {} }
   // いま つかう キャラクター（しゃしんが ない ときは ひよこ）
   function currentChara() {
     var k = loadSettings().chara;

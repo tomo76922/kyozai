@@ -142,7 +142,7 @@
   var thinBtn = document.getElementById('thinBtn');
   var thickBtn = document.getElementById('thickBtn');
   var thick = false;
-  try { thick = localStorage.getItem('nazori-thick') === '1'; } catch (e) {}
+  try { thick = kyozaiStore.getItem('nazori-thick') === '1'; } catch (e) {}
 
   function inkWidth() { return thick ? 8 : 5; }
   function guideWidth() { return thick ? 14 : 11; }
@@ -151,7 +151,7 @@
     thick = on;
     thinBtn.setAttribute('aria-pressed', String(!on));
     thickBtn.setAttribute('aria-pressed', String(on));
-    try { localStorage.setItem('nazori-thick', on ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('nazori-thick', on ? '1' : '0'); } catch (e) {}
     applyWidths();
   }
   thinBtn.addEventListener('click', function () { setThick(false); });
@@ -159,10 +159,10 @@
 
   // ---------- なぞれた もじ（この iPad の中に保存） ----------
   var doneSet = {};
-  try { doneSet = JSON.parse(localStorage.getItem('nazori-done') || '{}') || {}; } catch (e) { doneSet = {}; }
+  try { doneSet = JSON.parse(kyozaiStore.getItem('nazori-done') || '{}') || {}; } catch (e) { doneSet = {}; }
   function markDone(ch) {
     doneSet[ch] = 1;
-    try { localStorage.setItem('nazori-done', JSON.stringify(doneSet)); } catch (e) {}
+    try { kyozaiStore.setItem('nazori-done', JSON.stringify(doneSet)); } catch (e) {}
   }
 
   // ---------- いちらん ----------
@@ -227,7 +227,7 @@
     }
     listView.setAttribute('aria-labelledby', tab.id);
     setName = tab.dataset.set;
-    try { localStorage.setItem('nazori-set', setName); } catch (e) {}
+    try { kyozaiStore.setItem('nazori-set', setName); } catch (e) {}
     showList();
   }
 
@@ -721,8 +721,8 @@
   var autoNext = true;
   var waitSec = WAIT_DEFAULT;
   try {
-    autoNext = localStorage.getItem('nazori-auto') !== '0';
-    var w = Math.round(Number(localStorage.getItem('nazori-wait')) || WAIT_DEFAULT);
+    autoNext = kyozaiStore.getItem('nazori-auto') !== '0';
+    var w = Math.round(Number(kyozaiStore.getItem('nazori-wait')) || WAIT_DEFAULT);
     waitSec = (w >= WAIT_MIN && w <= WAIT_MAX) ? w : WAIT_DEFAULT;
   } catch (e) {}
 
@@ -797,14 +797,14 @@
       var b = e.target.closest('[data-auto]');
       if (!b) return;
       autoNext = b.dataset.auto === '1';
-      try { localStorage.setItem('nazori-auto', autoNext ? '1' : '0'); } catch (err) {}
+      try { kyozaiStore.setItem('nazori-auto', autoNext ? '1' : '0'); } catch (err) {}
       render();
     });
     waitBox.addEventListener('click', function (e) {
       var b = e.target.closest('[data-s]');
       if (!b) return;
       waitSec = Number(b.dataset.s);
-      try { localStorage.setItem('nazori-wait', String(waitSec)); } catch (err) {}
+      try { kyozaiStore.setItem('nazori-wait', String(waitSec)); } catch (err) {}
       render();
     });
     render();
@@ -994,7 +994,7 @@
   // ---------- はじめ ----------
   setThick(thick);
   var savedSet = 'hira';
-  try { savedSet = localStorage.getItem('nazori-set') || 'hira'; } catch (e) {}
+  try { savedSet = kyozaiStore.getItem('nazori-set') || 'hira'; } catch (e) {}
   if (!SETS[savedSet]) savedSet = 'hira';
   var firstTab = tabs.filter(function (t) { return t.dataset.set === savedSet; })[0] || tabs[0];
   selectTab(firstTab);

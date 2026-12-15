@@ -25,8 +25,8 @@
   function $(id) { return document.getElementById(id); }
 
   // ---------- 保存（この iPad の中だけ） ----------
-  function load(key) { try { return localStorage.getItem('kisetsu-' + key); } catch (e) { return null; } }
-  function save(key, v) { try { localStorage.setItem('kisetsu-' + key, v); } catch (e) {} }
+  function load(key) { try { return kyozaiStore.getItem('kisetsu-' + key); } catch (e) { return null; } }
+  function save(key, v) { try { kyozaiStore.setItem('kisetsu-' + key, v); } catch (e) {} }
 
   var grade = Number(load('grade')) || 0;     // 0 は まだ選んでいない
   var furi = load('furi') === '1';

@@ -48,7 +48,7 @@
   var jaVoice = null;
   var slow = false;
 
-  try { slow = localStorage.getItem('kazu-slow') === '1'; } catch (e) {}
+  try { slow = kyozaiStore.getItem('kazu-slow') === '1'; } catch (e) {}
   speedBtn.setAttribute('aria-pressed', String(slow));
 
   function pickVoice() {
@@ -108,7 +108,7 @@
   speedBtn.addEventListener('click', function () {
     slow = !slow;
     speedBtn.setAttribute('aria-pressed', String(slow));
-    try { localStorage.setItem('kazu-slow', slow ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('kazu-slow', slow ? '1' : '0'); } catch (e) {}
   });
 
   // 音（せいかいの 音など）は 共通の部品（shared/mondai.js）で 鳴らす
@@ -212,7 +212,7 @@
   var solved = false;
   var sayTimer = null;   // 「せいかい」を読み上げるまでの まち時間
 
-  try { if (localStorage.getItem('kazu-range') === '10') maxN = 10; } catch (e) {}
+  try { if (kyozaiStore.getItem('kazu-range') === '10') maxN = 10; } catch (e) {}
 
   buildNums(quizNums, 'num-quiz');
 
@@ -261,7 +261,7 @@
     rangeBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.max) === n));
     });
-    try { localStorage.setItem('kazu-range', String(n)); } catch (e) {}
+    try { kyozaiStore.setItem('kazu-range', String(n)); } catch (e) {}
     quiz.start();
   }
 
@@ -316,7 +316,7 @@
     clearTimeout(sayTimer);
     quiz.stop();
     window.scrollTo(0, 0);
-    try { localStorage.setItem('kazu-tab', tab.id); } catch (e) {}
+    try { kyozaiStore.setItem('kazu-tab', tab.id); } catch (e) {}
   }
 
   tabs.forEach(function (t, i) {
@@ -330,7 +330,7 @@
   });
 
   try {
-    var saved = document.getElementById(localStorage.getItem('kazu-tab') || '');
+    var saved = document.getElementById(kyozaiStore.getItem('kazu-tab') || '');
     if (saved && saved.classList.contains('tab')) selectTab(saved);
   } catch (e) {}
 

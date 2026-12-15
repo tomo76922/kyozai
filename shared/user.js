@@ -407,6 +407,8 @@
     '.ku-ani[aria-pressed="true"]{border-color:var(--text,#3d3a35);background:var(--active,#f6e7c8);box-shadow:0 0 0 4px var(--active-border,#c9a96b)}',
     '.ku-ani:disabled{opacity:.3;cursor:default}',
     '.ku-ani:disabled::after{content:"";position:absolute;inset:8px;background:linear-gradient(45deg,transparent 46%,#a8413a 46%,#a8413a 54%,transparent 54%)}',
+    '.ku-opt{min-width:120px}',
+    '.ku-opt[aria-pressed="true"]{background:var(--active,#f6e7c8);border-color:var(--text,#3d3a35);box-shadow:0 0 0 3px var(--active-border,#c9a96b)}',
     '.ku-msg{margin:0;min-height:1.4em;font-size:18px;font-weight:700;color:#a8413a;text-align:center}',
     // すみの しるし
     '.ku-corner{position:fixed;z-index:60;display:flex;align-items:center;gap:4px;padding:4px 10px 4px 4px;font:inherit;font-size:16px;font-weight:700;',
@@ -838,6 +840,7 @@
             '<button type="button" class="ku-ibtn" data-up="' + u.id + '" aria-label="' + esc(initials(u.i)) + 'を うえへ"' + (k === 0 ? ' disabled' : '') + '>▲</button>' +
             '<button type="button" class="ku-ibtn" data-down="' + u.id + '" aria-label="' + esc(initials(u.i)) + 'を したへ"' + (k === data.list.length - 1 ? ' disabled' : '') + '>▼</button>' +
             '<button type="button" class="ku-ibtn" data-edit="' + u.id + '">かえる</button>' +
+            '<button type="button" class="ku-ibtn" data-pref="' + u.id + '">せってい</button>' +
             '<button type="button" class="ku-ibtn ku-ibtn-del" data-del="' + u.id + '">けす</button>' +
           '</div>';
         }).join('');
@@ -859,6 +862,7 @@
       if (t.dataset.up) { move(t.dataset.up, -1); render(); return; }
       if (t.dataset.down) { move(t.dataset.down, 1); render(); return; }
       if (t.dataset.edit) { edit({ user: t.dataset.edit, onDone: render }); return; }
+      if (t.dataset.pref) { editPref({ user: t.dataset.pref }); return; }
       if (t.dataset.del) {
         var id = t.dataset.del;
         confirmBox({
@@ -922,6 +926,180 @@
       });
     });
     return ov;
+  }
+
+  // ---------- ユーザーごとの せってい（よみあげの はやさ・おとの おおきさ・もじの おおきさ） ----------
+  var PREF_KEY = 'kyozai-user-pref-v1';
+  var PREF_OPTS = {
+    rate: { name: 'よみあげの はやさ', list: [['slow', 'ゆっくり', 0.8], ['normal', 'ふつう', 1], ['fast', 'はやい', 1.2]] },
+    vol: { name: 'おとの おおきさ', list: [['small', 'ちいさい', 0.35], ['normal', 'ふつう', 1], ['big', 'おおきい', 1.7]] },
+    text: { name: 'もじの おおきさ', list: [['normal', 'ふつう', 1], ['big', 'おおきい', 1.18]] }
+  };
+  function readPref(id) {
+    var p = { rate: 'normal', vol: 'normal', text: 'normal' };
+    var d = null;
+    try { d = JSON.parse(storeFor(id).getItem(PREF_KEY) || 'null'); } catch (e) {}
+    if (d) Object.keys(PREF_OPTS).forEach(function (k) {
+      if (PREF_OPTS[k].list.some(function (o) { return o[0] === d[k]; })) p[k] = d[k];
+    });
+    return p;
+  }
+  function writePref(id, p) { storeFor(id).setItem(PREF_KEY, JSON.stringify(p)); }
+  function prefValue(p, k) {
+    var l = PREF_OPTS[k].list;
+    for (var i = 0; i < l.length; i++) if (l[i][0] === p[k]) return l[i][2];
+    return 1;
+  }
+  // opt: { user, onClose }
+  function editPref(opt) {
+    var id = opt.user;
+    var p = readPref(id);
+    var rows = Object.keys(PREF_OPTS).map(function (k) {
+      return '<p class="ku-h">' + PREF_OPTS[k].name + '</p><div class="ku-row" role="group" aria-label="' + PREF_OPTS[k].name + '">' +
+        PREF_OPTS[k].list.map(function (o) {
+          return '<button type="button" class="ku-btn ku-opt" data-k="' + k + '" data-v="' + o[0] + '">' + o[1] + '</button>';
+        }).join('') + '</div>';
+    }).join('');
+    var ov = overlay(
+      '<div class="ku-panel ku-narrow">' +
+        '<p class="ku-title"><span style="display:inline-flex;align-items:center;gap:10px">' + markSvg(id).replace('class="ku-mark"', 'class="ku-mark" style="width:1.5em;height:1.5em"') + esc(label(id)) + ' の せってい</span></p>' +
+        rows +
+        '<p class="ku-sub" style="font-size:15px">きょうざいの なかの せってい（こえ・め の せってい、「ゆっくり」など）も、ひとりずつ べつに おぼえます。</p>' +
+        '<div class="ku-row"><button type="button" class="ku-btn ku-go" data-act="close">とじる</button>' +
+        '<button type="button" class="ku-btn" data-act="try">ためしに よみあげる</button></div>' +
+      '</div>', label(id) + ' の せってい', close);
+    function render() {
+      Array.prototype.forEach.call(ov.el.querySelectorAll('.ku-opt'), function (b) {
+        b.setAttribute('aria-pressed', String(p[b.dataset.k] === b.dataset.v));
+      });
+    }
+    function close() { ov.close(); if (opt.onClose) opt.onClose(); }
+    ov.el.addEventListener('click', function (e) {
+      var t = e.target.closest('button');
+      if (!t) return;
+      if (t.dataset.act === 'close') { close(); return; }
+      if (t.dataset.act === 'try') {
+        var sy = global.speechSynthesis;
+        if (!sy || !global.SpeechSynthesisUtterance) return;
+        try {
+          sy.cancel();
+          var u = new SpeechSynthesisUtterance('こんにちは。この はやさで よみあげます');
+          u.lang = 'ja-JP';
+          u.rate = prefValue(p, 'rate');
+          u.volume = Math.min(1, prefValue(p, 'vol'));
+          origSpeak ? origSpeak.call(sy, u) : sy.speak(u);
+        } catch (err) {}
+        return;
+      }
+      if (t.dataset.k) {
+        p[t.dataset.k] = t.dataset.v;
+        writePref(id, p);
+        render();
+      }
+    });
+    render();
+    return ov;
+  }
+
+  // 教材の ページで、いまの 人の せっていを つかう
+  var origSpeak = null;
+  function applyPref(id) {
+    var p = readPref(id);
+    var rate = prefValue(p, 'rate'), vol = prefValue(p, 'vol'), text = prefValue(p, 'text');
+    // よみあげ：はやさと おおきさを かける
+    var sy = global.speechSynthesis;
+    if (sy && (rate !== 1 || vol !== 1) && !origSpeak) {
+      origSpeak = sy.speak;
+      try {
+        sy.speak = function (u) {
+          try {
+            if (u && !u.__ku) {
+              u.__ku = true;
+              u.rate = Math.max(0.1, Math.min(10, (u.rate || 1) * rate));
+              u.volume = Math.max(0, Math.min(1, (u.volume === undefined ? 1 : u.volume) * vol));
+            }
+          } catch (e) {}
+          return origSpeak.call(sy, u);
+        };
+      } catch (e) {}
+    }
+    // こうかおん・おんがく（Web Audio）：スピーカーの てまえに おおきさの つまみを いれる
+    if (vol !== 1 && global.AudioNode && global.AudioNode.prototype && !AudioNode.prototype.__kuConnect) {
+      var orig = AudioNode.prototype.connect;
+      AudioNode.prototype.__kuConnect = orig;
+      var masters = typeof WeakMap === 'function' ? new WeakMap() : null;
+      AudioNode.prototype.connect = function (dest) {
+        try {
+          var ctx = this.context;
+          if (masters && ctx && dest === ctx.destination && !this.__kuMaster) {
+            var m = masters.get(ctx);
+            if (!m) {
+              m = ctx.createGain();
+              m.__kuMaster = true;
+              m.gain.value = vol;
+              orig.call(m, ctx.destination);
+              masters.set(ctx, m);
+            }
+            var args = Array.prototype.slice.call(arguments);
+            args[0] = m;
+            return orig.apply(this, args);
+          }
+        } catch (e) {}
+        return orig.apply(this, arguments);
+      };
+    }
+    // もじの おおきさ：もじの ある ところだけ すこし 大きく する（わくの 大きさは かえない）
+    if (text !== 1) {
+      var scaleTree = function (root) {
+        var els = [];
+        var walk = function (el) {
+          if (!el || el.nodeType !== 1) return;
+          var tag = el.tagName;
+          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'svg' || tag === 'SVG' || tag === 'CANVAS' || tag === 'svg:svg') return;
+          if (el.closest && (el.closest('svg') || el.closest('.ku-wrap') || el.closest('.ku-corner'))) return;
+          if (!el.hasAttribute('data-ku-fs')) {
+            for (var n = el.firstChild; n; n = n.nextSibling) {
+              if (n.nodeType === 3 && /\S/.test(n.nodeValue)) { els.push(el); break; }
+            }
+          }
+          for (var c = el.firstElementChild; c; c = c.nextElementSibling) walk(c);
+        };
+        walk(root);
+        // さきに ぜんぶ はかって から かえる（2かい 大きく ならないように）
+        var sizes = els.map(function (el) {
+          var cs = global.getComputedStyle(el);
+          var par = el.parentElement;
+          var inherited = par && par.hasAttribute('data-ku-fs') && global.getComputedStyle(par).fontSize === cs.fontSize;
+          return inherited ? 0 : parseFloat(cs.fontSize);
+        });
+        els.forEach(function (el, i) {
+          el.setAttribute('data-ku-fs', '');
+          if (sizes[i]) el.style.fontSize = (sizes[i] * text).toFixed(1) + 'px';
+        });
+      };
+      var startScale = function () {
+        scaleTree(document.body);
+        if (global.MutationObserver) {
+          var pend = [], timer = 0;
+          new MutationObserver(function (list) {
+            list.forEach(function (m) {
+              for (var i = 0; i < m.addedNodes.length; i++) {
+                var n = m.addedNodes[i];
+                if (n.nodeType === 1) pend.push(n);
+                else if (n.nodeType === 3 && m.target && m.target.nodeType === 1 && !m.target.hasAttribute('data-ku-fs')) pend.push(m.target);
+              }
+            });
+            if (!timer) timer = setTimeout(function () {
+              timer = 0;
+              var l = pend; pend = [];
+              l.forEach(function (n) { if (n.isConnected) scaleTree(n); });
+            }, 0);
+          }).observe(document.body, { childList: true, subtree: true });
+        }
+      };
+      if (document.readyState === 'complete') startScale();
+      else global.addEventListener('load', startScale);
+    }
   }
 
   // ---------- かわった ときに しらせる ----------
@@ -1063,6 +1241,7 @@
     });
   }
   if (page && who !== 'none') {
+    applyPref(curIds[0]);
     var boot = function () {
       mountChip({ corner: corner, ids: currentIds, onHold: function () { askSwitch(false); } });
       if (needAsk) askSwitch(true);
@@ -1107,5 +1286,9 @@
   };
   // いまの 人の 保存（教材は これを localStorage の かわりに つかう）
   Object.defineProperty(api, 'store', { get: function () { return storeFor(currentIds()[0]); } });
+  api.editPref = editPref;
+  api.readPref = readPref;
   global.KUser = api;
+  // 教材の プログラムは localStorage の かわりに これを つかう（いまの 人の 保存）
+  global.kyozaiStore = storeFor(currentIds()[0]);
 })(window);

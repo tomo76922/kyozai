@@ -132,7 +132,7 @@
 
   function loadProgress() {
     var raw = null;
-    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { canSave = false; }
+    try { raw = kyozaiStore.getItem(STORE_KEY); } catch (e) { canSave = false; }
     if (!raw) return;
     try {
       var p = JSON.parse(raw);
@@ -151,7 +151,7 @@
 
   function saveProgress() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(progress));
+      kyozaiStore.setItem(STORE_KEY, JSON.stringify(progress));
       canSave = true;
     } catch (e) { canSave = false; }
   }
@@ -165,7 +165,7 @@
   var jaVoice = null;
   var slow = false;
 
-  try { slow = localStorage.getItem('okane-slow') === '1'; } catch (e) {}
+  try { slow = kyozaiStore.getItem('okane-slow') === '1'; } catch (e) {}
   speedBtn.setAttribute('aria-pressed', String(slow));
 
   function pickVoice() {
@@ -210,7 +210,7 @@
   speedBtn.addEventListener('click', function () {
     slow = !slow;
     speedBtn.setAttribute('aria-pressed', String(slow));
-    try { localStorage.setItem('okane-slow', slow ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('okane-slow', slow ? '1' : '0'); } catch (e) {}
   });
 
   // ---------- 音（音のファイルは使わず、その場で作る） ----------

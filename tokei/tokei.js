@@ -114,7 +114,7 @@
   var jaVoice = null;
   var slow = false;
 
-  try { slow = localStorage.getItem('tokei-slow') === '1'; } catch (e) {}
+  try { slow = kyozaiStore.getItem('tokei-slow') === '1'; } catch (e) {}
   speedBtn.setAttribute('aria-pressed', String(slow));
 
   function pickVoice() {
@@ -159,7 +159,7 @@
   speedBtn.addEventListener('click', function () {
     slow = !slow;
     speedBtn.setAttribute('aria-pressed', String(slow));
-    try { localStorage.setItem('tokei-slow', slow ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('tokei-slow', slow ? '1' : '0'); } catch (e) {}
   });
 
   // 音（せいかいの 音など）は 共通の部品（shared/mondai.js）で 鳴らす
@@ -177,12 +177,12 @@
   var step = 1;             // ながい はりが とまる 間かく（1ぷんずつ / 10ぷんずつ）
 
   try {
-    var savedTime = Number(localStorage.getItem('tokei-time'));
-    if (localStorage.getItem('tokei-time') !== null && savedTime >= 0 && savedTime < 720) {
+    var savedTime = Number(kyozaiStore.getItem('tokei-time'));
+    if (kyozaiStore.getItem('tokei-time') !== null && savedTime >= 0 && savedTime < 720) {
       total = Math.round(savedTime);
     }
-    show = localStorage.getItem('tokei-show') !== '0';
-    step = localStorage.getItem('tokei-step') === '10' ? 10 : 1;
+    show = kyozaiStore.getItem('tokei-show') !== '0';
+    step = kyozaiStore.getItem('tokei-step') === '10' ? 10 : 1;
   } catch (e) {}
 
   // step ごとの いちに ぴったり あわせる
@@ -200,7 +200,7 @@
     showBtn.setAttribute('aria-pressed', String(on));
     showBtn.textContent = on ? 'じこくを かくす' : 'じこくを みせる';
     moveText.classList.toggle('is-off', !on);
-    try { localStorage.setItem('tokei-show', on ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('tokei-show', on ? '1' : '0'); } catch (e) {}
   }
 
   showBtn.addEventListener('click', function () { setShow(!show); });
@@ -212,10 +212,10 @@
     stepBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.step) === n));
     });
-    try { localStorage.setItem('tokei-step', String(n)); } catch (e) {}
+    try { kyozaiStore.setItem('tokei-step', String(n)); } catch (e) {}
     total = snap(total);
     renderMove();
-    try { localStorage.setItem('tokei-time', String(total)); } catch (e) {}
+    try { kyozaiStore.setItem('tokei-time', String(total)); } catch (e) {}
   }
   stepBtns.forEach(function (b) {
     b.addEventListener('click', function () { setStep(Number(b.dataset.step)); });
@@ -261,7 +261,7 @@
     moveSvg.classList.remove('is-drag');
     total = snap(total);  // 1分（10ぷんずつの ときは 10分）の ところに ぴったり あわせる
     renderMove();
-    try { localStorage.setItem('tokei-time', String(total)); } catch (err) {}
+    try { kyozaiStore.setItem('tokei-time', String(total)); } catch (err) {}
     var t = split(total);
     speak(timeRead(t.h, t.m, false));
   }
@@ -299,13 +299,13 @@
   var sayTimer = null;
 
   try {
-    var lvSaved = localStorage.getItem('tokei-lv');
+    var lvSaved = kyozaiStore.getItem('tokei-lv');
     var lv = Number(lvSaved);
     if (lvSaved === null) {
       // まえの 版の きろく（0 ちょうど / 1 ちょうど・はん / 2 5ふんごと / 3 1ぷんごと）を うつす
-      var old = Number(localStorage.getItem('tokei-level'));
+      var old = Number(kyozaiStore.getItem('tokei-level'));
       lv = [0, 1, 3, 4][old] || 0;
-      localStorage.removeItem('tokei-level');
+      kyozaiStore.removeItem('tokei-level');
     }
     if (lv >= 0 && lv <= 4) level = Math.floor(lv);
   } catch (e) {}
@@ -416,7 +416,7 @@
     levelBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.level) === n));
     });
-    try { localStorage.setItem('tokei-lv', String(n)); } catch (e) {}
+    try { kyozaiStore.setItem('tokei-lv', String(n)); } catch (e) {}
     quiz.start();
   }
 
@@ -470,7 +470,7 @@
     clearTimeout(sayTimer);
     quiz.stop();
     window.scrollTo(0, 0);
-    try { localStorage.setItem('tokei-tab', tab.id); } catch (e) {}
+    try { kyozaiStore.setItem('tokei-tab', tab.id); } catch (e) {}
   }
 
   tabs.forEach(function (t, i) {
@@ -484,7 +484,7 @@
   });
 
   try {
-    var saved = document.getElementById(localStorage.getItem('tokei-tab') || '');
+    var saved = document.getElementById(kyozaiStore.getItem('tokei-tab') || '');
     if (saved && saved.classList.contains('tab')) selectTab(saved);
   } catch (e) {}
 

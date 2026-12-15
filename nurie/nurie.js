@@ -39,7 +39,7 @@
   var canSave = true;
   (function load() {
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
       if (d) {
         if (Array.isArray(d.works)) rec.works = d.works.filter(function (w) { return w && ART.get(w.pic) && Array.isArray(w.fills); });
         if (d.how === 'eye') rec.how = 'eye';
@@ -54,12 +54,12 @@
         }
         if (d.sound === false) rec.sound = false;
       }
-      localStorage.setItem(STORE_KEY + '-t', '1');
-      localStorage.removeItem(STORE_KEY + '-t');
+      kyozaiStore.setItem(STORE_KEY + '-t', '1');
+      kyozaiStore.removeItem(STORE_KEY + '-t');
     } catch (e) { canSave = false; }
   })();
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(rec)); return true; } catch (e) { return false; }
+    try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(rec)); return true; } catch (e) { return false; }
   }
 
   // ---------- 音（その場で 作る） ----------

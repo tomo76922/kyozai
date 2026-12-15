@@ -30,19 +30,19 @@
   }
   (function load() {
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
       if (d && d.sound === false) rec.sound = false;
       if (d && Array.isArray(d.works)) {
         rec.works = d.works.filter(function (w) { return w && ART.scene(w.scene); }).map(function (w) {
           return { id: String(w.id), scene: w.scene, items: cleanItems(w.items), t: +w.t || Date.now() };
         });
       }
-      localStorage.setItem(STORE_KEY + '-t', '1');
-      localStorage.removeItem(STORE_KEY + '-t');
+      kyozaiStore.setItem(STORE_KEY + '-t', '1');
+      kyozaiStore.removeItem(STORE_KEY + '-t');
     } catch (e) { canSave = false; }
   })();
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(rec)); return true; } catch (e) { return false; }
+    try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(rec)); return true; } catch (e) { return false; }
   }
 
   // ---------- 音（その場で 作る） ----------

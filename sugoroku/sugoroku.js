@@ -23,7 +23,7 @@
   var pref = { sound: true, bgm: true, players: 2, cpus: 0, koe: false, me: false, meSec: 5, meShow: true, turnSec: 3, stopSec: 5, meDwell: 2, view: '2d', q: 'futsu', start: 'utsunomiya', goal: 'nikko' };
   (function () {
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
       if (!d) return;
       if (typeof d.sound === 'boolean') pref.sound = d.sound;
       if (typeof d.bgm === 'boolean') pref.bgm = d.bgm;
@@ -43,7 +43,13 @@
     } catch (e) {}
   })();
   function savePref() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(pref)); } catch (e) {}
+    try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(pref)); } catch (e) {}
+  }
+  // あそぶ 人（shared/user.js の「だれが あそぶ？」で えらんだ じゅんばん）。えらんで いれば 人数は それに あわせる
+  var KP = window.KUser ? KUser.players() : [];
+  if (KP.length) {
+    pref.players = Math.min(4, KP.length);
+    pref.cpus = Math.min(pref.cpus, 4 - pref.players);
   }
   SND.setSound(pref.sound);
 
@@ -122,7 +128,9 @@
 
   // ---------- コマ・人 ----------
   function who(p) { return A.ANIMALS[p.animal]; }
-  function whoText(p) { return who(p).color + 'の ' + who(p).name; }
+  function whoText(p) { return p.uid && window.KUser && KUser.get(p.uid) ? KUser.label(p.uid) : who(p).color + 'の ' + who(p).name; }
+  // その人の しるし（ユーザーの いろと どうぶつ）
+  function umark(p) { return p.uid && window.KUser && KUser.get(p.uid) ? KUser.markSvg(p.uid, 'umark') : ''; }
   var CPU_MARK = '<svg class="cpu-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="#fffdf7" stroke="#3d3a35" stroke-width="2.2"/><path d="M9 20h6M12 16v4" stroke="#3d3a35" stroke-width="2.2" stroke-linecap="round"/><circle cx="9" cy="10" r="1.6" fill="#3d3a35"/><circle cx="15" cy="10" r="1.6" fill="#3d3a35"/></svg>';
   function token(p, cls) {
     var a = who(p);
@@ -150,6 +158,14 @@
   var cpusEl = $('cpus');
   function renderWhos() {
     var h = '';
+    if (KP.length) {
+      // 「だれが あそぶ？」で えらんだ 人を ならべる（かえる ときは 左下の しるしを ながおし）
+      whosEl.innerHTML = KP.slice(0, 4).map(function (u, i) {
+        return '<span class="choice who who-user" aria-label="' + (i + 1) + 'ばん ' + esc(KUser.sayLabel(u.id)) + '">' +
+          '<span class="who-pics">' + KUser.markSvg(u.id, 'umark-big') + token({ animal: i }, 'mini') + '</span>' +
+          '<span class="choice-name">' + (i + 1) + '. ' + esc(KUser.label(u.id)) + '</span></span>';
+      }).join('') + '<p class="who-note">ひとを かえる ときは、ひだりしたの しるしを ながく おしてね</p>';
+    } else {
     for (var n = 1; n <= 4; n++) {
       var pics = '';
       for (var i = 0; i < n; i++) pics += token({ animal: i }, 'mini');
@@ -157,6 +173,7 @@
         '<span class="who-pics">' + pics + '</span><span class="choice-name">' + n + 'にん</span></button>';
     }
     whosEl.innerHTML = h;
+    }
     // コンピュータ（あわせて 4つまで）
     h = '';
     for (var c = 0; c <= 3; c++) {
@@ -171,7 +188,7 @@
     $('howMe').setAttribute('aria-pressed', String(pref.me));
   }
   whosEl.addEventListener('click', function (e) {
-    var b = e.target.closest('.who');
+    var b = e.target.closest('button.who');
     if (!b) return;
     pref.players = Number(b.getAttribute('data-n'));
     pref.cpus = Math.min(pref.cpus, 4 - pref.players);
@@ -217,16 +234,16 @@
     var d = {
       v: 1, start: G.board.start, goal: G.board.goal, turn: G.turn, finished: G.finished, koe: G.koe, me: G.me,
       players: G.players.map(function (p) {
-        return { animal: p.animal, cpu: !!p.cpu, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
+        return { animal: p.animal, cpu: !!p.cpu, uid: p.uid || null, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
       })
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) {}
+    try { kyozaiStore.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) {}
   }
-  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+  function clearSave() { try { kyozaiStore.removeItem(SAVE_KEY); } catch (e) {} }
   // 読みこんで、いまの ばんで つかえるか たしかめる（教材が 新しく なって マスが かわった ときは つかわない）
   function loadSave() {
     try {
-      var d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      var d = JSON.parse(kyozaiStore.getItem(SAVE_KEY) || 'null');
       if (!d || d.v !== 1 || !M.STATIONS[d.start] || !M.STATIONS[d.goal] || !Array.isArray(d.players) || !d.players.length || d.players.length > 4) return null;
       var board = M.build(d.start, d.goal);
       if (board.start !== d.start || board.goal !== d.goal) return null;
@@ -238,6 +255,9 @@
         }
         return A.ANIMALS[p.animal] && Array.isArray(p.stamps) && p.stamps.every(function (k) { return !!M.STATIONS[k]; });
       });
+      // えらんだ 人が ちがう ときは つづきに しない
+      var humans = d.players.filter(function (p) { return !p.cpu; }).map(function (p) { return p.uid || ''; }).join(',');
+      if (KP.length && humans !== KP.slice(0, 4).map(function (u) { return u.id; }).join(',')) return null;
       if (!ok || !(d.turn >= 0 && d.turn < d.players.length) || d.players.every(function (p) { return p.done; })) return null;
       d.board = board;
       return d;
@@ -648,7 +668,7 @@
     plistEl.innerHTML = G.players.map(function (q, i) {
       return '<li class="pl' + (i === G.turn && !G.over ? ' is-turn' : '') + (q.done ? ' is-done' : '') + '" style="--pc:' + who(q).fill + ';--pl:' + who(q).light + '">' +
         token(q) +
-        '<span class="pl-main"><b class="pl-name">' + esc(whoText(q)) + cpuTag(q) + '</b>' +
+        '<span class="pl-main"><b class="pl-name">' + umark(q) + esc(whoText(q)) + cpuTag(q) + '</b>' +
         '<span class="pl-where">' + esc(placeText(q)) + '</span></span>' +
         (q.rest ? '<span class="pl-tag">やすみ</span>' : '') +
         '<span class="pl-stamp" aria-label="スタンプ ' + q.stamps.length + 'こ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>' + q.stamps.length + '</span>' +
@@ -713,7 +733,7 @@
   async function showBanner(p) {
     var g = G;
     var a = who(p);
-    bannerEl.innerHTML = token(p, 'banner-token') + '<span class="banner-t">' + esc(whoText(p)) + 'の ばん</span>' + cpuTag(p);
+    bannerEl.innerHTML = token(p, 'banner-token') + '<span class="banner-t">' + umark(p) + esc(whoText(p)) + 'の ばん</span>' + cpuTag(p);
     bannerEl.style.setProperty('--pc', a.fill);
     bannerEl.style.setProperty('--pl', a.light);
     bannerLayer.classList.remove('is-out');
@@ -1305,14 +1325,14 @@
     if (sv) {
       board = sv.board;
       players = sv.players.map(function (q) {
-        return { animal: q.animal, cpu: !!q.cpu, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
+        return { animal: q.animal, cpu: !!q.cpu, uid: q.uid || null, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
       });
       turn = sv.turn; finished = sv.finished | 0;
     } else {
       board = M.build(pref.start, pref.goal);
       players = [];
       for (var i = 0; i < pref.players + pref.cpus; i++) {
-        players.push({ animal: i, cpu: i >= pref.players, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
+        players.push({ animal: i, cpu: i >= pref.players, uid: i < pref.players && KP[i] ? KP[i].id : null, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
       }
     }
     G = { board: board, players: players, turn: turn, finished: finished, over: false, koe: pref.koe && !!koe && koe.isRunning(), me: pref.me && !!eye && eye.isRunning() };

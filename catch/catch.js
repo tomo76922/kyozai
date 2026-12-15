@@ -66,7 +66,7 @@
 
   (function load() {
     var raw = null;
-    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { canSave = false; }
+    try { raw = kyozaiStore.getItem(STORE_KEY); } catch (e) { canSave = false; }
     if (!raw) return;
     try {
       var d = JSON.parse(raw);
@@ -98,7 +98,7 @@
 
   function save() {
     if (!canSave) return;
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) { canSave = false; }
+    try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) { canSave = false; }
   }
 
   function today() {

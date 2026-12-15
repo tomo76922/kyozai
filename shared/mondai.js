@@ -41,13 +41,13 @@
   // ---------- まつ 時間（せってい） ----------
   function getWait() {
     var v = WAIT_DEFAULT;
-    try { v = Number(localStorage.getItem(WAIT_KEY)) || WAIT_DEFAULT; } catch (e) {}
+    try { v = Number((global.kyozaiStore || localStorage).getItem(WAIT_KEY)) || WAIT_DEFAULT; } catch (e) {}
     v = Math.round(v);
     if (v < WAIT_MIN || v > WAIT_MAX) v = WAIT_DEFAULT;
     return v;
   }
   function setWait(v) {
-    try { localStorage.setItem(WAIT_KEY, String(v)); } catch (e) {}
+    try { (global.kyozaiStore || localStorage).setItem(WAIT_KEY, String(v)); } catch (e) {}
   }
 
   // ---------- 音（音の ファイルは つかわず、その場で 作る） ----------

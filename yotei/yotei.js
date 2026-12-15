@@ -206,7 +206,7 @@
 
   function load() {
     var raw = null;
-    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { canSave = false; }
+    try { raw = kyozaiStore.getItem(STORE_KEY); } catch (e) { canSave = false; }
     if (raw) {
       try {
         var list = JSON.parse(raw);
@@ -233,7 +233,7 @@
 
   function save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(items));
+      kyozaiStore.setItem(STORE_KEY, JSON.stringify(items));
       canSave = true;
     } catch (e) {
       canSave = false;
@@ -255,7 +255,7 @@
   var jaVoice = null;
   var slow = false;
 
-  try { slow = localStorage.getItem('yotei-slow') === '1'; } catch (e) {}
+  try { slow = kyozaiStore.getItem('yotei-slow') === '1'; } catch (e) {}
   speedBtn.setAttribute('aria-pressed', String(slow));
 
   function pickVoice() {
@@ -293,7 +293,7 @@
   speedBtn.addEventListener('click', function () {
     slow = !slow;
     speedBtn.setAttribute('aria-pressed', String(slow));
-    try { localStorage.setItem('yotei-slow', slow ? '1' : '0'); } catch (e) {}
+    try { kyozaiStore.setItem('yotei-slow', slow ? '1' : '0'); } catch (e) {}
   });
 
   // ---------- 子どもが見る ボード ----------
