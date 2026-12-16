@@ -94,6 +94,8 @@
   <main class="play" id="play" hidden>
     <div class="map-wrap" id="mapWrap">
       <svg class="map" id="map" viewBox="0 0 960 1100" role="img" aria-label="とちぎけんの ちず"></svg>
+      <!-- 左上の 小さい 全体マップ（タップで 少しの あいだ 大きく なる） -->
+      <button type="button" class="mini" id="miniMap" aria-label="ぜんたいの ちず" aria-expanded="false"><svg id="miniSvg" viewBox="0 0 960 1100" aria-hidden="true"></svg></button>
       <!-- 3 サイコロを ふる ボタン（地図の みぎした） -->
       <div class="roll-area" id="rollArea" hidden>
         <button type="button" class="roll-btn" id="rollBtn">
@@ -132,6 +134,7 @@
   <!-- 4〜6 サイコロ（みぎしたで まわって、まんなかへ ころがる。どこを タップ しても とまる） -->
   <div class="die-layer" id="dieLayer" hidden>
     <div class="die" id="die"><div class="die-spin" id="dieSpin"><div class="die-face" id="dieFace"></div></div></div>
+    <div class="die" id="die2" hidden><div class="die-spin" id="die2Spin"><div class="die-face" id="die2Face"></div></div></div>
     <p class="die-hint" id="dieHint">タップで とめる</p>
     <p class="die-num" id="dieNum" hidden></p>
   </div>
@@ -155,6 +158,8 @@
       </div>
       <div class="book-tabs" id="bookTabs" role="tablist"></div>
       <div class="book-grid" id="bookGrid"></div>
+      <h3 class="book-sub">のった しんかんせん</h3>
+      <div class="book-shin" id="bookShin"></div>
     </div>
   </div>
 

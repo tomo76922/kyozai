@@ -17,7 +17,7 @@
   var T = null;   // THREE
   var FONT = '"Hiragino Maru Gothic ProN", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif';
   var INK = '#3d3a35';
-  var KIND_COLOR = { normal: '#fffdf7', fwd1: '#bfe0b0', fwd2: '#bfe0b0', fwd3: '#bfe0b0', back1: '#f4c6bf', back2: '#f4c6bf', again: '#c7dcf2', rest: '#eedfb8' };
+  var KIND_COLOR = { normal: '#fffdf7', fwd1: '#bfe0b0', fwd2: '#bfe0b0', fwd3: '#bfe0b0', back1: '#f4c6bf', back2: '#f4c6bf', again: '#c7dcf2', rest: '#eedfb8', shin: '#dff3ff' };
   var WAY_COLOR = { l: '#8a6fc4', r: '#e08a2e' };
   var ROOFS = ['#d9776a', '#6f95c9', '#7fae6a', '#c99a4e', '#b58ac4'];
 
@@ -89,6 +89,16 @@
       ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(64, 64, 8, 0, Math.PI * 2); ctx.fill();
     } else if (kind === 'rest') {
       ctx.font = 'italic 800 56px ' + FONT; ctx.fillText('zz', 64, 66);
+    } else if (kind === 'shin') {
+      // しんかんせんの はな（よこから）
+      ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(14, 84); ctx.lineTo(14, 52); ctx.quadraticCurveTo(14, 42, 24, 42); ctx.lineTo(62, 42);
+      ctx.bezierCurveTo(92, 42, 110, 62, 116, 84); ctx.closePath();
+      ctx.fillStyle = '#fbfbf8'; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.fillStyle = '#2f9bd6'; ctx.fillRect(0, 36, 128, 26); ctx.fillStyle = '#f2c230'; ctx.fillRect(0, 62, 128, 6); ctx.restore();
+      ctx.stroke();
+      ctx.fillStyle = '#2c3440'; ctx.beginPath(); ctx.moveTo(66, 47); ctx.quadraticCurveTo(84, 48, 92, 60); ctx.lineTo(66, 60); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#7a746a'; ctx.fillRect(10, 90, 110, 6);
     } else if (K && K.short) {
       ctx.font = '800 62px ' + FONT; ctx.fillText(K.short, 64, 68);
     }
@@ -400,7 +410,7 @@
     }
 
     // マス
-    var sqMeshes = {};
+    var sqMeshes = {}, shinHalos = [];
     var kindTex = {};
     var discGeo = new T.CylinderGeometry(1.55, 1.55, 0.4, karui ? 12 : 20);
     var rimGeo = new T.CylinderGeometry(1.8, 1.8, 0.3, karui ? 12 : 20);
@@ -414,9 +424,17 @@
       g.position.set(wx(s.x), 0, wz(s.y));
       var rim = new T.Mesh(rimGeo, mat(INK)); rim.position.y = 0.15; g.add(rim);
       var disc = new T.Mesh(discGeo, mat(KIND_COLOR[s.kind])); disc.position.y = 0.3; g.add(disc);
+      if (s.kind === 'shin') {
+        // しんかんせん マス：大きめで、水色の 光る わ
+        disc.scale.set(1.25, 1, 1.25); rim.scale.set(1.25, 1, 1.25);
+        var halo = new T.Mesh(new T.RingGeometry(2.4, 3.0, 32), new T.MeshBasicMaterial({ color: '#2f9bd6', transparent: true, opacity: 0.7, depthWrite: false }));
+        halo.rotation.x = -Math.PI / 2; halo.position.y = 0.12; g.add(halo);
+        shinHalos.push(halo);
+      }
       if (s.kind !== 'normal') {
         if (!kindTex[s.kind]) kindTex[s.kind] = new T.MeshLambertMaterial({ map: kindTexture(s.kind) });
         var top = new T.Mesh(topGeo, kindTex[s.kind]); top.position.y = 0.51; g.add(top);
+        if (s.kind === 'shin') top.scale.set(1.25, 1, 1.25);
       }
       if (kirei) disc.castShadow = rim.receiveShadow = true;
       scene.add(g);
@@ -748,7 +766,7 @@
     function makeTrain(pl, idx) {
       var a = A.ANIMALS[pl.animal];
       var TRS = global.SugoTrains;
-      var t = TRS ? TRS.get(pl.train) : null;
+      var t = TRS ? TRS.get(pl.shin || pl.train) : null;
       var g = new T.Group();       // 位置と むき
       var body = new T.Group();    // はずむ ところ
       g.add(body);
@@ -768,6 +786,22 @@
         wheelsAt = [[-1, -1.3], [1, -1.3], [-1, 0], [1, 0], [-1, 1.2], [1, 1.2]];
         var smoke = new T.Mesh(new T.SphereGeometry(0.45, 8, 6), mat('#fffdf7')); smoke.position.set(0, 3.3, 1.6); body.add(smoke);
         faceY = 3.8; faceZ = -1.2;
+      } else if (kind === 'shin') {
+        // しんかんせん：上と 下の 色・おび・ながい はな
+        var top3 = mat(t.top), low3 = mat(t.low), band3 = mat(t.band), dk = mat(t.win);
+        bx3(body, 2.1, 0.9, 3.6, low3, 0, 0.95, -0.4);
+        bx3(body, 2.1, 0.22, 3.6, band3, 0, 1.5, -0.4);
+        bx3(body, 2.1, 0.75, 3.6, top3, 0, 1.98, -0.4);
+        bx3(body, 2.14, 0.3, 3.0, dk, 0, 1.9, -0.6);                // まど
+        var nl = t.nose / 30;                                       // はなの ながさ
+        var noseG = new T.SphereGeometry(1.05, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+        var noseLow = new T.Mesh(noseG, low3); noseLow.rotation.x = Math.PI / 2; noseLow.scale.set(1, nl, 0.86); noseLow.position.set(0, 1.4, 1.4); body.add(noseLow);
+        var noseTop = new T.Mesh(noseG, top3); noseTop.rotation.x = Math.PI / 2; noseTop.scale.set(0.97, nl * 0.88, 0.8); noseTop.position.set(0, 1.62, 1.4); body.add(noseTop);
+        var cab = new T.Mesh(new T.SphereGeometry(0.5, 12, 8), dk); cab.scale.set(1.2, 0.55, 1.6); cab.position.set(0, 2.05, 1.6); body.add(cab);
+        bx3(body, 1.8, 0.35, 3.4, dark, 0, 0.55, -0.4);
+        bx3(body, 0.08, 0.5, 0.08, dark, 0, 2.6, -1.4);
+        faceY = 3.3; faceZ = -1.0;
+        wheelsAt = [[-1, -1.6], [1, -1.6], [-1, 0.9], [1, 0.9]];
       } else if (kind === 'trolley') {
         var tb = mat(t.body), rf = mat(t.roof);
         bx3(body, 2.1, 0.9, 3.8, tb, 0, 1.0, 0);
@@ -807,7 +841,7 @@
         var wh = new T.Mesh(wheelGeo, dark); wh.position.set(w[0] * 0.95, 0.45, w[1]); body.add(wh);
       });
       // ライト
-      bx3(body, 0.35, 0.22, 0.06, headM, 0, 0.95, kind === 'sl' ? 2.0 : kind === 'express' ? 2.9 : 1.93);
+      bx3(body, 0.35, 0.22, 0.06, headM, 0, kind === 'shin' ? 1.2 : 0.95, kind === 'sl' ? 2.0 : kind === 'express' ? 2.9 : kind === 'shin' ? 1.4 + t.nose / 30 * 0.95 : 1.93);
       // 運転士（いつも カメラの ほうを むく）
       var drv = opts && opts.driver ? opts.driver(pl) : null;
       var face = new T.Sprite(new T.SpriteMaterial({ map: faceTexture(pl.animal, drv) }));
@@ -823,7 +857,7 @@
       var pin = new T.Mesh(pinGeo, mat(a.fill)); pin.visible = false; g.add(pin);
       g.scale.setScalar(1.35);
       scene.add(g);
-      return { g: g, body: body, ring: ring, pin: pin, face: face, moving: false, pos: null, dir: 0, off: { x: 0, z: 0 }, offTo: { x: 0, z: 0 } };
+      return { key: pl.shin || pl.train, g: g, body: body, ring: ring, pin: pin, face: face, moving: false, pos: null, dir: 0, off: { x: 0, z: 0 }, offTo: { x: 0, z: 0 } };
     }
 
     // 線路の かたち
@@ -869,6 +903,16 @@
       pls.forEach(function (p) { var d = p.done ? 0 : toGoal[p.pos]; if (d !== undefined) left = Math.min(left, d); });
       eveTo = smooth(0.45, 0.92, 1 - left / startLeft);
       while (trains.length < pls.length) trains.push(makeTrain(pls[trains.length], trains.length));
+      // しんかんせんに なった・もどった ときは 作りなおす（場所と むきは そのまま）
+      pls.forEach(function (p, i) {
+        var old = trains[i];
+        if (old.key === (p.shin || p.train)) return;
+        var nt = makeTrain(p, i);
+        ['moving', 'pos', 'dir', 'dirTo', 'off', 'offTo', 'anim'].forEach(function (k) { nt[k] = old[k]; });
+        scene.remove(old.g);
+        old.g.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
+        trains[i] = nt;
+      });
       var bySq = {};
       pls.forEach(function (p, i) { (bySq[p.pos] = bySq[p.pos] || []).push(i); });
       pls.forEach(function (p, i) {
@@ -965,9 +1009,26 @@
       goal.follow = -1; goal.target = center.clone(); goal.dist = fullDist; goal.k = 2.0;
       return settle(ms);
     }
+    // すすむ むき（3マス 先までの むき。分かれ道は 2つの 道の あいだ）
+    var aheadV = { x: 0, z: 0 }, aheadCache = {};
+    function aheadOf(i) {
+      var p = players[i];
+      if (!p || p.done) return { x: 0, z: 0 };
+      if (aheadCache[p.pos]) return aheadCache[p.pos];
+      var s0 = board.squares[p.pos], pts = [];
+      s0.next.forEach(function (n) {
+        var id = n, k = 0;
+        while (id && k < 3) { var q = board.squares[id]; pts.push(q); if (!q.next.length) break; id = q.next[0]; k++; }
+      });
+      var x = 0, z = 0;
+      pts.forEach(function (q) { x += wx(q.x) - wx(s0.x); z += wz(q.y) - wz(s0.y); });
+      var m = Math.hypot(x, z);
+      return (aheadCache[p.pos] = m > 0.01 ? { x: x / m, z: z / m } : { x: 0, z: 0 });
+    }
     function follow(i, ms) {
       lookAt = null;
-      goal.follow = i; goal.dist = fullDist * 0.42; goal.k = 2.4;
+      if (goal.follow !== i) { var a0 = aheadOf(i); aheadV.x = a0.x; aheadV.z = a0.z; }
+      goal.follow = i; goal.dist = fullDist * 0.4; goal.k = 1.8;
       return settle(ms);
     }
     function settle(ms) {
@@ -1052,12 +1113,17 @@
         var sc = sg.board.scale.x + (to - sg.board.scale.x) * Math.min(1, dt * 6);
         sg.board.scale.setScalar(sc);
       });
+      shinHalos.forEach(function (h) { h.material.opacity = 0.45 + Math.sin(tAll * 3) * 0.3; });
       if (goalRing) goalRing.material.opacity = 0.35 + Math.sin(tAll * 2.2) * 0.25;
       wayMeshes.forEach(function (m) { m.material.opacity = 0.6 + Math.sin(tAll * 5) * 0.3; });
       // カメラ（やさしく おいかける）
       if (goal.follow >= 0 && trains[goal.follow]) {
-        var gp = trains[goal.follow].g.position;
-        goal.target.set(gp.x, 0, gp.z + 1);
+        // すすむ ほうの 先が 見える ように、電車を まんなかより すこし 手前に おく
+        var gp = trains[goal.follow].g.position, ah = aheadOf(goal.follow);
+        var kA = Math.min(1, dt * 2.5);
+        aheadV.x += (ah.x - aheadV.x) * kA; aheadV.z += (ah.z - aheadV.z) * kA;
+        var far = goal.dist * 0.12;
+        goal.target.set(gp.x + aheadV.x * far, 0, gp.z + 1 + aheadV.z * far * 1.3);
       }
       var f = 1 - Math.exp(-dt * goal.k);
       cam.target.lerp(goal.target, f);

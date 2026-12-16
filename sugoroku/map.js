@@ -86,7 +86,8 @@
     back1: { label: '1ます もどる',   short: '-1', say: 'いちます もどる',   move: -1 },
     back2: { label: '2ます もどる',   short: '-2', say: 'にます もどる',     move: -2 },
     again: { label: 'もういっかい サイコロ', short: '', say: 'もう いっかい サイコロを ふれるよ' },
-    rest:  { label: '1かい やすみ',   short: '', say: 'いっかい おやすみ' }
+    rest:  { label: '1かい やすみ',   short: '', say: 'いっかい おやすみ' },
+    shin:  { label: 'しんかんせん',   short: '', say: 'しんかんせんに なった！' }
   };
   // 出やすさ（ふつうの マスが いちばん 多い）
   var WEIGHTS = [['normal', 44], ['fwd1', 10], ['fwd2', 8], ['fwd3', 5], ['back1', 9], ['back2', 6], ['again', 9], ['rest', 6]];
@@ -309,6 +310,34 @@
     });
     return { start: S, goal: G, squares: squares, lines: lines, used: used, paths: paths };
   }
+  // しんかんせん マス：線路が 分かれた ところごとに、分かれた 先の「ふつう」の マスから 1つ えらぶ
+  // （ゲームを はじめる たびに かわる。ゴールに 近すぎる マスには しない）
+  function addShin(board, rand) {
+    rand = rand || Math.random;
+    var sq = board.squares, back = {}, toGoal = {};
+    Object.keys(sq).forEach(function (id) { sq[id].next.forEach(function (n) { (back[n] = back[n] || []).push(id); }); });
+    var q = [board.goal]; toGoal[board.goal] = 0;
+    while (q.length) { var c = q.shift(); (back[c] || []).forEach(function (b) { if (toGoal[b] === undefined) { toGoal[b] = toGoal[c] + 1; q.push(b); } }); }
+    var far = Math.max(6, Math.round((toGoal[board.start] || 20) * 0.3));
+    var picked = [];
+    Object.keys(sq).forEach(function (id) {
+      var f = sq[id];
+      if (f.next.length < 2) return;
+      var cand = [];
+      f.next.forEach(function (n) {
+        var k = 0;
+        while (n && sq[n].kind !== 'station' && k < 12) {
+          if (sq[n].kind === 'normal' && toGoal[n] >= far) cand.push(n);
+          n = sq[n].next[0]; k++;
+        }
+      });
+      if (!cand.length) return;
+      var c = cand[Math.floor(rand() * cand.length)];
+      sq[c].kind = 'shin';
+      picked.push(c);
+    });
+    return picked;
+  }
   function pick(rng) {
     var total = 0, i;
     for (i = 0; i < WEIGHTS.length; i++) total += WEIGHTS[i][1];
@@ -325,6 +354,7 @@
     DECOR: DECOR,
     KINDS: KINDS,
     curveOf: function (a, b) { return curveOf(STATIONS[a], STATIONS[b]); },
-    build: build
+    build: build,
+    addShin: addShin
   };
 })(window);
