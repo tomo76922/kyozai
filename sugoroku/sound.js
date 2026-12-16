@@ -66,7 +66,40 @@
     src.start(t);
   }
 
+  // かぜの 音（ノイズを フィルターで しぼって、高さを うごかす）
+  function whoosh(t, len, f0, f1, vol) {
+    var buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    var src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'bandpass'; f.Q.value = 1.6;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + len * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.buffer = buf; src.connect(f); f.connect(g); g.connect(master);
+    src.start(t);
+  }
+
   var FX = {
+    // しんかんせんに なる：キラキラと 上がる 音と、ヒューンと 走りぬける 音
+    shinUp: function (t) {
+      [523, 659, 784, 1047, 1319].forEach(function (f, i) { bell(t + i * 0.08, f, 0.09); });
+      whoosh(t + 0.35, 0.9, 400, 2600, 0.22);
+    },
+    // しんかんせんが 走る：ヒューン（1マスごとは 小さく）
+    shin: function (t) { whoosh(t, 0.7, 700, 2200, 0.16); tone(t, 880, 0.04, 0.5, 'sine', null, 1320); },
+    shinStep: function (t) { whoosh(t, 0.35, 900, 1800, 0.07); },
+    // レア！の ファンファーレ（パパパ パーン）
+    fanfare: function (t) {
+      var n = [[0, 523, 0.12], [0.14, 523, 0.12], [0.28, 523, 0.12], [0.42, 784, 0.55], [1.0, 659, 0.18], [1.2, 784, 0.18], [1.4, 1047, 0.9]];
+      n.forEach(function (x) {
+        tone(t + x[0], x[1], 0.07, x[2] + 0.1, 'square');
+        tone(t + x[0], x[1] * 2, 0.03, x[2] + 0.1, 'triangle');
+        tone(t + x[0], x[1] / 2, 0.05, x[2] + 0.1, 'triangle');
+      });
+      [1047, 1319, 1568, 2093].forEach(function (f, i) { bell(t + 1.45 + i * 0.07, f, 0.06); });
+    },
+    // もとの でんしゃに もどる
+    shinDown: function (t) { tone(t, 784, 0.07, 0.25, 'triangle'); tone(t + 0.15, 587, 0.07, 0.35, 'triangle'); },
     // サイコロを ころがす：コロコロ
     dice: function (t) { for (var i = 0; i < 9; i++) click(t + i * 0.08 + Math.random() * 0.02, 0.25 - i * 0.02); },
     // まわる サイコロ：小さな カラカラ

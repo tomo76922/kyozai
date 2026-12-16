@@ -13,6 +13,7 @@
   var STORE_KEY = 'sugoroku-v1';
   var SAVE_KEY = 'sugoroku-save-v1';   // とちゅうの ゲーム
   var NUM = ['', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく'];
+  var SUMS = ['', '', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう', 'じゅう', 'じゅういち', 'じゅうに'];
   var RANK = ['', 'いちばん', 'にばん', 'さんばん', 'よんばん'];
 
   // ---------- 保存（せってい） ----------
@@ -132,7 +133,8 @@
   var TR = window.SugoTrains;
   var TRAIN_KEY = 'sugoroku-train';
   function defTrain(i) { return TR.LIST[[0, 5, 3, 7, 1, 6, 4, 2][i % 8]].id; }
-  function trainOf(p) { return TR.get(p.train || defTrain(p.animal)); }
+  function trainOf(p) { return TR.get(p.shin || p.train || defTrain(p.animal)); }
+  function baseTrainOf(p) { return TR.get(p.train || defTrain(p.animal)); }
   // 運転士：ユーザーの どうぶつ（いない ときは コマの どうぶつ）
   function drvBody(p) {
     var u = p.uid && window.KUser ? KUser.get(p.uid) : null;
@@ -141,7 +143,7 @@
   }
   function trainSvg(p, cls) { return TR.side(trainOf(p).id, drvBody(p), who(p).fill, cls || 'tr-side'); }
   // はしりだす ときの 音（SL は ポッポー、路面電車は チンチン、ほかは ガタンゴトン）
-  function trainFx(p, first) { SND.fx(first ? trainOf(p).sound : 'gatan'); }
+  function trainFx(p, first) { SND.fx(first ? trainOf(p).sound : p.shin ? 'shinStep' : 'gatan'); }
   function whoText(p) { return p.uid && window.KUser && KUser.get(p.uid) ? KUser.label(p.uid) : who(p).color + 'の ' + who(p).name; }
   // その人の しるし（ユーザーの いろと どうぶつ）
   function umark(p) { return p.uid && window.KUser && KUser.get(p.uid) ? KUser.markSvg(p.uid, 'umark') : ''; }
@@ -323,8 +325,9 @@
     var d = {
       v: 1, start: G.board.start, goal: G.board.goal, turn: G.turn, finished: G.finished, koe: G.koe, me: G.me,
       players: G.players.map(function (p) {
-        return { animal: p.animal, train: trainOf(p).id, cpu: !!p.cpu, uid: p.uid || null, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
-      })
+        return { animal: p.animal, train: baseTrainOf(p).id, shin: p.shin || null, shinLog: (p.shinLog || []).slice(), cpu: !!p.cpu, uid: p.uid || null, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
+      }),
+      shin: Object.keys(G.board.squares).filter(function (id) { return G.board.squares[id].kind === 'shin'; })
     };
     try { kyozaiStore.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) {}
   }
@@ -348,6 +351,8 @@
       var humans = d.players.filter(function (p) { return !p.cpu; }).map(function (p) { return p.uid || ''; }).join(',');
       if (KP.length && humans !== KP.slice(0, 4).map(function (u) { return u.id; }).join(',')) return null;
       if (!ok || !(d.turn >= 0 && d.turn < d.players.length) || d.players.every(function (p) { return p.done; })) return null;
+      // しんかんせん マスを もどす
+      (Array.isArray(d.shin) ? d.shin : []).forEach(function (id) { var q = board.squares[id]; if (q && q.kind === 'normal') q.kind = 'shin'; });
       d.board = board;
       return d;
     } catch (e) { return null; }
@@ -650,8 +655,10 @@
     return { rails: L + R, ties: ties };
   }
   // 分かれ道・合流の 駅に ポイント（てんてつき）の しるし
+  var pointSpots = [];
   function pointsSvg(board) {
     var outs = {}, ins = {};
+    pointSpots = [];
     board.lines.forEach(function (l) {
       var cv = l.curve;
       (outs[l.from] = outs[l.from] || []).push({ x: cv.c.x - cv.a.x, y: cv.c.y - cv.a.y });
@@ -668,8 +675,22 @@
         if (bm < 0.2) { bx = -u[0].y; by = u[0].x; bm = 1; }
         bx /= bm; by /= bm;
         // 駅の ふちに ポイントの マーク（まっすぐの 線路から 1本 分かれる 形）
-        var R = 34, ang = Math.atan2(by, bx) * 180 / Math.PI + 90;
-        h += '<g class="pt-sign" transform="translate(' + f1(st.x + bx * (R + 6)) + ' ' + f1(st.y + by * (R + 6)) + ') rotate(' + f1(ang) + ')">' +
+        // マスや ほかの しるしに かさならない むきを さがす（分かれる むきから すこしずつ ずらす）
+        var R = 34, base = Math.atan2(by, bx), px = 0, py = 0, a0 = base;
+        var tries = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4];
+        for (var ti = 0; ti < tries.length; ti++) {
+          a0 = base + tries[ti];
+          px = st.x + Math.cos(a0) * (R + 18); py = st.y + Math.sin(a0) * (R + 18);
+          var clear = Object.keys(board.squares).every(function (id) {
+            var q = board.squares[id];
+            return q.kind === 'station' || Math.hypot(q.x - px, q.y - py) > (q.kind === 'shin' ? 27 : 18) + 15;
+          }) && pointSpots.every(function (c) { return Math.hypot(c.x - px, c.y - py) > 32; });
+          if (clear) break;
+          if (ti === tries.length - 1) { a0 = base; px = st.x + Math.cos(a0) * (R + 18); py = st.y + Math.sin(a0) * (R + 18); }
+        }
+        var ang = a0 * 180 / Math.PI + 90;
+        pointSpots.push({ x: px, y: py, r: 16 });
+        h += '<g class="pt-sign" transform="translate(' + f1(px) + ' ' + f1(py) + ') rotate(' + f1(ang) + ')">' +
           '<circle r="14" class="pt-bg"/>' +
           '<path d="M-9 6h12M-9 0h13M-9 -6h16" class="pt-tie"/>' +
           '<path d="M-6 9V-10M0 9V-10M-6 4Q-5 -5 6 -10M0 4Q1 -2 9 -6" class="pt-rail"/></g>';
@@ -682,8 +703,13 @@
     if (K.short) return '<text class="sq-t" y="1">' + K.short + '</text>';
     if (kind === 'again') return '<rect x="-8" y="-8" width="16" height="16" rx="4" fill="#fffdf7" stroke="#3d3a35" stroke-width="2.4"/><circle r="2.6" fill="#3d3a35"/>';
     if (kind === 'rest') return '<text class="sq-t sq-z" y="1">zz</text>';
+    if (kind === 'shin') return SHIN_ICON;
     return '';
   }
+  // しんかんせん マスの しるし（よこから 見た しんかんせんの はな）
+  var SHIN_ICON = '<g class="shin-ic"><path d="M-15 8 V-2 Q-15 -6 -11 -6 H-1 C7 -6 12 0 15 8 Z" fill="#fbfbf8" stroke="#3d3a35" stroke-width="2.2" stroke-linejoin="round"/>' +
+    '<path d="M-14.5 -1 H11.5 L13 2.5 H-14.5 Z" fill="#2f9bd6"/><path d="M-14.5 2.5 H13 L13.8 4.5 H-14.5 Z" fill="#f2c230"/>' +
+    '<path d="M0 -4.5 Q6 -4 8.5 -0.5 H0 Z" fill="#2c3440"/><path d="M-16 11 H16" stroke="#7a746a" stroke-width="2.4" stroke-linecap="round"/></g>';
   function drawMap(board) {
     var h = '';
     h += '<path class="pref" d="' + smoothPath(M.OUTLINE) + '"/>';
@@ -712,25 +738,29 @@
     Object.keys(board.squares).forEach(function (id) {
       var s = board.squares[id];
       if (s.kind === 'station') return;
+      if (s.kind === 'shin') {
+        // しんかんせん マス：大きめで、水色の 光る わ
+        h += '<g class="sq k-shin" data-id="' + esc(id) + '" transform="translate(' + s.x + ' ' + s.y + ')">' +
+          '<circle class="shin-halo" r="27"/><circle r="21"/><g transform="scale(1.1)">' + SHIN_ICON + '</g></g>';
+        return;
+      }
       h += '<g class="sq k-' + s.kind + '" data-id="' + esc(id) + '" transform="translate(' + s.x + ' ' + s.y + ')">' +
         '<circle r="17"/>' + kindIcon(s.kind) + '</g>';
     });
     // ゴールの 駅の しるし（ゆっくり 光る わ）
     var gs = M.STATIONS[board.goal];
     h += '<g class="goal-mark" transform="translate(' + gs.x + ' ' + gs.y + ')"><circle class="goal-halo" r="62"/><circle class="goal-ring" r="50"/></g>';
-    // 駅
+    // 駅（名前は マス・駅・ポイントの しるしに かさならない ところに 置く）
+    var pointsH = pointsSvg(board);
+    var place = placeNames(board);
     M.ORDER.forEach(function (k) {
       var st = M.STATIONS[k];
       var used = !!board.used[k];
       var tag = k === board.start ? 'スタート' : k === board.goal ? 'ゴール' : '';
       var R = used ? 34 : 22;
-      var lx = st.lx * (R + 10), ly = st.ly * (R + 26);
-      var anchor = st.lx < 0 ? 'end' : st.lx > 0 ? 'start' : 'middle';
-      if (st.lx === 0 && st.ly > 0) ly = R + 34;
-      if (st.lx === 0 && st.ly < 0) ly = -R - 14;
-      if (st.lx !== 0) ly = 10;
+      var pl = place[k], lx = pl.lx, ly = pl.ly, anchor = pl.anchor;
       var nameSvg = st.lines
-        ? st.lines.map(function (t, i) { return '<tspan x="' + lx + '" dy="' + (i ? 32 : -6) + '">' + esc(t) + '</tspan>'; }).join('')
+        ? st.lines.map(function (t, i) { return '<tspan x="' + lx + '" dy="' + (i ? Math.round(pl.fs * 1.07) : 0) + '">' + esc(t) + '</tspan>'; }).join('')
         : esc(st.kana);
       var tx = st.td === 'l' ? -R - 66 : 0, ty = st.td === 'l' ? 0 : -R - 26;
       h += '<g class="st' + (used ? ' is-used' : ' is-off') + (tag ? ' is-end' : '') + '" data-id="' + k + '" transform="translate(' + st.x + ' ' + st.y + ')">' +
@@ -741,9 +771,106 @@
           '<text class="st-tag-t" y="8" text-anchor="middle">' + tag + '</text></g>' : '') +
         '</g>';
     });
-    h += '<g class="points">' + pointsSvg(board) + '</g>';
+    h += '<g class="points">' + pointsH + '</g>';
     h += '<g id="pieces"></g>';
     mapEl.innerHTML = h;
+    drawMini(board);
+  }
+
+  // ---------- 左上の 小さい 全体マップ ----------
+  // すべての 人の いる ところと ゴールを しるしで 出す。タップすると 少しの あいだ 大きく なる
+  var miniEl = $('miniMap'), miniSvg = $('miniSvg'), miniTimer = 0;
+  function drawMini(board) {
+    var h = '<path class="mini-pref" d="' + smoothPath(M.OUTLINE) + '"/>';
+    h += '<g class="mini-rail">' + board.lines.map(function (l) { return '<path d="' + curveD(l.curve) + '"/>'; }).join('') + '</g>';
+    M.ORDER.forEach(function (k) {
+      if (!board.used[k]) return;
+      var st = M.STATIONS[k];
+      h += '<circle class="mini-st" cx="' + st.x + '" cy="' + st.y + '" r="16"/>';
+    });
+    Object.keys(board.squares).forEach(function (id) {
+      var q = board.squares[id];
+      if (q.kind === 'shin') h += '<circle class="mini-shin" cx="' + q.x + '" cy="' + q.y + '" r="15"/>';
+    });
+    var gs = M.STATIONS[board.goal];
+    h += '<g class="mini-goal" transform="translate(' + gs.x + ' ' + gs.y + ')"><circle r="44"/><path d="M-4 -30 V-92 L46 -78 L-4 -64" class="mini-flag"/></g>';
+    h += '<g id="miniP"></g>';
+    miniSvg.innerHTML = h;
+  }
+  function drawMiniPieces() {
+    var lay = $('miniP');
+    if (!lay || !G) return;
+    var bySq = {};
+    G.players.forEach(function (p, i) { (bySq[p.pos] = bySq[p.pos] || []).push(i); });
+    var order = G.players.map(function (p, i) { return i; }).filter(function (i) { return i !== G.turn; }).concat([G.turn]);
+    lay.innerHTML = order.map(function (i) {
+      var p = G.players[i], sq = G.board.squares[p.pos], list = bySq[p.pos];
+      var off = OFFS[Math.min(list.length, 4) - 1][Math.min(list.indexOf(i), 3)];
+      var me = i === G.turn && !G.over && !p.done;
+      return '<g class="mini-p' + (me ? ' is-turn' : '') + '" transform="translate(' + (sq.x + off[0] * 1.6) + ' ' + (sq.y + off[1] * 1.6) + ')">' +
+        (me ? '<circle class="mini-p-halo" r="58" fill="' + who(p).fill + '"/>' : '') +
+        '<circle r="' + (me ? 34 : 24) + '" fill="' + who(p).fill + '" stroke="#fffdf7" stroke-width="' + (me ? 9 : 6) + '"/></g>';
+    }).join('');
+  }
+  miniEl.addEventListener('click', function () {
+    clearTimeout(miniTimer);
+    var big = !miniEl.classList.contains('is-big');
+    miniEl.classList.toggle('is-big', big);
+    miniEl.setAttribute('aria-expanded', String(big));
+    if (big) { SND.fx('press'); miniTimer = setTimeout(function () { miniEl.classList.remove('is-big'); miniEl.setAttribute('aria-expanded', 'false'); }, 5000); }
+  });
+
+  // 駅の 名前の 置き場所を きめる：もとの むき → みぎ・ひだり・した・うえ（すこしずつ はなす）の じゅんに ためして、
+  // マス・駅の まる・ポイントの しるし・ほかの 名前に かさならない ところに する
+  function placeNames(board) {
+    var circles = [], rects = [], out = {};
+    Object.keys(board.squares).forEach(function (id) {
+      var q = board.squares[id];
+      if (q.kind !== 'station') circles.push({ x: q.x, y: q.y, r: q.kind === 'shin' ? 28 : 20 });
+    });
+    M.ORDER.forEach(function (k) { var st = M.STATIONS[k]; circles.push({ x: st.x, y: st.y, r: (board.used[k] ? 34 : 22) + 4 }); });
+    pointSpots.forEach(function (c) { circles.push(c); });
+    // スタート・ゴールの ふだ
+    [board.start, board.goal].forEach(function (k) {
+      var st = M.STATIONS[k], tx = st.td === 'l' ? -34 - 66 : 0, ty = st.td === 'l' ? 0 : -34 - 26;
+      rects.push({ x0: st.x + tx - 60, x1: st.x + tx + 60, y0: st.y + ty - 24, y1: st.y + ty + 20 });
+    });
+    function hitC(r, c) {
+      var nx = Math.max(r.x0, Math.min(c.x, r.x1)), ny = Math.max(r.y0, Math.min(c.y, r.y1));
+      return Math.hypot(nx - c.x, ny - c.y) < c.r;
+    }
+    function hitR(a, b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1; }
+    var order = M.ORDER.filter(function (k) { return board.used[k]; }).concat(M.ORDER.filter(function (k) { return !board.used[k]; }));
+    order.forEach(function (k) {
+      var st = M.STATIONS[k], used = !!board.used[k], R = used ? 34 : 22, fs = used ? 30 : 23;
+      var lines = st.lines || [st.kana], nl = lines.length;
+      var tw = Math.max.apply(null, lines.map(function (t) { return t.length; })) * fs + 8, th = nl * fs * 1.07 + 6;
+      var pref = st.lx < 0 ? 'l' : st.lx > 0 ? 'r' : st.ly < 0 ? 't' : 'b';
+      var sides = [pref].concat(['r', 'l', 'b', 't', 'tr', 'br', 'tl', 'bl'].filter(function (d) { return d !== pref; }));
+      var best = null;
+      [0, 14, 28, 46].forEach(function (gap) {
+        sides.forEach(function (d) {
+          var cx = 0, cy = 0;   // 名前の まんなか
+          var hx = R * 0.75 + 6 + gap + tw / 2, hy = R * 0.75 + 4 + gap + th / 2;
+          if (d === 'r') cx = R + 8 + gap + tw / 2;
+          else if (d === 'l') cx = -(R + 8 + gap + tw / 2);
+          else if (d === 'b') cy = R + 6 + gap + th / 2;
+          else if (d === 't') cy = -(R + 6 + gap + th / 2);
+          else { cx = d[1] === 'r' ? hx : -hx; cy = d[0] === 'b' ? hy : -hy; }
+          var r = { x0: st.x + cx - tw / 2, x1: st.x + cx + tw / 2, y0: st.y + cy - th / 2, y1: st.y + cy + th / 2 };
+          // かさなる 数（少ない ほど よい。とおい ほど、もとの むきから はなれる ほど すこし わるい）
+          var bad = circles.filter(function (c) { return hitC(r, c); }).length + rects.filter(function (q) { return hitR(r, q); }).length * 2;
+          var score = bad * 100 + gap + (d === pref ? 0 : d.length === 1 ? 6 : 12);
+          if (!best || score < best.score) best = { d: d, cx: cx, cy: cy, r: r, score: score };
+        });
+      });
+      rects.push(best.r);
+      var anchor = 'middle', lx = best.cx;
+      // 1行め の ベースライン
+      var ly = best.cy - th / 2 + fs * 0.9 + 3;
+      out[k] = { lx: lx, ly: ly, anchor: anchor, fs: fs, nl: nl };
+    });
+    return out;
   }
 
   // コマを 置く（同じ マスに いる ときは ずらす）
@@ -755,16 +882,19 @@
     G.players.forEach(function (p, i) { (bySq[p.pos] = bySq[p.pos] || []).push(i); });
     G.players.forEach(function (p, i) {
       var el = layer.querySelector('[data-p="' + i + '"]');
+      var vk = trainOf(p).id;
+      if (el && el.getAttribute('data-v') !== vk) { el.remove(); el = null; }
       if (!el) {
         el = document.createElementNS(NS, 'g');
         el.setAttribute('data-p', i);
         el.setAttribute('class', 'piece');
+        el.setAttribute('data-v', vk);
         var a = who(p);
         // でんしゃ（よこから 見た 絵）と 運転士。下の まるい 台の 色で だれの コマか わかる
         el.innerHTML = '<g class="piece-in"><circle class="piece-glow" r="48" fill="' + a.fill + '"/><circle class="piece-ring" r="38" fill="none" stroke="' + a.fill + '"/>' +
           '<circle r="30" fill="' + a.light + '" stroke="' + a.fill + '" stroke-width="5"/>' +
           '<g transform="translate(-37 -22) scale(0.37)">' + TR.sideBody(trainOf(p).id, drvBody(p), a.fill) + '</g></g>';
-        layer.appendChild(el);
+        layer.insertBefore(el, layer.firstChild);
       }
       var sq = G.board.squares[p.pos];
       var list = bySq[p.pos];
@@ -775,6 +905,7 @@
     // いまの 人を いちばん 上に
     var cur = layer.querySelector('[data-p="' + G.turn + '"]');
     if (cur && cur !== layer.lastChild) layer.appendChild(cur);
+    drawMiniPieces();
     if (V3) V3.layout(G.players, G.turn);
   }
 
@@ -957,7 +1088,9 @@
     rollRing.style.strokeDashoffset = '100';
     setRollSide(p, p.cpu ? 'コンピュータが サイコロを ふるよ' : useKoe && useEye ? 'こえ か、ボタンを みつづけて ふろう' : useKoe ? 'こえ でも サイコロを ふれるよ' : useEye ? 'ボタンを みつづけると ふれるよ' : '', useKoe);
     mapEl.classList.add('is-wait');   // いまの コマを はずませる
-    if (V3) { V3.setWait(true); V3.overview(900); }
+    if (V3) V3.setWait(true);
+    // 大きな マップが いまの 人の ところへ ゆっくり うごいて 近づく
+    await zoomIn(p, 1400);
     rollArea.hidden = false;
     await new Promise(function (res) {
       rollWaiter = res;
@@ -997,6 +1130,7 @@
 
   // 4〜6 サイコロ
   var dieLayer = $('dieLayer'), dieEl = $('die'), dieSpin = $('dieSpin'), dieFace = $('dieFace'), dieHint = $('dieHint'), dieNum = $('dieNum');
+  var die2El = $('die2'), die2Spin = $('die2Spin'), die2Face = $('die2Face');   // しんかんせんの ときの 2こめ
   var stopWaiter = null, dieAt = 0;
   var dieTimers = [];
   function clearDieTimers() { dieTimers.forEach(function (t) { clearInterval(t); clearTimeout(t); }); dieTimers = []; }
@@ -1006,10 +1140,11 @@
   function hideDie() {
     clearDieTimers();
     stopWaiter = null;
-    if (dieEl.getAnimations) dieEl.getAnimations().forEach(function (an) { an.cancel(); });
+    [dieEl, die2El].forEach(function (el) { if (el.getAnimations) el.getAnimations().forEach(function (an) { an.cancel(); }); });
     dieLayer.hidden = true;
   }
-  async function spinAndRoll(p) {
+  async function spinAndRoll(p, count) {
+    var two = count === 2;
     var g = G;
     var useKoe = !p.cpu && G.koe && koe && koe.isRunning();
     var fast = G.fast;
@@ -1017,24 +1152,33 @@
     var r = rollBtn.getBoundingClientRect();
     var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     if (!r.width) { var w = mapEl.getBoundingClientRect(); cx = w.right - 110; cy = w.bottom - 110; }
+    var dsz = dieEl.getBoundingClientRect().width || 150;
+    var c2x = cx - dsz * 1.05;   // 2こめは ひだりどなり
     dieEl.style.left = cx + 'px';
     dieEl.style.top = cy + 'px';
     dieEl.style.setProperty('--pc', who(p).fill);
-    if (dieEl.getAnimations) dieEl.getAnimations().forEach(function (an) { an.cancel(); });
+    die2El.style.left = c2x + 'px';
+    die2El.style.top = cy + 'px';
+    die2El.hidden = !two;
+    [dieEl, die2El].forEach(function (el) { if (el.getAnimations) el.getAnimations().forEach(function (an) { an.cancel(); }); el.style.transform = ''; });
     dieLayer.classList.remove('is-out', 'is-done');
+    dieLayer.classList.toggle('is-two', two);
     dieHint.hidden = false;
     dieHint.style.left = cx + 'px';
     dieHint.style.top = cy + 'px';
     dieNum.hidden = true;
-    var face = 1 + Math.floor(Math.random() * 6);
+    var face = 1 + Math.floor(Math.random() * 6), face2 = 1 + Math.floor(Math.random() * 6);
     dieFace.innerHTML = dieSvg(face);
+    die2Face.innerHTML = dieSvg(face2);
     dieSpin.classList.add('is-spin');
+    die2Spin.classList.toggle('is-spin', two);
     dieLayer.hidden = false;
     dieAt = Date.now();
     function nextFace() {
       var f = 1 + Math.floor(Math.random() * 5);
       face = f >= face ? f + 1 : f;   // ちがう 目に かえる
       dieFace.innerHTML = dieSvg(face);
+      if (two) { var f2 = 1 + Math.floor(Math.random() * 5); face2 = f2 >= face2 ? f2 + 1 : f2; die2Face.innerHTML = dieSvg(face2); }
     }
     try {
       setRollSide(p, useKoe ? 'こえ でも とめられるよ' : '', useKoe);
@@ -1061,18 +1205,28 @@
       dieHint.hidden = true;
       // ころがって いる あいだに 出る目を きめる
       var n = 1 + Math.floor(Math.random() * 6);
-      var tx = window.innerWidth / 2 - cx, ty = window.innerHeight / 2 - cy;
+      var n2 = two ? 1 + Math.floor(Math.random() * 6) : 0;
+      var sep = two ? dsz * 0.95 : 0;   // 2こ ならべる
+      var tx = window.innerWidth / 2 + sep - cx, ty = window.innerHeight / 2 - cy;
+      var tx2 = window.innerWidth / 2 - sep - c2x;
       var D = fast ? 700 : reduced ? 500 : 1700;
       var HOPS = 3;
-      var frames = [];
+      var frames = [], frames2 = [];
       for (var i = 0; i <= 30; i++) {
         var t = i / 30;
         var k = 1 - Math.pow(1 - t, 2);   // だんだん ゆっくり
         var hop = reduced ? 0 : Math.abs(Math.sin(Math.PI * HOPS * t)) * (1 - t) * Math.min(160, window.innerHeight * 0.18);
+        var hop2 = reduced ? 0 : Math.abs(Math.sin(Math.PI * HOPS * t + 0.6)) * (1 - t) * Math.min(130, window.innerHeight * 0.15);
         frames.push({ transform: 'translate(' + (tx * k).toFixed(1) + 'px,' + (ty * k - hop).toFixed(1) + 'px)' });
+        frames2.push({ transform: 'translate(' + (tx2 * k).toFixed(1) + 'px,' + (ty * k - hop2).toFixed(1) + 'px)' });
       }
-      if (dieEl.animate) dieEl.animate(frames, { duration: D, easing: 'linear', fill: 'forwards' });
-      else dieEl.style.transform = frames[frames.length - 1].transform;
+      if (dieEl.animate) {
+        dieEl.animate(frames, { duration: D, easing: 'linear', fill: 'forwards' });
+        if (two) die2El.animate(frames2, { duration: D, easing: 'linear', fill: 'forwards' });
+      } else {
+        dieEl.style.transform = frames[frames.length - 1].transform;
+        die2El.style.transform = frames2[frames2.length - 1].transform;
+      }
       // はずむ 音（地面に つく とき）
       if (!reduced && !fast) {
         for (var h = 1; h <= HOPS; h++) {
@@ -1083,17 +1237,21 @@
       clearDieTimers();
       // 6 でた め：すこし 大きく なって 見せる
       dieSpin.classList.remove('is-spin');
+      die2Spin.classList.remove('is-spin');
       face = n;
       dieFace.innerHTML = dieSvg(n);
+      if (two) die2Face.innerHTML = dieSvg(n2);
       dieLayer.classList.add('is-done');
-      dieNum.textContent = n;
+      var sum = n + n2;
+      // 2こ：「3 ＋ 5 ＝ 8」（ひだりの サイコロが さき）
+      dieNum.innerHTML = two ? '<small>' + n2 + ' ＋ ' + n + ' ＝ </small>' + sum : String(n);
       dieNum.style.setProperty('--pc', who(p).fill);
       dieNum.hidden = false;
       SND.fx('roll');
-      await Promise.all([say(NUM[n] + '！'), wait(fast ? 600 : 1500)]);
+      await Promise.all([say(two ? NUM[n2] + ' と ' + NUM[n] + ' で、' + SUMS[sum] + '！' : NUM[n] + '！'), wait(fast ? 600 : two ? 2000 : 1500)]);
       dieLayer.classList.add('is-out');
       await wait(300);
-      return n;
+      return sum;
     } finally {
       clearDieTimers();
       koeWaiter = null;
@@ -1108,11 +1266,26 @@
     cam = v;
     mapEl.setAttribute('viewBox', v.x.toFixed(1) + ' ' + v.y.toFixed(1) + ' ' + v.w.toFixed(1) + ' ' + v.h.toFixed(1));
   }
-  function camOn(id) {
-    var s = G.board.squares[id];
-    var w = FULL.w / 2, h = FULL.h / 2;   // 2ばいに 近づく
-    return { x: Math.max(0, Math.min(FULL.w - w, s.x - w / 2)), y: Math.max(0, Math.min(FULL.h - h, s.y - h / 2)), w: w, h: h };
+  // すすむ むき（3マス 先までの むき。分かれ道では 2つの 道の あいだ）
+  function aheadOf(p) {
+    var s0 = G.board.squares[p.pos], x = 0, y = 0;
+    if (!p.done) s0.next.forEach(function (n) {
+      var id = n, k = 0;
+      while (id && k < 3) { var q = G.board.squares[id]; x += q.x - s0.x; y += q.y - s0.y; if (!q.next.length) break; id = q.next[0]; k++; }
+    });
+    var m = Math.hypot(x, y);
+    return m > 0.5 ? { x: x / m, y: y / m } : { x: 0, y: 0 };
   }
+  // 大きな マップ：いまの 人を 中心に 近づく。すすむ ほうの 先が 見える ように、コマは まんなかより すこし 手前
+  var ZOOM = 2.3;
+  function camOnP(p) {
+    var s = G.board.squares[p.pos], a = aheadOf(p);
+    var w = FULL.w / ZOOM, h = FULL.h / ZOOM;
+    var cx = s.x + a.x * w * 0.13, cy = s.y + a.y * h * 0.13;
+    return { x: Math.max(-w * 0.2, Math.min(FULL.w - w * 0.8, cx - w / 2)), y: Math.max(-h * 0.2, Math.min(FULL.h - h * 0.8, cy - h / 2)), w: w, h: h };
+  }
+  // うごかす 時間（うごきを へらす 設定の ときは すぐ、はやく すすむ ときは みじかく）
+  function camMs(ms) { return reduced ? 0 : G && G.fast ? Math.min(ms, 300) : ms; }
   function camTo(to, ms) {
     cancelAnimationFrame(camRaf);
     if (camDone) { camDone(); camDone = null; }
@@ -1132,7 +1305,7 @@
       setTimeout(function () { if (!done) { cancelAnimationFrame(camRaf); setView(to); fin(); } }, ms + 400);   // かくれて いる ときも すすむ
     });
   }
-  function camFollow() { return !!G && !G.fast && !reduced && !V3; }
+  function camFollow() { return !!G && !V3; }
 
   // ---------- 立体（3D）の 地図（map3d.js） ----------
   var V3 = null;
@@ -1154,7 +1327,7 @@
     if (V3) { V3.destroy(); V3 = null; }
     document.body.classList.remove('is-3d');
   }
-  function stepMs() { return G && G.fast ? 380 : reduced ? 500 : 800; }
+  function stepMs(p) { var b = G && G.fast ? 380 : reduced ? 500 : 800; return p && p.shin ? Math.round(b * 0.6) : b; }
 
   // ---------- 分かれ道 ----------
   var choiceLayer = $('choiceLayer'), wayL = $('wayL'), wayR = $('wayR');
@@ -1270,30 +1443,15 @@
   }
 
   // ---------- うごく ----------
-  function stepDelay() { return G && G.fast ? 200 : reduced ? 260 : 480; }
-  // 近づく・県ぜんたいに もどる
-  async function zoomIn(p) {
-    if (V3) { if (v3Follow()) { await V3.follow(G.players.indexOf(p), 900); live(G); } return; }
-    if (!camFollow()) return;
+  function stepDelay(p) { var b = G && G.fast ? 200 : reduced ? 260 : 480; return p && p.shin ? Math.round(b * 0.6) : b; }
+  // 大きな マップを その人の ところへ（ぜんたいは 左上の 小さい マップで 見る）
+  async function zoomIn(p, ms) {
     var g = G;
-    await camTo(camOn(p.pos), 700);
+    if (V3) { await V3.follow(G.players.indexOf(p), camMs(ms || 700)); live(g); return; }
+    await camTo(camOnP(p), camMs(ms || 700));
     live(g);
   }
-  async function zoomOut() {
-    if (V3) {
-      if (!v3Follow()) return;
-      var g3 = G;
-      await wait(300);
-      await V3.overview(1000);
-      live(g3);
-      return;
-    }
-    if (!camFollow() || cam.w === FULL.w) return;
-    var g = G;
-    await wait(350);
-    await camTo(FULL, 800);
-    live(g);
-  }
+  async function zoomOut() {}
   async function moveForward(p, n) {
     var g = G;
     await zoomIn(p);
@@ -1303,12 +1461,9 @@
       if (p.pos === G.board.goal) break;
       var nx = sq.next[0];
       if (sq.next.length > 1) {
-        // 分かれ道は、県ぜんたいを 見て えらぶ
-        if (camFollow()) { await camTo(FULL, 600); live(g); }
-        if (v3Follow()) { await V3.overview(800); live(g); }
+        // 分かれ道：2つの 道の 先が 見える ところで えらぶ
+        await zoomIn(p, 500);
         nx = await chooseWay(p, sq);
-        if (camFollow()) { await camTo(camOn(p.pos), 600); live(g); }
-        if (v3Follow()) { await V3.follow(G.players.indexOf(p), 800); live(g); }
       }
       live(g);
       var from = p.pos;
@@ -1317,16 +1472,16 @@
       if (V3) {
         // でんしゃが 線路の 上を 走る（ガタンゴトン）
         trainFx(p, i === 0);
-        await V3.step(G.players.indexOf(p), from, nx, stepMs());
+        await V3.step(G.players.indexOf(p), from, nx, stepMs(p));
         live(g);
         drawPieces();
         if (p.pos === G.board.goal) break;
         continue;
       }
       drawPieces();
-      if (camFollow()) camTo(camOn(nx), 460);
-      SND.fx('step', p.trail.length);
-      await wait(stepDelay());
+      if (camFollow()) camTo(camOnP(p), camMs(460));
+      SND.fx(p.shin ? 'shinStep' : 'step', p.trail.length);
+      await wait(stepDelay(p));
       if (p.pos === G.board.goal) break;
     }
     await zoomOut();
@@ -1340,15 +1495,15 @@
       p.pos = p.trail[p.trail.length - 1];
       if (V3) {
         trainFx(p, i === 0);
-        await V3.step(G.players.indexOf(p), from2, p.pos, stepMs());
+        await V3.step(G.players.indexOf(p), from2, p.pos, stepMs(p));
         live(g);
         drawPieces();
         continue;
       }
       drawPieces();
-      if (camFollow()) camTo(camOn(p.pos), 460);
+      if (camFollow()) camTo(camOnP(p), camMs(460));
       SND.fx('step', 12 - p.trail.length % 8);
-      await wait(stepDelay());
+      await wait(stepDelay(p));
       live(g);
     }
     await zoomOut();
@@ -1363,8 +1518,10 @@
     renderSide();
     SND.fx('station');
     // 3D：駅と 名産品の 看板に すこし 近づいて 見せる
+    var looked = false;
     if (V3 && V3.lookStation && G && !G.fast && !reduced) {
       var g = G;
+      looked = true;
       await V3.lookStation(stId, 1400); live(g);
       await wait(900); live(g);
     }
@@ -1381,12 +1538,61 @@
       setTimeout(function () { SND.fx('stamp'); }, 900);
     }
     await showMsg(opts);
+    if (looked && V3) V3.follow(G.players.indexOf(p), 600);
+  }
+
+  // ---------- しんかんせん ----------
+  var SHIN_KEY = 'sugoroku-shin';   // のった しんかんせん（ユーザーごと）：{ e5: 2, ... }
+  function shinStore(p) { return p.uid && window.KUser && KUser.get(p.uid) ? KUser.storeFor(p.uid) : null; }
+  function shinRecord(p) {
+    var st = shinStore(p), d = {};
+    if (st) { try { d = JSON.parse(st.getItem(SHIN_KEY) || '{}') || {}; } catch (e) { d = {}; } }
+    return d;
+  }
+  function addShinRecord(p, id) {
+    var st = shinStore(p);
+    if (!st) return;
+    var d = shinRecord(p);
+    d[id] = (d[id] | 0) + 1;
+    try { st.setItem(SHIN_KEY, JSON.stringify(d)); } catch (e) {}
+  }
+  // しんかんせん マスに とまった：でんしゃが しんかんせんに かわる
+  async function becomeShin(p) {
+    var id = TR.pickShin();
+    var t = TR.get(id);
+    p.shin = id;
+    p.shinLog = p.shinLog || [];
+    p.shinLog.push(id);
+    addShinRecord(p, id);
+    drawPieces();
+    renderSide();
+    SND.fx('shinUp');
+    if (t.rare) setTimeout(function () { SND.fx('fanfare'); sparkle(); }, 700);
+    await showMsg({
+      pics: [trainSvg(p, 'tr-side msg-shin')],
+      sub: (t.rare ? '<span class="rare-badge">レア！</span>' : '') + '<span class="shin-name">' + esc(t.name) + '</span>',
+      text: '<b>しんかんせんに なった！</b><br>つぎは サイコロ 2こで すすむよ',
+      say: (t.rare ? 'レア！ ' : '') + 'しんかんせんに なった！ ' + t.yomi + '。' + t.say + '。つぎは サイコロを 2こ ふれるよ',
+      tone: t.rare ? 'shin is-rare' : 'shin',
+      min: t.rare ? 3600 : 2600
+    });
+  }
+  // 1かい つかったら もとの でんしゃに もどる
+  async function endShin(p, quiet) {
+    if (!p.shin) return;
+    p.shin = null;
+    drawPieces();
+    renderSide();
+    if (quiet) return;
+    SND.fx('shinDown');
+    await showMsg({ pics: [trainSvg(p)], text: 'もとの でんしゃに もどったよ', say: 'もとの でんしゃに もどったよ', tone: 'shin', min: 1500 });
   }
 
   // マスの しじ
   async function doSquare(p) {
     var sq = G.board.squares[p.pos];
     if (sq.kind === 'station') { await atStation(p, sq.station); return null; }
+    if (sq.kind === 'shin') { await becomeShin(p); return null; }
     var K = M.KINDS[sq.kind];
     if (sq.kind === 'normal') return null;
     var icon = sq.kind === 'again' ? dieSvg(6)
@@ -1455,9 +1661,11 @@
           first = false;
           // 2・3 地図を 見ながら「サイコロを ふる」を まつ
           await waitRollPress(p, spoken);
-          // 4〜6 サイコロ
-          var n = await spinAndRoll(p);
+          // 4〜6 サイコロ（しんかんせんの ときは 2こ ふって 合計で すすむ）
+          var useShin = !!p.shin;
+          var n = await spinAndRoll(p, useShin ? 2 : 1);
           await moveForward(p, n);
+          if (useShin) await endShin(p, p.pos === G.board.goal);
           var res = null;
           if (p.pos === G.board.goal) res = 'goal';
           else res = await doSquare(p);
@@ -1481,15 +1689,16 @@
     if (sv) {
       board = sv.board;
       players = sv.players.map(function (q) {
-        return { animal: q.animal, train: trainOf(q).id, cpu: !!q.cpu, uid: q.uid || null, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
+        return { animal: q.animal, train: baseTrainOf(q).id, shin: q.shin && TR.get(q.shin).kind === 'shin' ? q.shin : null, shinLog: (q.shinLog || []).filter(function (id) { return TR.get(id).kind === 'shin'; }), cpu: !!q.cpu, uid: q.uid || null, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
       });
       turn = sv.turn; finished = sv.finished | 0;
     } else {
       board = M.build(pref.start, pref.goal);
+      M.addShin(board);   // しんかんせん マス（はじめる たびに かわる）
       players = [];
       for (var i = 0; i < pref.players + pref.cpus; i++) {
         var human = i < pref.players;
-        players.push({ animal: i, train: human ? (chosenTrains[i] || savedTrain(i)) : cpuTrain(i), cpu: !human, uid: human && KP[i] ? KP[i].id : null, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
+        players.push({ animal: i, train: human ? (chosenTrains[i] || savedTrain(i)) : cpuTrain(i), shin: null, shinLog: [], cpu: !human, uid: human && KP[i] ? KP[i].id : null, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
       }
     }
     G = { board: board, players: players, turn: turn, finished: finished, over: false, koe: pref.koe && !!koe && koe.isRunning(), me: pref.me && !!eye && eye.isRunning() };
@@ -1594,6 +1803,16 @@
         '<span class="bk-name">' + esc(st.kana) + '</span>' +
         '<span class="bk-item">' + (got ? esc(A.ITEMS[st.items[0]].name) : '&nbsp;') + '</span></div>';
     }).join('');
+    // のった しんかんせん（ユーザーは これまでの ぶん。ゲスト・コンピュータは この ゲームの ぶん）
+    var rec = shinRecord(p);
+    (p.shinLog || []).forEach(function (id) { if (!shinStore(p)) rec[id] = (rec[id] | 0) + 1; });
+    $('bookShin').innerHTML = TR.SHIN.map(function (t) {
+      var c = rec[t.id] | 0;
+      return '<div class="bs' + (c ? ' is-got' : '') + (t.rare ? ' is-rare' : '') + '">' +
+        '<span class="bs-pic">' + (c ? TR.side(t.id, '', '', 'tr-side') : '<span class="bk-q">？</span>') + '</span>' +
+        '<span class="bs-name">' + (t.rare ? '<span class="rare-badge">レア</span>' : '') + (c ? esc(t.name) : '？？？') + '</span>' +
+        '<span class="bs-count">' + (c ? c + 'かい' : '&nbsp;') + '</span></div>';
+    }).join('');
   }
   $('stampBtn').addEventListener('click', function () {
     if (!G) return;
@@ -1646,7 +1865,7 @@
 
   // マスの いみ（横の らんに 出す）
   (function () {
-    var rows = [['fwd2', 'すすむ'], ['back1', 'もどる'], ['again', 'もういっかい サイコロ'], ['rest', '1かい やすみ']];
+    var rows = [['fwd2', 'すすむ'], ['back1', 'もどる'], ['again', 'もういっかい サイコロ'], ['rest', '1かい やすみ'], ['shin', 'しんかんせん']];
     $('legend').innerHTML = '<p class="legend-h">マスの いみ</p>' + rows.map(function (r) {
       return '<span class="lg"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g class="sq k-' + r[0] + '"><circle r="17"/>' +
         (r[0] === 'fwd2' ? '<text class="sq-t" y="1">+2</text>' : r[0] === 'back1' ? '<text class="sq-t" y="1">-1</text>' : kindIcon(r[0])) +

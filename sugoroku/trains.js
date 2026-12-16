@@ -37,8 +37,31 @@
       say: 'にっこうへ むかう、とうぶせんの とっきゅう',
       body: '#f4f4f1', band1: '#2f4f8f', band2: '#d9a441', roof: '#c9ccd2', win: '#2f4f8f' }
   ];
+  // しんかんせん（しんかんせん マスで かわる。形式名だけ 書く。会社の ロゴ・マーク・列車の 愛称は 描かない）
+  // top：上の 色／low：下の 色／band：おびの 色／nose：はなの ながさ（横の 絵の 中で）／tip：はなの 先の 形
+  // rate：出やすさ（%）／rare：めずらしい（レア！）
+  var SHINKANSEN = [
+    { id: 'e5', name: 'E5けい', yomi: 'イーごけい', kind: 'shin', sound: 'shin', rate: 30,
+      say: 'みどりと しろに、ピンクの おびの しんかんせん', top: '#2f7d5a', low: '#f7f7f4', band: '#ec8fae', nose: 62, tip: 'long', win: '#2c3440' },
+    { id: 'e6', name: 'E6けい', yomi: 'イーろくけい', kind: 'shin', sound: 'shin', rate: 25,
+      say: 'あかと しろの しんかんせん', top: '#c8343c', low: '#f7f7f4', band: '#b9bec5', nose: 54, tip: 'long', win: '#2c3440' },
+    { id: 'e8', name: 'E8けい', yomi: 'イーはちけい', kind: 'shin', sound: 'shin', rate: 20,
+      say: 'むらさきと きいろと しろの しんかんせん', top: '#6a3f8e', low: '#f7f7f4', band: '#f2c230', nose: 44, tip: 'round', win: '#2c3440' },
+    { id: 'h5', name: 'H5けい', yomi: 'エイチごけい', kind: 'shin', sound: 'shin', rate: 20,
+      say: 'みどりと しろに、むらさきの おびの しんかんせん', top: '#2f7d5a', low: '#f7f7f4', band: '#9a6fc4', nose: 62, tip: 'long', win: '#2c3440' },
+    { id: 'alfax', name: 'ALFA-X', yomi: 'アルファエックス', kind: 'shin', sound: 'shin', rate: 4, rare: true,
+      say: 'とても ながい はなの、しけんよう しんかんせん', top: '#e3e7ea', low: '#f9f9f7', band: '#22a07a', nose: 86, tip: 'sharp', win: '#2c3440' },
+    { id: 'e10', name: 'E10けい', yomi: 'イーじゅっけい', kind: 'shin', sound: 'shin', rate: 1, rare: true,
+      say: 'こい みどりに、あかるい みどりの おびの あたらしい しんかんせん', top: '#1f4a39', low: '#2a5a46', band: '#8cc63f', nose: 58, tip: 'round', win: '#1b2a24' }
+  ];
+  // 出やすさの とおりに 1つ えらぶ
+  function pickShin(rand) {
+    var r = (rand || Math.random)() * 100;
+    for (var i = 0; i < SHINKANSEN.length; i++) { r -= SHINKANSEN[i].rate; if (r < 0) return SHINKANSEN[i].id; }
+    return SHINKANSEN[0].id;
+  }
   var BY = {};
-  TRAINS.forEach(function (t) { BY[t.id] = t; });
+  TRAINS.concat(SHINKANSEN).forEach(function (t) { BY[t.id] = t; });
   function get(id) { return BY[id] || TRAINS[0]; }
 
   function wheels(xs, y, r, fill) {
@@ -62,10 +85,44 @@
       '<g transform="translate(' + (cx - r * 0.95) + ' ' + (cy - r * 0.95) + ') scale(' + (r * 1.9 / 100) + ')">' + drv + '</g>';
   }
 
+  // しんかんせんの 横の 絵（まえが 右。ながい はな）
+  var clipN = 0;
+  function shinBody(t, D) {
+    var s = '', L = t.nose, ns = 196 - L, cid = 'shc' + (++clipN);
+    // からだの 形（はなの 先の 形で かえる）
+    var tip = t.tip === 'sharp'
+      ? 'C' + (ns + L * 0.55) + ' 26 ' + (ns + L * 0.8) + ' 46 197 70'
+      : t.tip === 'round'
+        ? 'C' + (ns + L * 0.6) + ' 24 ' + (198) + ' 42 197 66 Q197 72 194 74'
+        : 'C' + (ns + L * 0.5) + ' 25 ' + (ns + L * 0.86) + ' 44 197 68';
+    var body = 'M10 34 Q10 26 18 26 H' + ns + ' ' + tip + ' L197 76 H10 Z';
+    s += '<rect x="8" y="82" width="190" height="5" rx="2.5" fill="#7a746a"/>';
+    s += '<clipPath id="' + cid + '"><path d="' + body + '"/></clipPath>';
+    s += '<g clip-path="url(#' + cid + ')">' +
+      '<rect x="0" y="0" width="200" height="100" fill="' + t.low + '"/>' +
+      '<rect x="0" y="0" width="200" height="50" fill="' + t.top + '"/>' +
+      '<rect x="0" y="50" width="200" height="5" fill="' + t.band + '"/>' +
+      (t.id === 'e10' ? '<rect x="0" y="68" width="200" height="10" fill="#d7dad6"/>' : '') +
+      (t.id === 'e8' ? '<rect x="0" y="44" width="200" height="6" fill="' + t.band + '"/><rect x="0" y="50" width="200" height="5" fill="' + t.low + '"/>' : '') +
+      '</g>';
+    s += '<path d="' + body + '" fill="none"' + S + '/>';
+    // うんてんせきの まど（はなの 上）
+    s += '<path d="M' + (ns + L * 0.12) + ' 31 Q' + (ns + L * 0.38) + ' 30 ' + (ns + L * 0.5) + ' 40 L' + (ns + L * 0.12) + ' 40 Z" fill="' + t.win + '"' + S2 + '/>';
+    // まど（小さく ならぶ）
+    for (var x = 20; x + 10 <= ns - 4; x += 15) s += '<rect x="' + x + '" y="34" width="10" height="9" rx="2.5" fill="' + t.win + '"/>';
+    s += '<rect x="22" y="20" width="' + Math.max(40, ns - 30) + '" height="6" rx="3" fill="#c9ccd2"' + S2 + '/>';
+    s += '<path d="M60 20 l-6 -8 h14" fill="none"' + S2 + '/>';   // パンタグラフ
+    s += wheels([30, 50, ns - 24, ns - 4], 82, 6.5);
+    s += '<circle cx="' + (ns + L * 0.9) + '" cy="64" r="3" fill="#fff3b0"' + S2 + '/>';
+    s += D(ns - 30, 22);
+    return s;
+  }
+
   // 横から 見た 絵の 中身
   function sideBody(id, drv, ring) {
     var t = get(id), s = '';
     var D = function (x, y) { return driver(x, y, 21, drv, ring); };
+    if (t.kind === 'shin') return shinBody(t, D);
     if (t.kind === 'sl') {
       s += '<rect x="14" y="78" width="176" height="6" rx="3" fill="#7a746a"/>';
       s += '<path d="M62 44 H168 a10 14 0 0 1 0 28 H62 Z" fill="' + t.body + '"' + S + '/>';                // ボイラー
@@ -139,6 +196,8 @@
 
   global.SugoTrains = {
     LIST: TRAINS,
+    SHIN: SHINKANSEN,
+    pickShin: pickShin,
     get: get,
     side: side,
     sideBody: sideBody
