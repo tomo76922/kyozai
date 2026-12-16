@@ -19,7 +19,6 @@
   var INK = '#3d3a35';
   var KIND_COLOR = { normal: '#fffdf7', fwd1: '#bfe0b0', fwd2: '#bfe0b0', fwd3: '#bfe0b0', back1: '#f4c6bf', back2: '#f4c6bf', again: '#c7dcf2', rest: '#eedfb8', shin: '#dff3ff' };
   var WAY_COLOR = { l: '#8a6fc4', r: '#e08a2e' };
-  var ROOFS = ['#d9776a', '#6f95c9', '#7fae6a', '#c99a4e', '#b58ac4'];
 
   function supported() {
     try {
@@ -312,9 +311,9 @@
       };
     }
     var stills = Quads(), movers = Quads(), sky = Quads();
-    var folks = [];   // 手を ふる どうぶつ
-    var STATION_ANIMAL = { nikko: 'saru', kinugawa: 'tanuki', nasu: 'ushi', nasushiobara: 'kitsune', otawara: 'kitsune', yaita: 'shika', kanuma: 'shika',
-      sakura: 'tanuki', karasuyama: 'kuma', motegi: 'kuma', mashiko: 'tanuki', moka: 'ushi', oyama: 'kitsune', tochigi: 'tanuki', sano: 'kuma', ashikaga: 'saru', utsunomiya: 'kitsune' };
+    var folks = [];   // 手を ふる どうぶつ（いまは 置かない：地図を すっきり させる）
+    var SCENE = (opts && opts.scene) === 'some' ? 'some' : 'few';
+    var LM = (opts && opts.lm) || M.placeLandmarks(board);
 
     var mats = {};
     function mat(color, extra) {
@@ -329,7 +328,7 @@
     }
 
     // 外の 地面（となりの 県）
-    var outside = new T.Mesh(new T.PlaneGeometry(700, 700), mat('#e4ecdc'));
+    var outside = new T.Mesh(new T.PlaneGeometry(700, 700), mat('#e9eee3'));
     outside.rotation.x = -Math.PI / 2;
     outside.position.y = -1.2;
     outside.receiveShadow = kirei;
@@ -346,7 +345,7 @@
       }
     }
     var shape = new T.Shape(poly.map(function (p) { return new T.Vector2(p.x, -p.z); }));
-    var land = new T.Mesh(new T.ExtrudeGeometry(shape, { depth: 1.2, bevelEnabled: false, curveSegments: 1 }), [mat('#d4e6b0'), mat('#b9c99a')]);
+    var land = new T.Mesh(new T.ExtrudeGeometry(shape, { depth: 1.2, bevelEnabled: false, curveSegments: 1 }), [mat('#e2ebcf'), mat('#c8d3b0')]);
     land.rotation.x = -Math.PI / 2;
     land.position.y = -1.2;
     land.receiveShadow = kirei;
@@ -360,15 +359,17 @@
     }
 
     // 川・みずうみ
+    // 川は 細めの 青い 線（線路や マスと 見分けやすく）
     var water = mat('#a9d3ea', { flatShading: false });
+    var riverMat = mat('#a3cde8', { flatShading: false, side: T.DoubleSide });
     M.DECOR.rivers.forEach(function (r) {
       var pts = [];
-      var c3 = new T.CatmullRomCurve3(r.map(function (p) { return new T.Vector3(wx(p[0]), 0, wz(p[1])); }));
-      c3.getPoints(60).forEach(function (v) { pts.push({ x: v.x, z: v.z }); });
-      var m = new T.Mesh(ribbon(pts, 1.6, 0.03), water);
+      var c3 = new T.CatmullRomCurve3(r.pts.map(function (p) { return new T.Vector3(wx(p[0]), 0, wz(p[1])); }));
+      c3.getPoints(80).forEach(function (v) { pts.push({ x: v.x, z: v.z }); });
+      var m = new T.Mesh(ribbon(pts, 1.0, 0.06), riverMat);
       m.receiveShadow = kirei;
       scene.add(m);
-      pts.forEach(function (p, i) { if (i % 3 === 0) busy.push({ x: p.x, z: p.z, r: 1.2 }); });
+      pts.forEach(function (p, i) { if (i % 3 === 0) busy.push({ x: p.x, z: p.z, r: 0.6 }); });
     });
     var lk = M.DECOR.lake;
     var lake = new T.Mesh(new T.CylinderGeometry(1, 1, 0.1, karui ? 16 : 28), water);
@@ -481,14 +482,35 @@
         });
       });
     })();
+    // 目印の 場所を さきに おぼえる（看板が 目印に かさならない ように）
+    M.DECOR.landmarks.forEach(function (m) {
+      var at = LM[m.id] || m;
+      busy.push({ x: wx(at.x), z: wz(at.y + 12), r: m.id === 'nantai' ? 4.6 : 2.6 });
+    });
     // 駅：ホーム・駅舎・名産品の 看板
-    var r0 = rng(7);
     var signs = [];
     var platGeo = new T.CylinderGeometry(2.7, 2.7, 0.6, karui ? 14 : 24);
     var platRim = new T.CylinderGeometry(3.0, 3.0, 0.45, karui ? 14 : 24);
     var offGeo = new T.CylinderGeometry(2, 2, 0.4, 12);
     var platTop = new T.CircleGeometry(2.3, karui ? 14 : 24); platTop.rotateX(-Math.PI / 2);
     var goalRing = null;
+    // 駅の 名前の むき（へいめんの 地図で かさならない ように きめた むきを つかう）
+    var NAME_DIR = { r: [1, 0], l: [-1, 0], t: [0, -1], b: [0, 0.9], tr: [0.75, -0.75], tl: [-0.75, -0.75], br: [0.75, 0.7], bl: [-0.75, 0.7] };
+    function nameDirOf(k) {
+      var st = M.STATIONS[k];
+      return (opts && opts.nameDir && opts.nameDir[k]) || (st.lx < 0 ? 'l' : st.lx > 0 ? 'r' : st.ly < 0 ? 't' : 'b');
+    }
+    // 駅の 名前の ある ところは あける（看板は 背が 高く、画面では 立てた 場所より 上（北）に 見える ので、その ぶんも）
+    var nameSpots = {}, signAvoid = [];
+    M.ORDER.forEach(function (k) {
+      var st = M.STATIONS[k];
+      if (!board.used[k]) return;
+      var x = wx(st.x), z = wz(st.y);
+      var v = NAME_DIR[nameDirOf(k)] || NAME_DIR.b;
+      var n0 = { x: x + v[0] * 4.5, z: z + v[1] * 4.5, r: 3.2 };
+      nameSpots[k] = n0;
+      signAvoid.push(n0, { x: n0.x, z: n0.z + 3.5, r: 3.6 });
+    });
     M.ORDER.forEach(function (k, si) {
       var st = M.STATIONS[k];
       var x = wx(st.x), z = wz(st.y);
@@ -502,7 +524,7 @@
       // ホームの 上に 名産品の 絵（へいめんの 地図と おなじ）
       var top = new T.Mesh(platTop, new T.MeshLambertMaterial({ map: itemTexture(st.items[0]), transparent: true }));
       top.position.set(x, 0.63, z); scene.add(top);
-      // 看板と 駅舎を 置く 場所（線路や マスから はなれた ところ）
+      // 看板を 置く 場所（線路や マスから はなれた ところ）
       function spot(radii, extra) {
         var best = null;
         for (var a = 0; a < 24; a++) {
@@ -519,7 +541,8 @@
         return best;
       }
       var tag = k === board.goal ? 'goal' : k === board.start ? 'start' : '';
-      var best = spot([5, 5.8, 6.6]);
+      var nameAt = nameSpots[k];
+      var best = spot([5, 5.8, 6.6], signAvoid);
       var tex = signTexture(st, tag);
       var bw = 4 * tex.aspect, bh = 4;
       var sg = new T.Group();
@@ -534,36 +557,11 @@
       scene.add(sg);
       signs.push({ x: best.x, z: best.z, id: k, group: sg, board: board3 });
       busy.push({ x: best.x, z: best.z, r: bw / 2 + 0.6 });
-      // 駅舎（ドット絵。ホームの となり）
-      var hs = spot([4.8, 5.6]);
-      if (PX && hs && hs.score > 0.4) {
-        stills.add('station', hs.x, hs.z, 0.15);
-        busy.push({ x: hs.x, z: hs.z, r: 2.4 });
-      } else if (hs && hs.score > 0.2) {
-        var h = new T.Group();
-        h.position.set(hs.x, 0, hs.z);
-        h.rotation.y = Math.atan2(x - hs.x, z - hs.z);   // ホームの ほうを むく
-        var wall = new T.Mesh(new T.BoxGeometry(2.6, 1.6, 1.8), mat('#f7efdc')); wall.position.y = 0.8; h.add(wall);
-        var roof = new T.Mesh(new T.ConeGeometry(2.1, 1.2, 4), mat(ROOFS[si % ROOFS.length])); roof.position.y = 2.2; roof.rotation.y = Math.PI / 4; roof.scale.set(1.05, 1, 0.8); h.add(roof);
-        if (kirei) { wall.castShadow = roof.castShadow = true; }
-        scene.add(h);
-        busy.push({ x: hs.x, z: hs.z, r: 1.6 });
-      }
-      if (PX) {
-        // 街灯（夕方に ひかる）と、手を ふる どうぶつ
-        var ls = spot([3.4, 3.9]);
-        if (ls && ls.score > 0.1) { stills.add('lamp', ls.x, ls.z, 0.15); busy.push({ x: ls.x, z: ls.z, r: 0.6 }); }
-        var fs2 = spot([3.6, 4.3]);
-        if (fs2 && fs2.score > 0.1) {
-          var an = STATION_ANIMAL[k] || 'tanuki';
-          folks.push({ i: movers.add(an + '0', fs2.x, fs2.z, 0.15, 0, fs2.x < x), name: an, ph: r0() * 6, st: k });
-          busy.push({ x: fs2.x, z: fs2.z, r: 1.4 });
-        }
-      }
+      signAvoid.push({ x: best.x, z: best.z - 3, r: bw / 2 + 0.4 });   // 看板どうしも かさねない
       // スタート・ゴールの 旗
       if (tag) {
         var fl = new T.Group();
-        var fs = spot([3.3, 3.9]);
+        var fs = spot([3.3, 3.9], [nameAt]);
         fl.position.set(fs.x, 0, fs.z);
         var pole = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 6, 6), mat('#6b6257')); pole.position.y = 3; fl.add(pole);
         var flag = new T.Mesh(new T.PlaneGeometry(3.6, 1.8), new T.MeshLambertMaterial({ map: flagTexture(tag === 'goal' ? 'ゴール' : 'スタート', tag === 'goal' ? '#d9544b' : '#5e9a4e'), side: T.DoubleSide }));
@@ -586,10 +584,11 @@
       var st = M.STATIONS[k];
       var el = document.createElement('div');
       var used = !!board.used[k];
-      el.className = 'st3d-label' + (used ? '' : ' is-off') + (st.lx < 0 ? ' is-l' : st.lx > 0 ? ' is-r' : st.ly < 0 ? ' is-t' : ' is-b');
+      var d = nameDirOf(k);
+      el.className = 'st3d-label' + (used ? '' : ' is-off') + ' is-' + d;
       (st.lines || [st.kana]).forEach(function (t, i) { if (i) el.appendChild(document.createElement('br')); el.appendChild(document.createTextNode(t)); });
       labelLayer.appendChild(el);
-      return { el: el, x: wx(st.x), z: wz(st.y), lx: st.lx, ly: st.ly, R: used ? 3.0 : 2.0 };
+      return { el: el, x: wx(st.x), z: wz(st.y), d: d, R: used ? 3.0 : 2.0 };
     });
     var lastCam = '';
     var pv = null;
@@ -606,92 +605,112 @@
         var sx = (pv.x + 1) / 2 * W, sy = (1 - pv.y) / 2 * H;
         pv.set(lb.x + lb.R, 0.6, lb.z).project(camera);
         var r = Math.abs((pv.x + 1) / 2 * W - sx) + 3;
-        var tx = sx + (lb.lx > 0 ? r : lb.lx < 0 ? -r : 0), ty = sy + (lb.lx !== 0 ? 0 : lb.ly < 0 ? -r : r * 0.9);
+        var v = NAME_DIR[lb.d] || NAME_DIR.b;
+        var tx = sx + v[0] * r, ty = sy + v[1] * r;
         lb.el.style.transform = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px)';
       });
+      lmLabels.forEach(function (lb) {
+        pv.set(lb.x, 0.3, lb.z).project(camera);
+        lb.el.style.transform = 'translate(' + ((pv.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - pv.y) / 2 * H).toFixed(1) + 'px)';
+      });
+      // 目印の 名前が 駅の 名前に かさなる ときは 出さない（駅の 名前が だいじ）
+      var used = labels.map(function (lb) { return lb.el.getBoundingClientRect(); });
+      lmLabels.forEach(function (lb) {
+        lb.el.style.visibility = '';
+        var r = lb.el.getBoundingClientRect();
+        var hit = used.some(function (q) { return r.left < q.right + 4 && r.right > q.left - 4 && r.top < q.bottom + 2 && r.bottom > q.top - 2; });
+        if (hit) lb.el.style.visibility = 'hidden'; else used.push(r);
+      });
     }
 
-    // 山（雪の ぼうしつき）と 丘
-    M.DECOR.mountains.forEach(function (m) {
-      var x = wx(m.x), z = wz(m.y), R = 5.2 * m.s, H = 6.5 * m.s;
-      var mt = new T.Mesh(new T.ConeGeometry(R, H, 7), mat('#b5c98d'));
-      mt.position.set(x, H / 2 - 0.05, z); mt.rotation.y = m.s * 3;
-      add(mt, true).receiveShadow = kirei;
-      var cap = new T.Mesh(new T.ConeGeometry(R * 0.36, H * 0.36, 7), mat('#fbfaf4'));
-      cap.position.set(x, H - H * 0.18 + 0.02, z); cap.rotation.y = m.s * 3; cap.scale.setScalar(1.03);
-      scene.add(cap);
-      busy.push({ x: x, z: z, r: R });
+    // ---------- おもな 目印（ひかえめな 色の シンプルな 形） ----------
+    function lmMesh(id) {
+      var g = new T.Group(), I = mat('#8f877b');
+      function put(geo, color, x, y, z, ry) { var m = new T.Mesh(geo, typeof color === 'string' ? mat(color) : color); m.position.set(x, y, z); if (ry) m.rotation.y = ry; g.add(m); return m; }
+      if (id === 'tower') {
+        put(new T.CylinderGeometry(0.25, 0.75, 7, 6), '#eac7c0', 0, 3.5, 0);
+        put(new T.CylinderGeometry(1.0, 0.8, 0.5, 10), '#f6f3ea', 0, 5.2, 0);
+        put(new T.CylinderGeometry(0.06, 0.06, 1.6, 4), I, 0, 7.8, 0);
+      } else if (id === 'pagoda') {
+        for (var i = 0; i < 5; i++) {
+          var w = 1.6 - i * 0.18, y = 0.55 + i * 1.0;
+          put(new T.BoxGeometry(w * 1.1, 0.6, w * 1.1), '#e6c3b3', 0, y, 0);
+          put(new T.ConeGeometry(w * 1.25, 0.45, 4), '#b0938a', 0, y + 0.5, 0, Math.PI / 4);
+        }
+        put(new T.CylinderGeometry(0.06, 0.06, 1.4, 4), I, 0, 6.2, 0);
+      } else if (id === 'falls') {
+        put(new T.BoxGeometry(3.2, 3.2, 1.2), '#d2c8b9', 0, 1.6, -0.4);
+        put(new T.BoxGeometry(0.9, 3.0, 0.1), '#e8f3fa', 0, 1.6, 0.25);
+        put(new T.CylinderGeometry(1.1, 1.1, 0.1, 12), '#d9ecf6', 0, 0.06, 0.9);
+      } else if (id === 'nantai') {
+        put(new T.ConeGeometry(4.6, 5.6, 8), '#cbd8bb', 0, 2.8, 0);
+        put(new T.ConeGeometry(1.5, 1.8, 8), '#f1f2ec', 0, 4.7, 0).scale.setScalar(1.03);
+      } else if (id === 'nasudake') {
+        put(new T.CylinderGeometry(1.0, 3.6, 3.6, 8), '#d6d0bf', 0, 1.8, 0);
+        [[0.3, 4.4, 0.5], [0.8, 5.3, 0.6], [1.4, 6.2, 0.5]].forEach(function (c) { put(new T.IcosahedronGeometry(c[2], 0), '#f6f5f0', c[0], c[1], 0); });
+      } else if (id === 'gakko') {
+        put(new T.BoxGeometry(0.45, 2.2, 0.45), '#dcc6af', -1.2, 1.1, 0);
+        put(new T.BoxGeometry(0.45, 2.2, 0.45), '#dcc6af', 1.2, 1.1, 0);
+        put(new T.BoxGeometry(3.4, 0.35, 0.7), '#cfae96', 0, 2.3, 0);
+        put(new T.ConeGeometry(2.4, 0.7, 4), '#b0938a', 0, 2.8, 0, Math.PI / 4).scale.set(1, 1, 0.45);
+      } else if (id === 'kiln') {
+        for (var j = 0; j < 4; j++) {
+          var arch = new T.CylinderGeometry(0.75, 0.75, 1.3, 10, 1, false, 0, Math.PI);
+          var a = put(arch, '#dcb99d', -2.1 + j * 1.4, 0.05 + j * 0.35, -j * 0.4);
+          a.rotation.z = Math.PI / 2; a.rotation.y = Math.PI / 2;
+        }
+      }
+      if (kirei) g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      return g;
+    }
+    var lmLabels = [];
+    function lmLabel(text, x, y, river) {
+      var el = document.createElement('div');
+      el.className = 'st3d-label lm3d-label' + (river ? ' is-river' : '');
+      String(text).split('\n').forEach(function (t, i) { if (i) el.appendChild(document.createElement('br')); el.appendChild(document.createTextNode(t)); });
+      labelLayer.insertBefore(el, labelLayer.firstChild);   // 駅の 名前より 下に
+      lmLabels.push({ el: el, x: wx(x), z: wz(y) });
+    }
+    M.DECOR.landmarks.forEach(function (m) {
+      var at = LM[m.id] || m;
+      var g = lmMesh(m.id);
+      g.position.set(wx(at.x), 0, wz(at.y + 12));
+      scene.add(g);
+      if (m.id !== 'falls') lmLabel(m.name, at.x, m.up ? at.y - 40 : at.y + 34);
     });
-    var hills = karui ? 10 : 22, hillGeo = new T.IcosahedronGeometry(1, 0);
-    var r1 = rng(11);
-    for (var hI = 0, tries = 0; hI < hills && tries < 600; tries++) {
-      var hx2 = -48 + r1() * 96, hz2 = -55 + r1() * 110, hr = 2.5 + r1() * 3;
-      if (!inside(poly, hx2, hz2) || !free(hx2, hz2, hr)) continue;
-      var hill = new T.Mesh(hillGeo, mat(r1() < 0.5 ? '#c3d69c' : '#bcd194'));
-      hill.scale.set(hr, hr * 0.45, hr * 0.9);
-      hill.position.set(hx2, 0, hz2);
-      add(hill, true).receiveShadow = kirei;
-      busy.push({ x: hx2, z: hz2, r: hr });
-      hI++;
-    }
+    lmLabel('けごんの たき\n' + lk.name, lk.x, lk.y + lk.ry + 26);
+    M.DECOR.rivers.forEach(function (r, i) {
+      var at = LM.rivers && LM.rivers[i];
+      if (at) lmLabel(r.name, at.x, at.y, true);
+    });
 
-    // 駅の まわりの 町（ドット絵の 家・お店・温泉・鳥居・牛小屋）
-    var TOWN = { nikko: ['torii', 'shop_r', 'house_b'], kinugawa: ['onsen', 'house_r', 'shop_g'], nasushiobara: ['onsen', 'house_y', 'barn'],
-      nasu: ['barn', 'barn', 'house_g'], moka: ['barn', 'house_y', 'house_r'], utsunomiya: ['shop_r', 'shop_b', 'shop_g', 'house_b'],
-      oyama: ['shop_b', 'house_r', 'house_g'], tochigi: ['shop_g', 'house_y', 'house_b'], ashikaga: ['torii', 'shop_r', 'house_g'],
-      sano: ['shop_b', 'house_r', 'house_y'], mashiko: ['shop_g', 'house_r'], kanuma: ['house_g', 'shop_r', 'house_y'] };
-    var HOUSES = ['house_r', 'house_b', 'house_g', 'house_y', 'shop_r', 'shop_g', 'shop_b'];
-    if (PX) {
-      var r2 = rng(23);
-      M.ORDER.forEach(function (k) {
-        if (!board.used[k]) return;
-        var st = M.STATIONS[k], x = wx(st.x), z = wz(st.y);
-        var want = (TOWN[k] || [HOUSES[(r2() * 7) | 0], HOUSES[(r2() * 7) | 0]]).slice(0, karui ? 2 : 4);
-        want.forEach(function (cell) {
-          for (var tr = 0; tr < 30; tr++) {
-            var an = r2() * Math.PI * 2, R = 6.5 + r2() * 5;
-            var hx = x + Math.sin(an) * R, hz = z + Math.cos(an) * R;
-            if (!inside(poly, hx, hz) || !free(hx, hz, 2.0)) continue;
-            stills.add(cell, hx, hz, 0.15, 0, r2() < 0.5 && cell !== 'onsen');
-            busy.push({ x: hx, z: hz, r: 2.0 });
-            // 牛小屋の そばには 牛
-            if (cell === 'barn' && free(hx + 2.6, hz + 1.2, 0.9)) {
-              folks.push({ i: movers.add('ushi0', hx + 2.6, hz + 1.2, 0.13), name: 'ushi', ph: r2() * 6 });
-              busy.push({ x: hx + 2.6, z: hz + 1.2, r: 0.9 });
-            }
-            break;
-          }
+    // ---------- 「けしき：ふつう」：線路から はなれた ところに 山と 木を 少しだけ ----------
+    if (SCENE === 'some') {
+      var EX = M.sceneExtras(board, LM);
+      EX.mountains.forEach(function (m) {
+        var x = wx(m.x), z = wz(m.y), R = 4.2 * m.s, H = 4.6 * m.s;
+        var mt = new T.Mesh(new T.ConeGeometry(R, H, 7), mat('#d0dcb8'));
+        mt.position.set(x, H / 2 - 0.05, z); mt.rotation.y = m.s * 3;
+        add(mt, true).receiveShadow = kirei;
+      });
+      var treePts = EX.trees.map(function (t) { return { x: wx(t.x), z: wz(t.y), s: 1.0 }; });
+      var trees = function (list, geo, color, yk) {
+        if (!list.length) return;
+        var im = new T.InstancedMesh(geo, mat(color), list.length);
+        var m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3();
+        list.forEach(function (p, i) {
+          v.set(p.s, p.s, p.s);
+          m4.compose(new T.Vector3(p.x, yk * p.s, p.z), q, v);
+          im.setMatrixAt(i, m4);
         });
-      });
+        if (kirei) im.castShadow = true;
+        scene.add(im);
+      };
+      trees(treePts, new T.ConeGeometry(0.9, 2.4, 5), '#9dbb8c', 1.2);
+      var trunks = new T.InstancedMesh(new T.CylinderGeometry(0.15, 0.2, 0.7, 5), mat('#a8917a'), treePts.length || 1);
+      treePts.forEach(function (p, i) { trunks.setMatrixAt(i, new T.Matrix4().makeTranslation(p.x, 0.2, p.z)); });
+      if (treePts.length) scene.add(trunks);
     }
-
-    // 木（まとめて 1回で かく）
-    var treeN = kirei ? 260 : karui ? 70 : 160;
-    var treePts = [];
-    for (var tI = 0, tt = 0; tI < treeN && tt < 5000; tt++) {
-      var tx = -48 + r0() * 96, tz = -55 + r0() * 110;
-      if (!inside(poly, tx, tz) || !free(tx, tz, 0.9)) continue;
-      treePts.push({ x: tx, z: tz, s: 0.7 + r0() * 0.6, round: r0() < 0.45 });
-      busy.push({ x: tx, z: tz, r: 0.5 });
-      tI++;
-    }
-    function trees(list, geo, color, yk) {
-      if (!list.length) return;
-      var im = new T.InstancedMesh(geo, mat(color), list.length);
-      var m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3();
-      list.forEach(function (p, i) {
-        v.set(p.s, p.s, p.s);
-        m4.compose(new T.Vector3(p.x, yk * p.s, p.z), q, v);
-        im.setMatrixAt(i, m4);
-      });
-      if (kirei) im.castShadow = true;
-      scene.add(im);
-    }
-    trees(treePts.filter(function (p) { return !p.round; }), new T.ConeGeometry(0.9, 2.4, 5), '#6f9e5c', 1.2);
-    trees(treePts.filter(function (p) { return p.round; }), new T.IcosahedronGeometry(1.05, 0), '#86b46a', 1.1);
-    var trunks = new T.InstancedMesh(new T.CylinderGeometry(0.15, 0.2, 0.7, 5), mat('#8a6c4f'), treePts.length);
-    treePts.forEach(function (p, i) { trunks.setMatrixAt(i, new T.Matrix4().makeTranslation(p.x, 0.2, p.z)); });
-    scene.add(trunks);
 
     // ---------- 動かない ものを まとめる（かく 回数を へらして かるく する） ----------
     (function batch() {
@@ -973,6 +992,7 @@
     poly.forEach(function (p) { bounds.x0 = Math.min(bounds.x0, p.x); bounds.x1 = Math.max(bounds.x1, p.x); bounds.z0 = Math.min(bounds.z0, p.z); bounds.z1 = Math.max(bounds.z1, p.z); });
     var center = new T.Vector3((bounds.x0 + bounds.x1) / 2, 0, (bounds.z0 + bounds.z1) / 2 + 2);
     var fullDist = 200;
+    var ZOOM_K = { l: 0.33, m: 0.46, s: 0.6 }[(opts && opts.zoom)] || 0.46;   // かくだい：おおきく／ふつう／ひろく
     function fitFull() {
       // 県ぜんたいが 画面に おさまる きょり
       var corners = [];
@@ -1028,7 +1048,7 @@
     function follow(i, ms) {
       lookAt = null;
       if (goal.follow !== i) { var a0 = aheadOf(i); aheadV.x = a0.x; aheadV.z = a0.z; }
-      goal.follow = i; goal.dist = fullDist * 0.4; goal.k = 1.8;
+      goal.follow = i; goal.dist = fullDist * ZOOM_K; goal.k = 1.8;
       return settle(ms);
     }
     function settle(ms) {

@@ -67,15 +67,142 @@
 
   // かざり：山と みずうみ
   var DECOR = {
+    // けしき「ふつう」の ときだけ 置く 小さな 山（線路から はなれた ところ）
     mountains: [[139.50, 36.80, 1.2], [139.42, 36.68, 1], [139.66, 36.95, 1.1], [139.92, 37.08, 1.2], [139.78, 37.01, 0.9], [139.40, 36.50, 0.8], [140.22, 36.75, 0.7]]
       .map(function (m) { var q = project(m[0], m[1]); return { x: q.x, y: q.y, s: m[2] }; }),
-    lake: (function () { var q = project(139.47, 36.74); return { x: q.x, y: q.y, rx: 34, ry: 16 }; })(),
-    // 川（3D の 地図で 使う。だいたいの ながれ）：きぬがわ・なかがわ
+    // 中禅寺湖（ちゅうぜんじこ）
+    lake: (function () { var q = project(139.46, 36.732); return { x: q.x, y: q.y, rx: 40, ry: 17, name: 'ちゅうぜんじこ' }; })(),
+    // 川（だいたいの ながれ）：きぬがわ・なかがわ・わたらせがわ。label は 名前を 置く あたり
     rivers: [
-      [[139.70, 36.90], [139.75, 36.82], [139.82, 36.74], [139.90, 36.64], [139.94, 36.54], [139.95, 36.44], [139.96, 36.32], [139.97, 36.20]],
-      [[139.96, 37.12], [140.06, 37.00], [140.17, 36.90], [140.20, 36.78], [140.19, 36.68], [140.24, 36.60], [140.31, 36.52]]
-    ].map(function (r) { return r.map(function (p) { var q = project(p[0], p[1]); return [q.x, q.y]; }); })
+      { name: 'きぬがわ', label: [139.86, 36.70], pts: [[139.66, 36.92], [139.72, 36.85], [139.78, 36.78], [139.86, 36.70], [139.93, 36.62], [139.96, 36.52], [139.96, 36.42], [139.92, 36.32], [139.88, 36.22]] },
+      { name: 'なかがわ', label: [140.17, 36.80], pts: [[139.98, 37.13], [140.04, 37.03], [140.10, 36.94], [140.14, 36.86], [140.17, 36.78], [140.18, 36.68], [140.21, 36.59], [140.28, 36.50]] },
+      { name: 'わたらせがわ', label: [139.38, 36.47], pts: [[139.42, 36.70], [139.43, 36.62], [139.39, 36.54], [139.37, 36.45], [139.41, 36.37], [139.47, 36.32], [139.55, 36.27], [139.64, 36.22]] }
+    ].map(function (r) {
+      var l = project(r.label[0], r.label[1]);
+      return { name: r.name, label: { x: l.x, y: l.y }, pts: r.pts.map(function (p) { var q = project(p[0], p[1]); return [q.x, q.y]; }) };
+    }),
+    // おもな 目印（だいたいの 本当の 場所。駅や マスに かさなる ときは 近くの あいて いる ところに ずらす）
+    landmarks: [
+      { id: 'tower', name: 'うつのみや タワー', lon: 139.889, lat: 36.567 },
+      { id: 'pagoda', name: 'ごじゅうのとう', lon: 139.599, lat: 36.758 },
+      { id: 'falls', name: 'けごんの たき', lon: 139.505, lat: 36.738, fixed: true },
+      { id: 'nantai', name: 'なんたいさん', lon: 139.491, lat: 36.772, fixed: true, up: true },
+      { id: 'nasudake', name: 'なすだけ', lon: 139.963, lat: 37.118 },
+      { id: 'gakko', name: 'あしかが がっこう', lon: 139.452, lat: 36.337 },
+      { id: 'kiln', name: 'のぼりがま', lon: 140.093, lat: 36.467 }
+    ].map(function (m) { var q = project(m.lon, m.lat); return { id: m.id, name: m.name, x: q.x, y: q.y, fixed: !!m.fixed, up: !!m.up }; })
   };
+  function insideOutline(x, y) {
+    var c = false, P = OUTLINE;
+    for (var i = 0, j = P.length - 1; i < P.length; j = i++) {
+      var a = P[i], b = P[j];
+      if (((a[1] > y) !== (b[1] > y)) && (x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0])) c = !c;
+    }
+    return c;
+  }
+  // 「けしき：ふつう」の ときに 足す 山と 木（線路・駅・目印から はなれた ところだけ。へいめんと 3D で 同じ 場所）
+  function sceneExtras(board, lm) {
+    var pts = [];
+    Object.keys(board.paths).forEach(function (k) { board.paths[k].forEach(function (p, i) { if (i % 2 === 0) pts.push(p); }); });
+    ORDER.forEach(function (k) { pts.push(STATIONS[k]); });
+    var marks = [];
+    if (lm) DECOR.landmarks.forEach(function (m) { if (lm[m.id]) marks.push(lm[m.id]); });
+    DECOR.rivers.forEach(function (r) { r.pts.forEach(function (q) { marks.push({ x: q[0], y: q[1], r: 24 }); }); });
+    marks.push({ x: DECOR.lake.x, y: DECOR.lake.y, r: 60 });
+    function far(x, y, d) {
+      return pts.every(function (p) { return Math.hypot(p.x - x, p.y - y) > d; }) &&
+        marks.every(function (p) { return Math.hypot(p.x - x, p.y - y) > (p.r || 60); });
+    }
+    var out = { mountains: [], trees: [] };
+    DECOR.mountains.forEach(function (m) { if (far(m.x, m.y, 80)) out.mountains.push(m); });
+    var seed = 5;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for (var t = 0; t < 600 && out.trees.length < 14; t++) {
+      var x = 40 + rnd() * 880, y = 40 + rnd() * 1020;
+      if (!far(x, y, 90) || !insideOutline(x, y)) continue;
+      if (out.trees.some(function (q) { return Math.hypot(q.x - x, q.y - y) < 40; })) continue;
+      out.trees.push({ x: Math.round(x), y: Math.round(y) });
+    }
+    return out;
+  }
+  // 目印を 置く 場所：本当の 場所から いちばん 近い、駅・マス・線路・駅の 名前に かさならない ところ（目印の 名前の ぶんも あける）
+  // rects：さきに きめた 駅の 名前などの 四角（{x0,x1,y0,y1}）
+  // かえす もの：{ id: {x, y}, rivers: [{x, y}] }（へいめんと 3D で 同じ 場所を つかう）
+  var LM_FS = 17;
+  function lmLabelRect(m, x, y) {
+    var w = m.name.length * LM_FS * 0.95 + 8;
+    return m.up ? { x0: x - w / 2, x1: x + w / 2, y0: y - 52, y1: y - 30 } : { x0: x - w / 2, x1: x + w / 2, y0: y + 22, y1: y + 44 };
+  }
+  function placeLandmarks(board, rects) {
+    var obs = [], R = 28;
+    rects = (rects || []).slice();
+    Object.keys(board.squares).forEach(function (id) {
+      var q = board.squares[id];
+      obs.push({ x: q.x, y: q.y, r: q.kind === 'station' ? (board.used[id] ? 40 : 26) : 22 });
+    });
+    Object.keys(board.paths).forEach(function (k) { board.paths[k].forEach(function (p, i) { if (i % 3 === 1) obs.push({ x: p.x, y: p.y, r: 12 }); }); });
+    ORDER.forEach(function (k) { if (!board.used[k]) { var st = STATIONS[k]; obs.push({ x: st.x, y: st.y, r: 26 }); } });
+    var lk = DECOR.lake;
+    obs.push({ x: lk.x, y: lk.y, r: lk.ry + 4 }, { x: lk.x - lk.rx * 0.6, y: lk.y, r: lk.ry }, { x: lk.x + lk.rx * 0.6, y: lk.y, r: lk.ry });
+    rects.push({ x0: lk.x - 62, x1: lk.x + 62, y0: lk.y + lk.ry + 4, y1: lk.y + lk.ry + 46 });
+    function cHitR(c, r) {
+      var nx = Math.max(r.x0, Math.min(c.x, r.x1)), ny = Math.max(r.y0, Math.min(c.y, r.y1));
+      return Math.hypot(nx - c.x, ny - c.y) < c.r;
+    }
+    function rHitR(a, b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1; }
+    // かさなる 数（0 なら あいて いる）
+    function hits(m, x, y) {
+      var ic = { x: x, y: y, r: R }, lr = lmLabelRect(m, x, y), n = 0;
+      obs.forEach(function (o) { if (Math.hypot(o.x - x, o.y - y) < o.r + R || cHitR(o, lr)) n++; });
+      rects.forEach(function (q) { if (cHitR(ic, q) || rHitR(lr, q)) n += 3; });
+      return n;
+    }
+    var out = {};
+    function put(m, at) {
+      out[m.id] = at;
+      obs.push({ x: at.x, y: at.y, r: R });
+      rects.push(lmLabelRect(m, at.x, at.y));
+    }
+    // 場所が きまって いる もの（湖の まわり）を さきに
+    DECOR.landmarks.filter(function (m) { return m.fixed; }).forEach(function (m) { put(m, { x: m.x, y: m.y }); });
+    DECOR.landmarks.filter(function (m) { return !m.fixed; }).forEach(function (m) {
+      var best = null, low = null;
+      for (var ring = 0; ring <= 34 && !best; ring++) {
+        var rad = ring * 7, nA = ring ? 24 : 1;
+        for (var a = 0; a < nA && !best; a++) {
+          var an = a / nA * Math.PI * 2;
+          var x = m.x + Math.cos(an) * rad, y = m.y + Math.sin(an) * rad;
+          if (!insideOutline(x, y + 16) || !insideOutline(x, y - 10)) continue;
+          var n = hits(m, x, y);
+          if (!n) best = { x: Math.round(x), y: Math.round(y) };
+          else if (!low || n * 1000 + rad < low.s) low = { s: n * 1000 + rad, x: Math.round(x), y: Math.round(y) };
+        }
+      }
+      put(m, best || (low ? { x: low.x, y: low.y } : { x: m.x, y: m.y }));
+    });
+    // 川の 名前（川の 上の、あいて いる ところ）
+    out.rivers = DECOR.rivers.map(function (r) {
+      var best = null, bd = 1e9, low = null;
+      for (var i = 0; i < r.pts.length - 1; i++) {
+        for (var k = 0; k < 4; k++) {
+          var x = r.pts[i][0] + (r.pts[i + 1][0] - r.pts[i][0]) * k / 4, y = r.pts[i][1] + (r.pts[i + 1][1] - r.pts[i][1]) * k / 4;
+          if (!insideOutline(x, y)) continue;
+          var w = r.name.length * LM_FS * 0.95 + 8, lr = { x0: x - w / 2, x1: x + w / 2, y0: y - 12, y1: y + 12 };
+          var ok = obs.every(function (o) { return !cHitR(o, lr); }) && rects.every(function (q) { return !rHitR(lr, q); });
+          var d = Math.hypot(x - r.label.x, y - r.label.y);
+          if (ok && d < bd) { bd = d; best = { x: Math.round(x), y: Math.round(y) }; }
+          if (!ok) {
+            var nh = obs.filter(function (o) { return cHitR(o, lr); }).length + rects.filter(function (q) { return rHitR(lr, q); }).length * 3;
+            if (!low || nh * 1000 + d < low.s) low = { s: nh * 1000 + d, x: Math.round(x), y: Math.round(y) };
+          }
+        }
+      }
+      if (!best && low) best = { x: low.x, y: low.y };
+      if (best) { var w2 = r.name.length * LM_FS * 0.95 + 8; rects.push({ x0: best.x - w2 / 2, x1: best.x + w2 / 2, y0: best.y - 12, y1: best.y + 12 }); }
+      return best;
+    });
+    return out;
+  }
 
   // ---------- マスの 種類 ----------
   var KINDS = {
@@ -355,6 +482,9 @@
     KINDS: KINDS,
     curveOf: function (a, b) { return curveOf(STATIONS[a], STATIONS[b]); },
     build: build,
-    addShin: addShin
+    addShin: addShin,
+    placeLandmarks: placeLandmarks,
+    lmLabelRect: lmLabelRect,
+    sceneExtras: sceneExtras
   };
 })(window);

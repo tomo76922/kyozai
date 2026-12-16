@@ -20,8 +20,9 @@
   // players：あそぶ 人の 数／cpus：コンピュータの 数／koe：こえで サイコロ／me：めで 分かれ道
   // meSec：めで えらぶ ときに はかる 秒数／meShow：見ている ほうを 光らせる
   // view：ちずの ひょうじ（2d へいめん／3d たいけい）／q：3D の がしつ（kirei／futsu／karui）
+  // zoom：かくだい（l おおきく／m ふつう／s ひろく）／scene：けしき（few すくない／some ふつう）
   // turnSec：「〇〇の ばん」を 出す 秒数／stopSec：サイコロが じどうで とまる 秒数／meDwell：めで「サイコロを ふる」を おす 秒数
-  var pref = { sound: true, bgm: true, players: 2, cpus: 0, koe: false, me: false, meSec: 5, meShow: true, turnSec: 3, stopSec: 5, meDwell: 2, view: '2d', q: 'futsu', start: 'utsunomiya', goal: 'nikko' };
+  var pref = { sound: true, bgm: true, players: 2, cpus: 0, koe: false, me: false, meSec: 5, meShow: true, turnSec: 3, stopSec: 5, meDwell: 2, view: '2d', q: 'futsu', zoom: 'm', scene: 'few', start: 'utsunomiya', goal: 'nikko' };
   (function () {
     try {
       var d = JSON.parse(kyozaiStore.getItem(STORE_KEY) || 'null');
@@ -39,6 +40,8 @@
       if ([1, 2, 3, 4].indexOf(d.meDwell) >= 0) pref.meDwell = d.meDwell;
       if (d.view === '3d' || d.view === '2d') pref.view = d.view;
       if (['kirei', 'futsu', 'karui'].indexOf(d.q) >= 0) pref.q = d.q;
+      if (['l', 'm', 's'].indexOf(d.zoom) >= 0) pref.zoom = d.zoom;
+      if (d.scene === 'few' || d.scene === 'some') pref.scene = d.scene;
       if (M.STATIONS[d.start]) pref.start = d.start;
       if (M.STATIONS[d.goal] && d.goal !== pref.start) pref.goal = d.goal;
     } catch (e) {}
@@ -489,6 +492,14 @@
       '<div class="md-set-waits">' + [['kirei', 'きれい'], ['futsu', 'ふつう'], ['karui', 'かるい']].map(function (v) {
         return '<button type="button" class="md-set-wait" data-q="' + v[0] + '" aria-pressed="' + (pref.q === v[0]) + '">' + v[1] + '</button>';
       }).join('') + '</div>' +
+      '<p class="md-set-note set-gap">かくだい（いまの 番の 人に 近づく 大きさ）：</p>' +
+      '<div class="md-set-waits">' + [['l', 'おおきく'], ['m', 'ふつう'], ['s', 'ひろく']].map(function (v) {
+        return '<button type="button" class="md-set-wait" data-zoom="' + v[0] + '" aria-pressed="' + (pref.zoom === v[0]) + '">' + v[1] + '</button>';
+      }).join('') + '</div>' +
+      '<p class="md-set-note set-gap">けしき（すくない：おもな 目印と 川だけ／ふつう：線路から はなれた ところに 木や 山も 少し）：</p>' +
+      '<div class="md-set-waits">' + [['few', 'すくない'], ['some', 'ふつう']].map(function (v) {
+        return '<button type="button" class="md-set-wait" data-scene="' + v[0] + '" aria-pressed="' + (pref.scene === v[0]) + '">' + v[1] + '</button>';
+      }).join('') + '</div>' +
       // ばんの すすみかた
       '<h3 class="md-set-h set-h2">ばんの すすみかた</h3>' +
       '<p class="md-set-note">「〇〇の ばん」を 画面の まんなかに 出しておく じかん：</p>' +
@@ -543,6 +554,10 @@
     if (vw) { pref.view = vw.getAttribute('data-view'); savePref(); renderSettings(); return; }
     var qq = t.closest('[data-q]');
     if (qq) { pref.q = qq.getAttribute('data-q'); savePref(); renderSettings(); return; }
+    var zz = t.closest('[data-zoom]');
+    if (zz) { pref.zoom = zz.getAttribute('data-zoom'); savePref(); renderSettings(); return; }
+    var sc = t.closest('[data-scene]');
+    if (sc) { pref.scene = sc.getAttribute('data-scene'); savePref(); renderSettings(); return; }
     var ts = t.closest('[data-tsec]');
     if (ts) { pref.turnSec = Number(ts.getAttribute('data-tsec')); savePref(); renderSettings(); return; }
     var ss = t.closest('[data-ssec]');
@@ -710,16 +725,96 @@
   var SHIN_ICON = '<g class="shin-ic"><path d="M-15 8 V-2 Q-15 -6 -11 -6 H-1 C7 -6 12 0 15 8 Z" fill="#fbfbf8" stroke="#3d3a35" stroke-width="2.2" stroke-linejoin="round"/>' +
     '<path d="M-14.5 -1 H11.5 L13 2.5 H-14.5 Z" fill="#2f9bd6"/><path d="M-14.5 2.5 H13 L13.8 4.5 H-14.5 Z" fill="#f2c230"/>' +
     '<path d="M0 -4.5 Q6 -4 8.5 -0.5 H0 Z" fill="#2c3440"/><path d="M-16 11 H16" stroke="#7a746a" stroke-width="2.4" stroke-linecap="round"/></g>';
-  function drawMap(board) {
+  // ひらいた なめらかな 線（川）
+  function openPath(pts) {
+    var n = pts.length, d = 'M' + pts[0][0] + ' ' + pts[0][1];
+    for (var i = 0; i < n - 1; i++) {
+      var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+      d += ' C' + f1(p1[0] + (p2[0] - p0[0]) / 6) + ' ' + f1(p1[1] + (p2[1] - p0[1]) / 6) + ' ' + f1(p2[0] - (p3[0] - p1[0]) / 6) + ' ' + f1(p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ' ' + p2[1];
+    }
+    return d;
+  }
+  // おもな 目印の 絵（形の ふんいきだけ。ロゴや 看板は 入れない）。足もとが y=18 くらい
+  var INK2 = ' stroke="#6b665d" stroke-width="2" stroke-linejoin="round"';
+  function lmIcon(id) {
+    if (id === 'tower') return '<path d="M0 -40V-30" stroke="#6b665d" stroke-width="2"/><path d="M-7 18L-2 -30H2L7 18Z" fill="#f2c4bc"' + INK2 + '/>' +
+      '<path d="M-5 0H5M-3.6 -12H3.6" stroke="#fffdf7" stroke-width="3"/><ellipse cx="0" cy="-17" rx="8" ry="3.5" fill="#fffdf7"' + INK2 + '/>';
+    if (id === 'pagoda') {
+      var s = '<path d="M0 -36V-26" stroke="#6b665d" stroke-width="2"/>';
+      for (var i = 0; i < 5; i++) {
+        var y = 14 - i * 9, w = 16 - i * 1.8;
+        s += '<rect x="' + f1(-w + 5) + '" y="' + (y - 1) + '" width="' + f1((w - 5) * 2) + '" height="6" fill="#e3b8a5"/>' +
+          '<path d="M' + f1(-w) + ' ' + y + 'H' + f1(w) + 'L' + f1(w - 4) + ' ' + (y - 4) + 'H' + f1(-w + 4) + 'Z" fill="#a8857a"' + INK2 + '/>';
+      }
+      return s + '<rect x="-8" y="13" width="16" height="5" fill="#e3b8a5"' + INK2 + '/>';
+    }
+    if (id === 'falls') return '<path d="M-16 18V-14Q-16 -18 -12 -18H12Q16 -18 16 -14V18Z" fill="#cbbfae"' + INK2 + '/>' +
+      '<rect x="-5" y="-18" width="10" height="34" fill="#e4f2fa"/><path d="M-2 -14V12M2 -10V14" stroke="#a9d1ea" stroke-width="1.6"/>' +
+      '<ellipse cx="0" cy="17" rx="11" ry="3.5" fill="#e4f2fa"' + INK2 + '/>';
+    if (id === 'nantai') return '<path d="M-38 18L-6 -26Q0 -31 6 -26L38 18Z" fill="#c8d6b6"' + INK2 + '/><path d="M-12 -14L-6 -26Q0 -31 6 -26L12 -14L4 -18L0 -13L-5 -18Z" fill="#eef0e8"/>';
+    if (id === 'nasudake') return '<path d="M-30 18L-8 -16H8L30 18Z" fill="#d1cab6"' + INK2 + '/>' +
+      '<circle cx="3" cy="-24" r="5" fill="#f4f3ee"/><circle cx="9" cy="-31" r="6" fill="#f4f3ee"/><circle cx="16" cy="-37" r="5" fill="#f4f3ee"/>';
+    if (id === 'gakko') return '<path d="M-20 -10Q0 -20 20 -10L18 -5H-18Z" fill="#a8857a"' + INK2 + '/><rect x="-14" y="-5" width="28" height="4" fill="#c9a48a"' + INK2 + '/>' +
+      '<rect x="-13" y="-1" width="5" height="19" fill="#d8bfa6"' + INK2 + '/><rect x="8" y="-1" width="5" height="19" fill="#d8bfa6"' + INK2 + '/>';
+    if (id === 'kiln') {
+      var k = '';
+      for (var j = 0; j < 4; j++) {
+        var x0 = -26 + j * 13, yb = 18 - j * 5;
+        k += '<path d="M' + x0 + ' ' + yb + 'V' + (yb - 6) + 'Q' + (x0 + 7) + ' ' + (yb - 18) + ' ' + (x0 + 14) + ' ' + (yb - 6) + 'V' + yb + 'Z" fill="#d6ad8c"' + INK2 + '/>' +
+          '<path d="M' + (x0 + 4) + ' ' + yb + 'Q' + (x0 + 7) + ' ' + (yb - 6) + ' ' + (x0 + 10) + ' ' + yb + 'Z" fill="#8a6a55"/>';
+      }
+      return k;
+    }
+    return '';
+  }
+  // けしき：川・湖・おもな 目印（「ふつう」の ときは 線路から はなれた ところに 山と 木も 少し）
+  function sceneSvg(board, lm, mini) {
     var h = '';
-    h += '<path class="pref" d="' + smoothPath(M.OUTLINE) + '"/>';
-    M.DECOR.mountains.forEach(function (m) {
-      var w = 46 * m.s, ht = 34 * m.s;
-      h += '<path class="mt" d="M' + (m.x - w) + ' ' + (m.y + ht / 2) + ' L' + m.x + ' ' + (m.y - ht / 2) + ' L' + (m.x + w) + ' ' + (m.y + ht / 2) + 'Z"/>' +
-        '<path class="mt-snow" d="M' + (m.x - w * 0.28) + ' ' + (m.y - ht * 0.1) + ' L' + m.x + ' ' + (m.y - ht / 2) + ' L' + (m.x + w * 0.28) + ' ' + (m.y - ht * 0.1) + 'Z"/>';
-    });
+    if (!mini && pref.scene === 'some') h += extrasSvg(board, lm);
+    M.DECOR.rivers.forEach(function (r) { h += '<path class="river" d="' + openPath(r.pts) + '"/>'; });
     var lk = M.DECOR.lake;
     h += '<ellipse class="lake" cx="' + lk.x + '" cy="' + lk.y + '" rx="' + lk.rx + '" ry="' + lk.ry + '"/>';
+    M.DECOR.landmarks.forEach(function (m) {
+      var at = lm[m.id];
+      h += '<g class="lm" transform="translate(' + at.x + ' ' + at.y + ')' + (mini ? ' scale(1.6)' : '') + '">' + lmIcon(m.id) + '</g>';
+    });
+    if (mini) return h;
+    // 名前（小さく ひかえめに）
+    M.DECOR.landmarks.forEach(function (m) {
+      var at = lm[m.id];
+      if (m.id === 'falls') return;   // たきの 名前は 湖と いっしょに
+      h += '<text class="lm-name" x="' + at.x + '" y="' + (m.up ? at.y - 36 : at.y + 38) + '" text-anchor="middle">' + esc(m.name) + '</text>';
+    });
+    h += '<text class="lm-name" x="' + lk.x + '" y="' + (lk.y + lk.ry + 20) + '" text-anchor="middle"><tspan x="' + lk.x + '">けごんの たき</tspan><tspan x="' + lk.x + '" dy="19">' + esc(lk.name) + '</tspan></text>';
+    M.DECOR.rivers.forEach(function (r, i) {
+      var at = lm.rivers[i];
+      if (at) h += '<text class="lm-name lm-river" x="' + at.x + '" y="' + (at.y + 6) + '" text-anchor="middle">' + esc(r.name) + '</text>';
+    });
+    return h;
+  }
+  // けしき「ふつう」：線路・駅・マスから はなれた ところだけに、うすい 山と 木を 少し
+  function extrasSvg(board, lm) {
+    var ex = M.sceneExtras(board, lm), h = '';
+    ex.mountains.forEach(function (m) {
+      var w = 40 * m.s, ht = 28 * m.s;
+      h += '<path class="mt" d="M' + f1(m.x - w) + ' ' + f1(m.y + ht / 2) + ' L' + m.x + ' ' + f1(m.y - ht / 2) + ' L' + f1(m.x + w) + ' ' + f1(m.y + ht / 2) + 'Z"/>';
+    });
+    ex.trees.forEach(function (t) {
+      h += '<g class="tree" transform="translate(' + t.x + ' ' + t.y + ')"><path d="M0 -16L10 4H-10Z"/><path d="M0 -6L12 12H-12Z"/></g>';
+    });
+    return h;
+  }
+  function drawMap(board) {
+    var h = '';
+    // 駅の 名前 → 目印 の じゅんに 置き場所を きめる（駅の 名前が だいじ）
+    var pointsH = pointsSvg(board);
+    var place = placeNames(board);
+    var lm = M.placeLandmarks(board, place.rects.concat(pointSpots.map(function (c) { return { x0: c.x - c.r, x1: c.x + c.r, y0: c.y - c.r, y1: c.y + c.r }; })));
+    G.lm = lm;
+    G.nameDir = {};
+    M.ORDER.forEach(function (k) { G.nameDir[k] = place[k].d; });
+    h += '<path class="pref" d="' + smoothPath(M.OUTLINE) + '"/>';
+    h += sceneSvg(board, lm, false);
     // つかわない 線路（うすく）
     var onRoute = {};
     board.lines.forEach(function (l) { onRoute[l.from + '|' + l.to] = onRoute[l.to + '|' + l.from] = true; });
@@ -751,8 +846,6 @@
     var gs = M.STATIONS[board.goal];
     h += '<g class="goal-mark" transform="translate(' + gs.x + ' ' + gs.y + ')"><circle class="goal-halo" r="62"/><circle class="goal-ring" r="50"/></g>';
     // 駅（名前は マス・駅・ポイントの しるしに かさならない ところに 置く）
-    var pointsH = pointsSvg(board);
-    var place = placeNames(board);
     M.ORDER.forEach(function (k) {
       var st = M.STATIONS[k];
       var used = !!board.used[k];
@@ -762,7 +855,7 @@
       var nameSvg = st.lines
         ? st.lines.map(function (t, i) { return '<tspan x="' + lx + '" dy="' + (i ? Math.round(pl.fs * 1.07) : 0) + '">' + esc(t) + '</tspan>'; }).join('')
         : esc(st.kana);
-      var tx = st.td === 'l' ? -R - 66 : 0, ty = st.td === 'l' ? 0 : -R - 26;
+      var tg = place['tag:' + k] || { x: 0, y: -R - 26 }, tx = tg.x, ty = tg.y;
       h += '<g class="st' + (used ? ' is-used' : ' is-off') + (tag ? ' is-end' : '') + '" data-id="' + k + '" transform="translate(' + st.x + ' ' + st.y + ')">' +
         '<circle class="st-c" r="' + R + '"/>' +
         '<g transform="translate(' + (-R * 0.78) + ' ' + (-R * 0.78) + ') scale(' + (R * 1.56 / 100) + ')">' + A.itemBody(st.items[0]) + '</g>' +
@@ -782,6 +875,7 @@
   var miniEl = $('miniMap'), miniSvg = $('miniSvg'), miniTimer = 0;
   function drawMini(board) {
     var h = '<path class="mini-pref" d="' + smoothPath(M.OUTLINE) + '"/>';
+    h += '<g class="mini-scene">' + sceneSvg(board, G.lm || M.placeLandmarks(board), true) + '</g>';
     h += '<g class="mini-rail">' + board.lines.map(function (l) { return '<path d="' + curveD(l.curve) + '"/>'; }).join('') + '</g>';
     M.ORDER.forEach(function (k) {
       if (!board.used[k]) return;
@@ -830,10 +924,23 @@
     });
     M.ORDER.forEach(function (k) { var st = M.STATIONS[k]; circles.push({ x: st.x, y: st.y, r: (board.used[k] ? 34 : 22) + 4 }); });
     pointSpots.forEach(function (c) { circles.push(c); });
-    // スタート・ゴールの ふだ
+    // 目印のうち 場所が きまって いる もの（湖の まわり）
+    M.DECOR.landmarks.forEach(function (m) { if (m.fixed) { circles.push({ x: m.x, y: m.y, r: 26 }); rects.push(M.lmLabelRect(m, m.x, m.y)); } });
+    // 湖と その 名前
+    var lk = M.DECOR.lake;
+    circles.push({ x: lk.x, y: lk.y, r: lk.ry + 4 }, { x: lk.x - lk.rx * 0.6, y: lk.y, r: lk.ry }, { x: lk.x + lk.rx * 0.6, y: lk.y, r: lk.ry });
+    rects.push({ x0: lk.x - 62, x1: lk.x + 62, y0: lk.y + lk.ry + 4, y1: lk.y + lk.ry + 46 });
+    function hitAll(r) { return circles.filter(function (c) { return hitC(r, c); }).length + rects.filter(function (q) { return hitR(r, q); }).length * 2; }
+    // スタート・ゴールの ふだ（うえ・ひだり・みぎ・した の うち、かさならない ところ）
     [board.start, board.goal].forEach(function (k) {
-      var st = M.STATIONS[k], tx = st.td === 'l' ? -34 - 66 : 0, ty = st.td === 'l' ? 0 : -34 - 26;
-      rects.push({ x0: st.x + tx - 60, x1: st.x + tx + 60, y0: st.y + ty - 24, y1: st.y + ty + 20 });
+      var st = M.STATIONS[k], best = null;
+      [[0, -34 - 26], [-34 - 66, 0], [34 + 66, 0], [0, 34 + 30]].forEach(function (o, i) {
+        var r = { x0: st.x + o[0] - 60, x1: st.x + o[0] + 60, y0: st.y + o[1] - 24, y1: st.y + o[1] + 20 };
+        var sc = hitAll(r) * 10 + i;
+        if (!best || sc < best.sc) best = { sc: sc, r: r, o: o };
+      });
+      rects.push(best.r);
+      out['tag:' + k] = { x: best.o[0], y: best.o[1] };
     });
     function hitC(r, c) {
       var nx = Math.max(r.x0, Math.min(c.x, r.x1)), ny = Math.max(r.y0, Math.min(c.y, r.y1));
@@ -868,8 +975,9 @@
       var anchor = 'middle', lx = best.cx;
       // 1行め の ベースライン
       var ly = best.cy - th / 2 + fs * 0.9 + 3;
-      out[k] = { lx: lx, ly: ly, anchor: anchor, fs: fs, nl: nl };
+      out[k] = { lx: lx, ly: ly, anchor: anchor, fs: fs, nl: nl, d: best.d };
     });
+    out.rects = rects;
     return out;
   }
 
@@ -1277,10 +1385,11 @@
     return m > 0.5 ? { x: x / m, y: y / m } : { x: 0, y: 0 };
   }
   // 大きな マップ：いまの 人を 中心に 近づく。すすむ ほうの 先が 見える ように、コマは まんなかより すこし 手前
-  var ZOOM = 2.3;
+  var ZOOMS = { l: 2.4, m: 1.9, s: 1.5 };
   function camOnP(p) {
     var s = G.board.squares[p.pos], a = aheadOf(p);
-    var w = FULL.w / ZOOM, h = FULL.h / ZOOM;
+    var Z = ZOOMS[pref.zoom] || ZOOMS.m;
+    var w = FULL.w / Z, h = FULL.h / Z;
     var cx = s.x + a.x * w * 0.13, cy = s.y + a.y * h * 0.13;
     return { x: Math.max(-w * 0.2, Math.min(FULL.w - w * 0.8, cx - w / 2)), y: Math.max(-h * 0.2, Math.min(FULL.h - h * 0.8, cy - h / 2)), w: w, h: h };
   }
@@ -1317,7 +1426,7 @@
     if (!S3 || !S3.supported()) { toast('この iPad では 3D が つかえないので、へいめんで ひょうじします'); return Promise.resolve(); }
     return S3.load().then(function (ok) {
       if (G !== g) return;
-      try { V3 = ok ? S3.create($('mapWrap'), G.board, { quality: pref.q, driver: drvBody }) : null; } catch (e) { console.error(e); V3 = null; }
+      try { V3 = ok ? S3.create($('mapWrap'), G.board, { quality: pref.q, driver: drvBody, zoom: pref.zoom, scene: pref.scene, lm: G.lm, nameDir: G.nameDir }) : null; } catch (e) { console.error(e); V3 = null; }
       if (!V3) { toast('3D が ひょうじ できないので、へいめんで ひょうじします'); return; }
       document.body.classList.add('is-3d');
       drawPieces();
