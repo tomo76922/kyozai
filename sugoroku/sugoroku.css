@@ -965,3 +965,30 @@ body.is-3d .map { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .mini-p-halo, .shin-halo, .rare-badge { animation: none; }
 }
+
+/* けしき（すっきり：川・湖・おもな 目印だけ。線路・駅・マスより 目立たない ように うすく） */
+.pref { fill: #e9f0dd; stroke: #bccaa4; }
+.river { fill: none; stroke: #a9d2ec; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.lake { fill: #c3dfef; stroke: #a9cde3; stroke-width: 2; }
+.lm { opacity: 0.72; }
+.lm-name {
+  font-size: 17px;
+  font-weight: 700;
+  fill: #948d80;
+  paint-order: stroke;
+  stroke: #f3f6ec;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.lm-river { fill: #7fa9c4; }
+.mt { fill: #dbe4c6; stroke: #c3d0a8; stroke-width: 2; }
+.tree path { fill: #cbdbb3; stroke: #b4c79a; stroke-width: 1.5; stroke-linejoin: round; }
+.mini-scene .river { stroke-width: 12; }
+.mini-scene .lm { opacity: 0.85; }
+/* 3D の 目印・川の 名前（駅の 名前より 小さく ひかえめに） */
+.st3d-label.lm3d-label { translate: -50% -50%; text-align: center; font-size: 0.62em; font-weight: 700; color: #948d80; text-shadow: 0 0 3px #fffdf7, 0 0 4px #fffdf7; }
+.st3d-label.lm3d-label.is-river { color: #7fa9c4; }
+.st3d-label.is-tr { translate: 0 -100%; }
+.st3d-label.is-tl { translate: -100% -100%; text-align: right; }
+.st3d-label.is-br { translate: 0 0; }
+.st3d-label.is-bl { translate: -100% 0; text-align: right; }
