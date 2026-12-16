@@ -1362,6 +1362,12 @@
     if (isNew) p.stamps.push(stId);
     renderSide();
     SND.fx('station');
+    // 3D：駅と 名産品の 看板に すこし 近づいて 見せる
+    if (V3 && V3.lookStation && G && !G.fast && !reduced) {
+      var g = G;
+      await V3.lookStation(stId, 1400); live(g);
+      await wait(900); live(g);
+    }
     var opts = {
       pics: st.items.map(function (k) { return A.item(k); }),
       sub: '<ruby>' + esc(st.kanji) + '<rt>' + esc(st.kana) + '</rt></ruby>',

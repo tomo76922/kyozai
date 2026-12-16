@@ -230,8 +230,9 @@
     scene.fog = new T.Fog(SKY, 170, 330);
     var camera = new T.PerspectiveCamera(30, 1, 1, 600);
 
-    // 光（やさしく 明るく）
-    scene.add(new T.HemisphereLight('#fffaf0', '#b9c7a5', 1.9));
+    // 光（やさしく 明るく。旅が すすむと 夕方の 色に かわる）
+    var hemi = new T.HemisphereLight('#fffaf0', '#b9c7a5', 1.9);
+    scene.add(hemi);
     var sun = new T.DirectionalLight('#fff4e0', 1.5);
     sun.position.set(-40, 90, 50);
     scene.add(sun);
@@ -244,6 +245,66 @@
       sun.target.position.set(0, 0, 0);
       scene.add(sun.target);
     }
+
+    var PITCH = 0.95;   // 見下ろす 角度（ラジアン）
+    var UPY = Math.cos(PITCH), UPZ = -Math.sin(PITCH);   // ドット絵の 板の 上むき（カメラに 正面を むける）
+
+    // ---------- ドット絵（pixel.js）の 板 ----------
+    var PX = global.SugoPixel ? global.SugoPixel.atlas() : null;
+    var pxMat = null;
+    if (PX) {
+      var pxTex = new T.CanvasTexture(PX.canvas), glowTex = new T.CanvasTexture(PX.glow);
+      [pxTex, glowTex].forEach(function (t) { t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; t.minFilter = T.LinearMipmapLinearFilter; });
+      pxMat = new T.MeshLambertMaterial({ map: pxTex, emissiveMap: glowTex, emissive: '#ffffff', emissiveIntensity: 0, alphaTest: 0.5, side: T.DoubleSide });
+    }
+    // 板を まとめて 1つの 形に する（cell：アトラスの 名前、s：1ドットの 大きさ）
+    function Quads() {
+      var q = [], mesh = null, posA = null, uvA = null;
+      function fill(i) {
+        var it = q[i], c = PX.cells[it.cell], w = c.w * it.s, h = c.h * it.s;
+        var x0 = it.x - w / 2, x1 = it.x + w / 2, y = it.y, z = it.z;
+        posA.set([x0, y, z, x1, y, z, x1, y + h * UPY, z + h * UPZ, x0, y + h * UPY, z + h * UPZ], i * 12);
+        var u0 = c.x / PX.W, u1 = (c.x + c.w) / PX.W, v0 = 1 - (c.y + c.h) / PX.H, v1 = 1 - c.y / PX.H;
+        if (it.flip) { var tu = u0; u0 = u1; u1 = tu; }
+        uvA.set([u0, v0, u1, v0, u1, v1, u0, v1], i * 8);
+      }
+      return {
+        list: q,
+        add: function (cell, x, z, s, y, flip) { q.push({ cell: cell, x: x, z: z, s: s, y: y || 0, flip: !!flip }); return q.length - 1; },
+        build: function () {
+          if (!q.length || !pxMat) return null;
+          posA = new Float32Array(q.length * 12); uvA = new Float32Array(q.length * 8);
+          var nor = new Float32Array(q.length * 12), idx = [];
+          for (var i = 0; i < q.length; i++) {
+            fill(i);
+            for (var k = 0; k < 4; k++) nor.set([0, -UPZ, UPY], i * 12 + k * 3);
+            idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+          }
+          var g = new T.BufferGeometry();
+          g.setAttribute('position', new T.BufferAttribute(posA, 3));
+          g.setAttribute('normal', new T.BufferAttribute(nor, 3));
+          g.setAttribute('uv', new T.BufferAttribute(uvA, 2));
+          g.setIndex(idx);
+          mesh = new T.Mesh(g, pxMat);
+          mesh.userData.dyn = true;
+          mesh.frustumCulled = false;
+          if (kirei) mesh.castShadow = true;
+          scene.add(mesh);
+          return mesh;
+        },
+        set: function (i, cell, x, y, z) {
+          var it = q[i];
+          if (cell) it.cell = cell;
+          if (x !== undefined) { it.x = x; it.y = y; it.z = z; }
+          fill(i);
+        },
+        update: function () { if (mesh) { mesh.geometry.attributes.position.needsUpdate = true; mesh.geometry.attributes.uv.needsUpdate = true; } }
+      };
+    }
+    var stills = Quads(), movers = Quads(), sky = Quads();
+    var folks = [];   // 手を ふる どうぶつ
+    var STATION_ANIMAL = { nikko: 'saru', kinugawa: 'tanuki', nasu: 'ushi', nasushiobara: 'kitsune', otawara: 'kitsune', yaita: 'shika', kanuma: 'shika',
+      sakura: 'tanuki', karasuyama: 'kuma', motegi: 'kuma', mashiko: 'tanuki', moka: 'ushi', oyama: 'kitsune', tochigi: 'tanuki', sano: 'kuma', ashikaga: 'saru', utsunomiya: 'kitsune' };
 
     var mats = {};
     function mat(color, extra) {
@@ -453,22 +514,33 @@
       sg.add(board3);
       if (kirei) board3.castShadow = true;
       scene.add(sg);
-      signs.push({ x: best.x, z: best.z, id: k, group: sg });
+      signs.push({ x: best.x, z: best.z, id: k, group: sg, board: board3 });
       busy.push({ x: best.x, z: best.z, r: bw / 2 + 0.6 });
-      // 駅舎（ホームの となり）
-      var hs = spot([4.2, 5]);
-      if (hs && hs.score > 0.2) {
+      // 駅舎（ドット絵。ホームの となり）
+      var hs = spot([4.8, 5.6]);
+      if (PX && hs && hs.score > 0.4) {
+        stills.add('station', hs.x, hs.z, 0.15);
+        busy.push({ x: hs.x, z: hs.z, r: 2.4 });
+      } else if (hs && hs.score > 0.2) {
         var h = new T.Group();
         h.position.set(hs.x, 0, hs.z);
         h.rotation.y = Math.atan2(x - hs.x, z - hs.z);   // ホームの ほうを むく
         var wall = new T.Mesh(new T.BoxGeometry(2.6, 1.6, 1.8), mat('#f7efdc')); wall.position.y = 0.8; h.add(wall);
         var roof = new T.Mesh(new T.ConeGeometry(2.1, 1.2, 4), mat(ROOFS[si % ROOFS.length])); roof.position.y = 2.2; roof.rotation.y = Math.PI / 4; roof.scale.set(1.05, 1, 0.8); h.add(roof);
-        var door = new T.Mesh(new T.BoxGeometry(0.7, 1.0, 0.05), mat('#8a6c4f')); door.position.set(0, 0.5, 0.92); h.add(door);
-        var w1 = new T.Mesh(new T.BoxGeometry(0.5, 0.45, 0.05), mat('#cfe7f2')); w1.position.set(-0.85, 1.0, 0.92); h.add(w1);
-        var w2 = w1.clone(); w2.position.x = 0.85; h.add(w2);
         if (kirei) { wall.castShadow = roof.castShadow = true; }
         scene.add(h);
         busy.push({ x: hs.x, z: hs.z, r: 1.6 });
+      }
+      if (PX) {
+        // 街灯（夕方に ひかる）と、手を ふる どうぶつ
+        var ls = spot([3.4, 3.9]);
+        if (ls && ls.score > 0.1) { stills.add('lamp', ls.x, ls.z, 0.15); busy.push({ x: ls.x, z: ls.z, r: 0.6 }); }
+        var fs2 = spot([3.6, 4.3]);
+        if (fs2 && fs2.score > 0.1) {
+          var an = STATION_ANIMAL[k] || 'tanuki';
+          folks.push({ i: movers.add(an + '0', fs2.x, fs2.z, 0.15, 0, fs2.x < x), name: an, ph: r0() * 6, st: k });
+          busy.push({ x: fs2.x, z: fs2.z, r: 1.4 });
+        }
       }
       // スタート・ゴールの 旗
       if (tag) {
@@ -545,6 +617,36 @@
       hI++;
     }
 
+    // 駅の まわりの 町（ドット絵の 家・お店・温泉・鳥居・牛小屋）
+    var TOWN = { nikko: ['torii', 'shop_r', 'house_b'], kinugawa: ['onsen', 'house_r', 'shop_g'], nasushiobara: ['onsen', 'house_y', 'barn'],
+      nasu: ['barn', 'barn', 'house_g'], moka: ['barn', 'house_y', 'house_r'], utsunomiya: ['shop_r', 'shop_b', 'shop_g', 'house_b'],
+      oyama: ['shop_b', 'house_r', 'house_g'], tochigi: ['shop_g', 'house_y', 'house_b'], ashikaga: ['torii', 'shop_r', 'house_g'],
+      sano: ['shop_b', 'house_r', 'house_y'], mashiko: ['shop_g', 'house_r'], kanuma: ['house_g', 'shop_r', 'house_y'] };
+    var HOUSES = ['house_r', 'house_b', 'house_g', 'house_y', 'shop_r', 'shop_g', 'shop_b'];
+    if (PX) {
+      var r2 = rng(23);
+      M.ORDER.forEach(function (k) {
+        if (!board.used[k]) return;
+        var st = M.STATIONS[k], x = wx(st.x), z = wz(st.y);
+        var want = (TOWN[k] || [HOUSES[(r2() * 7) | 0], HOUSES[(r2() * 7) | 0]]).slice(0, karui ? 2 : 4);
+        want.forEach(function (cell) {
+          for (var tr = 0; tr < 30; tr++) {
+            var an = r2() * Math.PI * 2, R = 6.5 + r2() * 5;
+            var hx = x + Math.sin(an) * R, hz = z + Math.cos(an) * R;
+            if (!inside(poly, hx, hz) || !free(hx, hz, 2.0)) continue;
+            stills.add(cell, hx, hz, 0.15, 0, r2() < 0.5 && cell !== 'onsen');
+            busy.push({ x: hx, z: hz, r: 2.0 });
+            // 牛小屋の そばには 牛
+            if (cell === 'barn' && free(hx + 2.6, hz + 1.2, 0.9)) {
+              folks.push({ i: movers.add('ushi0', hx + 2.6, hz + 1.2, 0.13), name: 'ushi', ph: r2() * 6 });
+              busy.push({ x: hx + 2.6, z: hz + 1.2, r: 0.9 });
+            }
+            break;
+          }
+        });
+      });
+    }
+
     // 木（まとめて 1回で かく）
     var treeN = kirei ? 260 : karui ? 70 : 160;
     var treePts = [];
@@ -614,6 +716,24 @@
       });
     })();
 
+    // ドット絵の 板を つくる（まとめる のは おわった あと）
+    stills.build(); movers.build();
+    // 雲（県の 北と 西の 空に うかぶ）
+    var clouds = [];
+    if (PX) {
+      var r3 = rng(31), nC = karui ? 4 : 8;
+      for (var ci = 0; ci < nC; ci++) {
+        var cz = bounds0().z0 - 6 - r3() * 26, cx = -90 + r3() * 180;
+        clouds.push({ i: sky.add(ci % 2 ? 'cloud1' : 'cloud0', cx, cz, 0.35 + r3() * 0.25, 10 + r3() * 14), x: cx, y: 0, z: cz, v: 0.6 + r3() * 0.8 });
+      }
+      clouds.forEach(function (c) { c.y = sky.list[c.i].y; });
+      var skyMesh = sky.build();
+      if (skyMesh) skyMesh.castShadow = false;
+    }
+    function bounds0() {
+      var z0 = 1e9; poly.forEach(function (p) { z0 = Math.min(z0, p.z); }); return { z0: z0 };
+    }
+
     // ---------- 電車 ----------
     var trains = [];
     var blobGeo = new T.CircleGeometry(2.2, 20); blobGeo.rotateX(-Math.PI / 2);
@@ -624,6 +744,7 @@
     function bx3(parent, w, h, d, m, x, y, z) {
       var o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x || 0, y || 0, z || 0); parent.add(o); return o;
     }
+    var headM = new T.MeshLambertMaterial({ color: '#fff3b0', emissive: '#ffe28a', emissiveIntensity: 0 });
     function makeTrain(pl, idx) {
       var a = A.ANIMALS[pl.animal];
       var TRS = global.SugoTrains;
@@ -686,7 +807,7 @@
         var wh = new T.Mesh(wheelGeo, dark); wh.position.set(w[0] * 0.95, 0.45, w[1]); body.add(wh);
       });
       // ライト
-      bx3(body, 0.35, 0.22, 0.06, mat('#fff3b0'), 0, 0.95, kind === 'sl' ? 2.0 : kind === 'express' ? 2.9 : 1.93);
+      bx3(body, 0.35, 0.22, 0.06, headM, 0, 0.95, kind === 'sl' ? 2.0 : kind === 'express' ? 2.9 : 1.93);
       // 運転士（いつも カメラの ほうを むく）
       var drv = opts && opts.driver ? opts.driver(pl) : null;
       var face = new T.Sprite(new T.SpriteMaterial({ map: faceTexture(pl.animal, drv) }));
@@ -731,8 +852,22 @@
 
     var players = [], turn = 0, waitOn = false, ways = null, wayMeshes = [];
     var OFFS = [[[0, 0]], [[-1.7, 0], [1.7, 0]], [[-1.7, -1], [1.7, -1], [0, 1.6]], [[-1.7, -1.5], [1.7, -1.5], [-1.7, 1.5], [1.7, 1.5]]];
+    // ゴールまでの のこり マス（昼 → 夕方 の 目安）
+    var toGoal = {};
+    (function () {
+      var back = {};
+      Object.keys(board.squares).forEach(function (id) { board.squares[id].next.forEach(function (n) { (back[n] = back[n] || []).push(id); }); });
+      var q = [board.goal]; toGoal[board.goal] = 0;
+      while (q.length) { var c = q.shift(); (back[c] || []).forEach(function (b) { if (toGoal[b] === undefined) { toGoal[b] = toGoal[c] + 1; q.push(b); } }); }
+    })();
+    var startLeft = toGoal[board.start] || 1;
+    var eve = 0, eveTo = 0;
+    function smooth(a, b, v) { var t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }
     function layout(pls, tu) {
       players = pls; turn = tu;
+      var left = startLeft;
+      pls.forEach(function (p) { var d = p.done ? 0 : toGoal[p.pos]; if (d !== undefined) left = Math.min(left, d); });
+      eveTo = smooth(0.45, 0.92, 1 - left / startLeft);
       while (trains.length < pls.length) trains.push(makeTrain(pls[trains.length], trains.length));
       var bySq = {};
       pls.forEach(function (p, i) { (bySq[p.pos] = bySq[p.pos] || []).push(i); });
@@ -789,7 +924,6 @@
     }
 
     // ---------- カメラ ----------
-    var PITCH = 0.95;   // 見下ろす 角度（ラジアン）
     var dirV = new T.Vector3(0, Math.sin(PITCH), Math.cos(PITCH));
     var bounds = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
     poly.forEach(function (p) { bounds.x0 = Math.min(bounds.x0, p.x); bounds.x1 = Math.max(bounds.x1, p.x); bounds.z0 = Math.min(bounds.z0, p.z); bounds.z1 = Math.max(bounds.z1, p.z); });
@@ -814,11 +948,25 @@
     var cam = { target: center.clone(), dist: 200 };
     var goal = { target: center.clone(), dist: 200, follow: -1, k: 2.2 };
     var camWait = [];
+    // 駅に 止まった とき：駅と 名産品の 看板に すこし 近づく
+    function lookStation(id, ms) {
+      var st = M.STATIONS[id];
+      if (!st) return Promise.resolve();
+      var sx = wx(st.x), sz = wz(st.y), sg = null;
+      signs.forEach(function (o) { if (o.id === id) sg = o; });
+      lookAt = id;
+      goal.follow = -1;
+      goal.target = sg ? new T.Vector3((sx + sg.x) / 2, 1.5, (sz + sg.z) / 2) : new T.Vector3(sx, 0, sz);
+      goal.dist = fullDist * 0.27; goal.k = 2.4;
+      return settle(ms);
+    }
     function overview(ms) {
+      lookAt = null;
       goal.follow = -1; goal.target = center.clone(); goal.dist = fullDist; goal.k = 2.0;
       return settle(ms);
     }
     function follow(i, ms) {
+      lookAt = null;
       goal.follow = i; goal.dist = fullDist * 0.42; goal.k = 2.4;
       return settle(ms);
     }
@@ -831,7 +979,23 @@
     }
 
     // ---------- まいフレーム ----------
-    var raf = 0, last = performance.now(), acc = 0, running = true, tAll = 0;
+    var raf = 0, last = performance.now(), acc = 0, running = true, tAll = 0, tAll0 = 0, lastWave = -1, lookAt = null;
+    var C = function (h) { return new T.Color(h); };
+    var DAY = { sky: C(SKY), hs: C('#fffaf0'), hg: C('#b9c7a5'), hi: 1.9, su: C('#fff4e0'), si: 1.5, sp: new T.Vector3(-40, 90, 50), out: C('#e4ecdc') };
+    var EVE = { sky: C('#f6d0b0'), hs: C('#ffe8d2'), hg: C('#b8b0a2'), hi: 1.7, su: C('#ffc08a'), si: 1.45, sp: new T.Vector3(-90, 50, 30), out: C('#ecdccb') };
+    var tmpC = new T.Color();
+    function applyEve(e) {
+      tmpC.copy(DAY.sky).lerp(EVE.sky, e);
+      scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
+      hemi.color.copy(DAY.hs).lerp(EVE.hs, e); hemi.groundColor.copy(DAY.hg).lerp(EVE.hg, e);
+      hemi.intensity = DAY.hi + (EVE.hi - DAY.hi) * e;
+      sun.color.copy(DAY.su).lerp(EVE.su, e); sun.intensity = DAY.si + (EVE.si - DAY.si) * e;
+      sun.position.copy(DAY.sp).lerp(EVE.sp, e);
+      outside.material.color.copy(DAY.out).lerp(EVE.out, e);
+      var glow = smooth(0.35, 1, e);
+      if (pxMat) pxMat.emissiveIntensity = glow * 1.1;
+      headM.emissiveIntensity = glow * 1.4;
+    }
     var minDt = karui ? 1 / 30 : 0;
     function frame(now) {
       raf = requestAnimationFrame(frame);
@@ -864,6 +1028,30 @@
         if (tr.ring.visible) tr.ring.material.opacity = 0.45 + Math.sin(tAll * 2.6) * 0.3;
         if (tr.pin.visible) tr.pin.position.y = 5.4 + Math.sin(tAll * 2.2) * 0.4;
       });
+      // 昼 → 夕方（ゆっくり かわる）
+      if (Math.abs(eveTo - eve) > 0.001 || !tAll0) { eve += (eveTo - eve) * Math.min(1, dt * 0.8); applyEve(eve); tAll0 = 1; }
+      // どうぶつが 手を ふる・雲が ながれる
+      if (folks.length && (tAll - lastWave) > 0.12) {
+        lastWave = tAll;
+        folks.forEach(function (f) {
+          var fast = f.st && f.st === lookAt;
+          var w = fast ? ((tAll * 4) | 0) % 2 : (Math.sin(tAll * 1.3 + f.ph) > 0.55 ? ((tAll * 3 + f.ph) | 0) % 2 : 0);
+          if (w !== f.w) { f.w = w; movers.set(f.i, f.name + w); }
+        });
+        movers.update();
+      }
+      if (clouds.length) {
+        clouds.forEach(function (c) {
+          c.x += c.v * dt; if (c.x > 100) c.x = -100;
+          sky.set(c.i, null, c.x, c.y, c.z);
+        });
+        sky.update();
+      }
+      signs.forEach(function (sg) {
+        var to = sg.id === lookAt ? 1.18 : 1;
+        var sc = sg.board.scale.x + (to - sg.board.scale.x) * Math.min(1, dt * 6);
+        sg.board.scale.setScalar(sc);
+      });
       if (goalRing) goalRing.material.opacity = 0.35 + Math.sin(tAll * 2.2) * 0.25;
       wayMeshes.forEach(function (m) { m.material.opacity = 0.6 + Math.sin(tAll * 5) * 0.3; });
       // カメラ（やさしく おいかける）
@@ -883,13 +1071,32 @@
           return true;
         });
       }
-      if (running) { renderer.render(scene, camera); placeLabels(); }
+      if (running) {
+        if (fx) { fx.bokeh.uniforms.focus.value = cam.dist; fx.comp.render(dt); }
+        else renderer.render(scene, camera);
+        placeLabels();
+      }
     }
 
+    // 「きれい」の ときだけ：光の ぼかし・奥行きの ぼけ
+    var fx = null;
+    if (kirei && T.EffectComposer) {
+      try {
+        var comp = new T.EffectComposer(renderer);
+        comp.addPass(new T.RenderPass(scene, camera));
+        var bokeh = new T.BokehPass(scene, camera, { focus: 150, aperture: 0.00015, maxblur: 0.004 });
+        comp.addPass(bokeh);
+        var bloom = new T.UnrealBloomPass(new T.Vector2(256, 256), 0.22, 0.5, 0.9);
+        comp.addPass(bloom);
+        comp.addPass(new T.OutputPass());
+        fx = { comp: comp, bokeh: bokeh, bloom: bloom };
+      } catch (err) { fx = null; }
+    }
     function resize() {
       var w = wrap.clientWidth, h = wrap.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
+      if (fx) { fx.comp.setSize(w, h); fx.bloom.resolution.set(w / 2, h / 2); }
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       var was = cam.dist === fullDist || goal.follow < 0;
@@ -921,6 +1128,7 @@
         if (o.geometry) o.geometry.dispose();
         if (o.material) [].concat(o.material).forEach(function (m) { if (m.map) m.map.dispose(); m.dispose(); });
       });
+      if (fx) fx.comp.dispose();
       renderer.dispose();
       if (renderer.forceContextLoss) renderer.forceContextLoss();
       if (cv.parentNode) cv.parentNode.removeChild(cv);
@@ -930,7 +1138,7 @@
 
     return {
       layout: layout, step: step, setWait: setWait, highlight: highlight,
-      overview: overview, follow: follow, screenPos: screenPos, destroy: destroy, pause: pause,
+      overview: overview, follow: follow, lookStation: lookStation, screenPos: screenPos, destroy: destroy, pause: pause,
       quality: Q, _scene: scene, _renderer: renderer
     };
   }

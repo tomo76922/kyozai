@@ -10,5 +10,11 @@ export {
   MeshLambertMaterial, MeshBasicMaterial, MeshStandardMaterial, LineBasicMaterial,
   CanvasTexture, Texture, SRGBColorSpace, Sprite, SpriteMaterial,
   DoubleSide, FrontSide, PCFSoftShadowMap, PCFShadowMap, MathUtils, QuadraticBezierCurve3, CatmullRomCurve3,
-  Clock, REVISION
+  Clock, REVISION, NearestFilter, LinearFilter, LinearMipmapLinearFilter, Vector4
 } from 'three';
+// きれい の ときだけ つかう 効果（光の ぼかし・奥行きの ぼけ）：とちぎ たびすごろく
+export { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+export { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+export { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+export { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
+export { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
