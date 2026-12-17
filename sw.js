@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v76';
+var CACHE_VERSION = 'v77';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -28,6 +28,9 @@ var ASSETS = [
   './shared/kiroku.js',
   './shared/mondai.js',
   './shared/mondai.css',
+  './shared/takara.js',
+  './shared/takara.css',
+  './shared/takara-cards.js',
   './shared/qr/qrcode.js',
   './shared/qr/jsQR.js',
   './shared/three/three.min.js',

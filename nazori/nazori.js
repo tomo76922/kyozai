@@ -1031,8 +1031,18 @@
       if (u.word) sayList([sayItem(last), { t: u.word, en: true }]);
       else sayChar(last);
     }, 700);
-    // じどうで つぎへ
-    if (autoNext) startWait();
+    // 1もじずつ れんしゅう して いる ときは、10もじ かけるごとに たからばこ
+    var box = false;
+    if (!seq && !wset) { takaraRun++; box = takaraRun % SET_SIZE === 0; }
+    if (box && takaraOn && window.Takara) {
+      setTimeout(function () {
+        clearWait();
+        Takara.open({ onClose: function () {
+          // とじたら、まだ おなじ もじの 画面なら いつもどおり じどうで つぎへ
+          if (autoNext && unit === u && finished && !traceView.hidden) startWait();
+        } });
+      }, 1600);
+    } else if (autoNext) startWait();   // じどうで つぎへ
   }
 
   // はなまるを 見えている ところの まんなかに
@@ -1210,6 +1220,10 @@
   var TAP_GUARD_MS = 350;   // かきおわった ゆびで すぐ すすまないように
   var autoNext = true;
   var waitSec = WAIT_DEFAULT;
+  // ごほうびの たからばこ（ユーザーごとに でる・でない）。takaraRun は 1もじずつ かいた かず
+  var takaraOn = true;
+  var takaraRun = 0;
+  try { takaraOn = kyozaiStore.getItem('nazori-takara') !== '0'; } catch (e) {}
   try {
     autoNext = kyozaiStore.getItem('nazori-auto') !== '0';
     var w = Math.round(Number(kyozaiStore.getItem('nazori-wait')) || WAIT_DEFAULT);
@@ -1271,10 +1285,21 @@
       '（まっている 間に 画面を タップすると すぐ つぎへ。えいたんごは よみあげの ぶん 1びょう ながく まちます）。「つぎ」ボタンでも すすめます。</p>' +
       '<div class="md-set-waits" role="group" aria-label="じどうで つぎへ" data-k="auto"></div>' +
       '<h3 class="md-set-h nz-set-h2">つぎの もじまで まつ じかん</h3>' +
-      '<div class="md-set-waits" role="group" aria-label="まつ じかん" data-k="wait"></div>';
+      '<div class="md-set-waits" role="group" aria-label="まつ じかん" data-k="wait"></div>' +
+      (window.Takara ? '<h3 class="md-set-h nz-set-h2">ごほうびの たからばこ</h3>' +
+      '<p class="md-set-note">1もじずつ 10もじ・えいたんご 10ご・「もじを いれる」の もじ ぜんぶ を かけたら、はなまるの あとに たからばこが でて、' +
+      'カードが 1まい もらえます（ユーザーごと）。「ためしに あける」は きろくに のこりません。</p>' +
+      '<div class="md-set-waits" role="group" aria-label="たからばこ" data-k="takara"></div>' : '');
     var autoBox = sec.querySelector('[data-k="auto"]');
     var waitBox = sec.querySelector('[data-k="wait"]');
+    var takaraBox = sec.querySelector('[data-k="takara"]');
     function render() {
+      if (takaraBox) {
+        takaraBox.innerHTML =
+          '<button type="button" class="md-set-wait" data-tk="1" aria-pressed="' + takaraOn + '">でる</button>' +
+          '<button type="button" class="md-set-wait" data-tk="0" aria-pressed="' + !takaraOn + '">でない</button>' +
+          '<button type="button" class="md-set-wait" data-tk="try">ためしに あける</button>';
+      }
       autoBox.innerHTML =
         '<button type="button" class="md-set-wait" data-auto="1" aria-pressed="' + autoNext + '">オン</button>' +
         '<button type="button" class="md-set-wait" data-auto="0" aria-pressed="' + !autoNext + '">オフ</button>';
@@ -1297,6 +1322,14 @@
       if (!b) return;
       waitSec = Number(b.dataset.s);
       try { kyozaiStore.setItem('nazori-wait', String(waitSec)); } catch (err) {}
+      render();
+    });
+    if (takaraBox) takaraBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tk]');
+      if (!b) return;
+      if (b.dataset.tk === 'try') { Takara.open({ trial: true }); return; }
+      takaraOn = b.dataset.tk === '1';
+      try { kyozaiStore.setItem('nazori-takara', takaraOn ? '1' : '0'); } catch (err) {}
       render();
     });
     render();
@@ -1756,6 +1789,8 @@
     drawHanamaru(endHanaG);
     endSound();
     setTimeout(function () { if ((seq || wset) && !endView.hidden) speak('ぜんぶ かけたね'); }, 900);
+    // ひとまとまり かけたら たからばこ（はなまると「ぜんぶ かけたね」の あと）
+    if (takaraOn && window.Takara) setTimeout(function () { if (!endView.hidden) Takara.open({}); }, 2400);
     againBtn.focus({ preventScroll: true });
   }
 
