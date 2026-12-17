@@ -52,7 +52,7 @@
     function checkPic(p) {
       if (p && p.indexOf('svg:') === 0) {
         var id = p.slice(4);
-        if (!(window.KE && KE.has(id)) && !D.PICS[id]) console.warn('きせつクイズ：絵がない ' + p);
+        if (!(window.KE && KE.has(id))) console.warn('きせつクイズ：絵がない ' + p);
       }
     }
     D.GENRES.forEach(function (g) { all.push(g.name); checkPic(g.icon); });
@@ -557,22 +557,11 @@
   }
 
   function picHtml(pic, seasonId) {
-    if (pic.indexOf('svg:') === 0) {
-      var id = pic.slice(4);
-      if (window.KE && KE.has(id)) {
-        return '<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">' + KE.frame(seasonId, KE.get(id)) + '</svg>';
-      }
-      return '<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">' + KE.frame(seasonId, D.PICS[id] || '') + '</svg>';
-    }
-    // 絵文字（まだ 描きなおして いない 季節）：ほかの 絵と 同じ 背景の 上に ならべる
-    var list = Array.from(pic.replace(/[\ufe0f\u200d]/g, ''));
-    var size = list.length > 1 ? 150 / list.length + 10 : 110;
-    var txt = list.map(function (ch, i) {
-      var x = 100 + (i - (list.length - 1) / 2) * size * 0.95;
-      return '<text x="' + x.toFixed(1) + '" y="104" font-size="' + size.toFixed(1) + '" text-anchor="middle" dominant-baseline="central">' + ch + '</text>';
-    }).join('');
-    return '<svg class="emoji" viewBox="0 0 200 200" aria-hidden="true" focusable="false">' + KE.frame(seasonId, txt) + '</svg>';
+    var id = pic && pic.indexOf('svg:') === 0 ? pic.slice(4) : '';
+    var inner = window.KE && KE.has(id) ? KE.get(id) : '';
+    return '<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">' + KE.frame(seasonId, inner) + '</svg>';
   }
+
 
   function drawQuiz(fresh) {
     if (!round || !round.q) return;
