@@ -98,6 +98,8 @@
     }
   };
   var GAME_ORDER = ['piyo', 'catch', 'shinkei'];
+  // ぴよぴよ ラン の ステージの よびかた（1〜5 → 1-1〜1-5、6〜10 → 2-1〜2-5）
+  function stageLabel(st) { st = st | 0; return Math.ceil(st / 5) + '-' + ((st - 1) % 5 + 1); }
 
   function diffLabel(g, d) {
     var G = GAMES[g];
@@ -423,7 +425,7 @@
     if (!r) return;
     var svg = '';
     try { svg = qrSvg(encode(r)); } catch (e) { svg = ''; }
-    var what = GAMES[r.g].name + '（' + diffLabel(r.g, r.d) + (r.g === 'piyo' ? '・ステージ' + r.st : '') + '）';
+    var what = GAMES[r.g].name + '（' + diffLabel(r.g, r.d) + (r.g === 'piyo' ? '・ステージ ' + stageLabel(r.st) : '') + '）';
     var ov = overlay(
       '<div class="kr-card kr-send">' +
         '<div class="kr-qr">' + (svg || '<p class="kr-sub">QRコードを つくれませんでした</p>') + '</div>' +
@@ -447,6 +449,7 @@
     markSvg: markSvg,
     colorLabel: colorLabel,
     diffLabel: diffLabel,
+    stageLabel: stageLabel,
     scoreText: scoreText,
     timeWords: timeWords,
     initialsText: initialsText,

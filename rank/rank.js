@@ -52,11 +52,11 @@
       if (!(view.st >= 1 && view.st <= G.stages)) view.st = 1;
       var has = sts.filter(function (n) { return mine.some(function (r) { return r.d === view.d && (r.st | 0) === n; }); });
       if (has.length && has.indexOf(view.st) < 0) view.st = has[0];
-      stagesEl.innerHTML = sts.map(function (n) { return tabHtml('data-st', n, 'ステージ' + n, n === view.st); }).join('');
+      stagesEl.innerHTML = sts.map(function (n) { return tabHtml('data-st', n, 'ステージ ' + K.stageLabel(n), n === view.st); }).join('');
     }
 
     var b = K.board(view.g, view.d, view.st);
-    $('caption').textContent = G.name + '・' + K.diffLabel(view.g, view.d) + (view.g === 'piyo' ? '・ステージ' + view.st : '');
+    $('caption').textContent = G.name + '・' + K.diffLabel(view.g, view.d) + (view.g === 'piyo' ? '・ステージ ' + K.stageLabel(view.st) : '');
     if (b.length && !b.some(function (x) { return x.u.id === sel; })) sel = b[0].u.id;
     $('list').innerHTML = b.map(function (x) {
       var r = x.best;

@@ -560,8 +560,8 @@
       sunHalo.scale.setScalar(th.sunR * unit);
     }
 
-    // ---------- ひよこ ----------
-    var chick = (function () {
+    // ---------- ひよこ（main：あそぶ ひよこ。ほかは まいごの ちいさい ひよこ） ----------
+    function makeChick(main) {
       var root = new T.Group();
       var body = new T.Group();
       root.add(body);
@@ -575,7 +575,7 @@
       var mHi = new T.MeshBasicMaterial({ color: '#fffdf7' });
       var mCheek = new T.MeshLambertMaterial({ color: '#efa49c' });
       keep.push(mY, mY2, mW, mWhite, mBeak, mLeg, mEye, mHi, mCheek);
-      var seg = karui ? [14, 10] : [22, 16];
+      var seg = karui || !main ? [14, 10] : [22, 16];
       function add(parent, geo, mat, x, y, z) {
         var m = new T.Mesh(geo, mat);
         m.position.set(x || 0, y || 0, z || 0);
@@ -623,7 +623,7 @@
       // ほしの ときの ひかり（うしろがわ だけ かくので、ひよこに かぶらない）
       var glowMat = new T.MeshBasicMaterial({ color: '#fdeeaa', transparent: true, opacity: 0.5, side: BACK, depthWrite: false });
       keep.push(glowMat);
-      var glow = add(root, sph(4.4, 20, 14), glowMat, 0, 3.0, 0);
+      var glow = add(root, sph(4.4, main ? 20 : 8, main ? 14 : 6), glowMat, 0, 3.0, 0);
       glow.visible = false;
       // はね の パワーアップ：あたまに しろい はね
       var hfeather = new T.Group();
@@ -632,6 +632,7 @@
       body.add(hfeather);
       add(hfeather, sph(1, 10, 6).scale(0.42, 1.25, 0.12).translate(0, 1.0, 0), mWhite);
       hfeather.visible = false;
+      if (!main) { mY.color.set('#f9df7c'); }
 
       var blob = new T.Mesh(new T.CircleGeometry(1, 20), mBlob);
       blob.rotation.x = -Math.PI / 2;
@@ -643,14 +644,15 @@
       var dim = new T.Color('#000000'), starCol = new T.Color('#6a5414');
       function pose(o) {
         var air = o.air, t = o.t;
-        root.position.set(o.x * U, (GROUND - o.y) * U, 0);
-        var vis = o.alpha;
+        root.position.set(o.x * U, (GROUND - o.y) * U, o.z || 0);
+        var vis = o.alpha, csc = o.s || 1;
         root.visible = o.visible && vis > 0.02;
-        root.scale.setScalar(Math.max(vis, 0.02));
+        root.scale.setScalar(Math.max(vis, 0.02) * csc);
+        root.rotation.y = o.flip ? Math.PI : 0;
         var lift = (GROUND - o.y) * U;
         var sh = clamp(1 - lift / 30, 0.3, 1);
-        blob.position.set(o.x * U, 0.06, 0);
-        blob.scale.set(2.4 * sh * vis, 1.6 * sh * vis, 1);
+        blob.position.set(o.x * U, 0.06, o.z || 0);
+        blob.scale.set(2.4 * sh * vis * csc, 1.6 * sh * vis * csc, 1);
         blob.visible = !kirei && root.visible;
 
         var bob = air ? 0 : Math.abs(Math.sin(o.phase)) * 0.3;
@@ -686,7 +688,7 @@
         his.forEach(function (h) { h.visible = !shut; });
 
         // ほし：やさしく キラキラ ひかる
-        if (o.star > 0) {
+        if (o.star > 0 && main) {
           var pulse = 0.5 + 0.5 * Math.sin(t * 6);
           glow.visible = true;
           glowMat.opacity = 0.35 + pulse * 0.25;
@@ -698,8 +700,18 @@
           mY.emissive.copy(dim); mY2.emissive.copy(dim); mW.emissive.copy(dim);
         }
       }
-      return { pose: pose, root: root };
-    })();
+      return { pose: pose, root: root, blob: blob };
+    }
+    var chick = makeChick(true);
+    var minis = [];   // まいごの ひよこ（ひつような かずだけ つくる）
+    function poseMinis(list) {
+      list = list || [];
+      while (minis.length < list.length) minis.push(makeChick(false));
+      for (var i = 0; i < minis.length; i++) {
+        if (i < list.length) minis[i].pose(list[i]);
+        else { minis[i].root.visible = false; minis[i].blob.visible = false; }
+      }
+    }
 
     // ---------- しょうがいぶつ・アイテム・おうち の 形（ステージを かえても つかいまわす） ----------
     var G = {};
@@ -741,6 +753,26 @@
     G.star = new T.ExtrudeGeometry(starShape, { depth: 0.5, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.25, bevelSegments: karui ? 1 : 2, curveSegments: 4 });
     G.star.translate(0, 0, -0.25);
     G.glow = sph(2.7, 16, 12);
+    G.bigGlow = sph(3.9, 16, 12);
+    // ばねの はっぱ：あかるい 黄緑の まるい はっぱ（のって いい もの）。下に ばね
+    G.springLeaf = merge([
+      [sph(1, 16, 8).scale(3.6, 0.55, 3.0), '#b7dc6e'],
+      [new T.CylinderGeometry(3.9, 3.9, 0.22, 20).translate(0, -0.25, 0), '#fbf6d8'],
+      [new T.BoxGeometry(5.4, 0.1, 0.25).translate(0, 0.5, 0), '#e9f6c8']
+    ]);
+    G.springCoil = merge([0, 1, 2, 3].map(function (k) {
+      return [new T.CylinderGeometry(1.25, 1.25, 0.28, 12, 1, true).translate(0, 0.35 + k * 0.5, 0), '#8fae5e'];
+    }).concat([[new T.CylinderGeometry(0.35, 0.35, 2.1, 6).translate(0, 1.05, 0), '#6f8f48']]));
+    G.arrow = merge([
+      [new T.ConeGeometry(1.1, 1.4, 4).translate(0, 1.4, 0), '#fffdf7'],
+      [new T.BoxGeometry(0.8, 1.2, 0.5).translate(0, 0.25, 0), '#fffdf7']
+    ]);
+    // はすの はっぱ（すこし きれこみ。うらに あかるい ふち）
+    G.lilyPad = merge([
+      [new T.CylinderGeometry(1, 1, 0.25, 20, 1, false, 0.35, Math.PI * 2 - 0.7), '#7fbf6a'],
+      [new T.CylinderGeometry(1.06, 1.06, 0.12, 20, 1, false, 0.35, Math.PI * 2 - 0.7).translate(0, -0.12, 0), '#e9f6c8']
+    ]);
+    G.lotus = merge([[sph(0.7, 8, 6).scale(1, 0.7, 1), '#f2b8c6'], [sph(0.3, 6, 4).translate(0, 0.3, 0), '#f3cf63']]);
     Object.keys(G).forEach(function (k) { keep.push(G[k]); });
     var M = {
       stone: mFlat,
@@ -750,18 +782,19 @@
       pondShine: new T.MeshBasicMaterial({ color: '#d6eaf8' }),
       star: new T.MeshLambertMaterial({ color: '#f3cf63', emissive: '#5c4612' }),
       featherGlow: new T.MeshBasicMaterial({ color: '#e1edf6', transparent: true, opacity: 0.55, side: BACK, depthWrite: false }),
-      starGlow: new T.MeshBasicMaterial({ color: '#fdf0c4', transparent: true, opacity: 0.6, side: BACK, depthWrite: false })
+      starGlow: new T.MeshBasicMaterial({ color: '#fdf0c4', transparent: true, opacity: 0.6, side: BACK, depthWrite: false }),
+      arrow: new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 })
     };
     Object.keys(M).forEach(function (k) { keep.push(M[k]); });
 
     // ---------- ステージの 物 ----------
-    var stageGroup = null, curStage = null, itemObjs = [], house = null;
+    var stageGroup = null, curStage = null, itemObjs = [], house = null, springObjs = [], padObjs = [];
     function clearStage() {
       if (stageGroup) {
         scene.remove(stageGroup);
         stageGroup.traverse(function (o) { if (o.userData.own) { o.geometry.dispose(); [].concat(o.material).forEach(function (m) { m.dispose(); }); } });
       }
-      stageGroup = null; itemObjs = []; house = null; curStage = null;
+      stageGroup = null; itemObjs = []; house = null; curStage = null; springObjs = []; padObjs = [];
     }
     function setStage(st) {
       clearStage();
@@ -771,6 +804,7 @@
       scene.add(stageGroup);
       st.obs.forEach(function (o) {
         var cx = (o.x + o.w / 2) * U, m, b;
+        if (o.pond) return;   // はすの いけの 中の みずは、いけ ごと かく
         if (o.kind === 'puddle') {
           var g = new T.Group();
           g.position.set(cx, 0, 0);
@@ -804,10 +838,53 @@
           stageGroup.add(b);
         }
       });
+      // ばねの はっぱ
+      (st.springs || []).forEach(function (p) {
+        var g = new T.Group();
+        g.position.set((p.x + p.w / 2) * U, 0, 0);
+        var coil = new T.Mesh(G.springCoil, mSoft);
+        var leaf = new T.Mesh(G.springLeaf, mSoft);
+        leaf.position.y = 2.2;
+        shadowOf(leaf);
+        var arrow = new T.Mesh(G.arrow, M.arrow);
+        g.add(coil); g.add(leaf); g.add(arrow);
+        stageGroup.add(g);
+        springObjs.push({ p: p, g: g, coil: coil, leaf: leaf, arrow: arrow });
+      });
+      // はすの はっぱの いけ
+      (st.ponds || []).forEach(function (pd) {
+        var g = new T.Group();
+        var cx = (pd.x0 + pd.x1) / 2 * U, rx = (pd.x1 - pd.x0) / 2 * U;
+        g.position.set(cx, 0, 0);
+        var rim = new T.Mesh(G.pondRim, M.pondRim); rim.scale.set(rx + 0.45, 1, 8.9); rim.position.y = 0.05;
+        var water = new T.Mesh(G.pond, M.pond); water.scale.set(rx, 1, 8); water.position.y = 0.09;
+        g.add(rim); g.add(water);
+        stageGroup.add(g);
+        pd.pads.forEach(function (pad, k) {
+          var m = new T.Mesh(G.lilyPad, mSoft);
+          var w = (pad.w / 2 - 4) * U;
+          m.scale.set(w, 1, Math.min(6.5, w * 0.9));
+          m.rotation.y = k % 2 ? 0.12 : -0.12;   // まるくない ときも 向きが くずれない ように すこしだけ
+          m.position.set((pad.x + pad.w / 2) * U, 0.3, 0);
+          if (kirei) m.receiveShadow = true;
+          stageGroup.add(m);
+          if (k === 0) {
+            var lo = new T.Mesh(G.lotus, mSoft);
+            lo.position.set((pad.x + pad.w * 0.15) * U, 0.6, 2.4);
+            stageGroup.add(lo);
+          }
+          padObjs.push({ pad: pad, m: m, k: k });
+        });
+      });
       st.items.forEach(function (it) {
+        if (it.kind === 'maigo') return;   // まいごの ひよこは poseMinis で かく
         var g = new T.Group(), inner;
         g.position.set(it.x * U, (GROUND - it.y) * U, 0);
-        if (it.kind === 'acorn') {
+        if (it.kind === 'big') {
+          inner = new T.Mesh(G.acorn, mSoft);
+          inner.scale.setScalar(1.85);
+          g.add(new T.Mesh(G.bigGlow, M.starGlow));
+        } else if (it.kind === 'acorn') {
           inner = new T.Mesh(G.acorn, mSoft);
           inner.scale.setScalar(1.05);
         } else if (it.kind === 'feather') {
@@ -911,8 +988,9 @@
           o.g.visible = !it.got;
           if (it.got) continue;
           var bob = Math.sin(t * 3 + it.ph) * 0.4;
-          if (it.kind === 'acorn') {
+          if (it.kind === 'acorn' || it.kind === 'big') {
             o.g.position.y = (GROUND - it.y) * U + bob * 0.5;
+            if (it.kind === 'big') o.g.children[0].scale.setScalar(1 + Math.sin(t * 4 + it.ph) * 0.07);
             o.inner.rotation.y = Math.sin(t * 1.6 + it.ph) * 0.9;
             o.inner.rotation.z = Math.sin(t * 2.4 + it.ph) * 0.15;
           } else {
@@ -922,6 +1000,16 @@
             o.g.children[0].scale.setScalar(1 + Math.sin(t * 4) * 0.06);
           }
         }
+        springObjs.forEach(function (so) {
+          var p = so.p;
+          var ext = p.t < 0.6 ? Math.sin(p.t * 22) * Math.exp(-p.t * 6) * 1.2 : 0;
+          so.leaf.position.y = 2.2 + ext;
+          so.coil.scale.y = (2.2 + ext) / 2.2;
+          so.arrow.position.y = 4.0 + Math.sin(t * 5) * 0.3;
+        });
+        padObjs.forEach(function (po) {
+          po.m.position.y = 0.3 - po.pad.dip * 0.3 + Math.sin(t * 2 + po.k) * 0.08;
+        });
         if (house) {
           var lit = s.goal ? clamp((s.goal.t - 0.4) / 0.4, 0, 1) : 0;
           house.win.emissive.setRGB(0.55 * lit, 0.42 * lit, 0.12 * lit);
@@ -929,6 +1017,7 @@
         }
       }
       chick.pose(s.chick);
+      poseMinis(s.minis);
       renderer.render(scene, camera);
     }
 
@@ -936,6 +1025,7 @@
       clearStage();
       clearTheme();
       scene.remove(chick.root);
+      minis.forEach(function (m) { scene.remove(m.root); scene.remove(m.blob); });
       keep.forEach(function (o) { if (o && o.dispose) o.dispose(); });
       renderer.dispose();
       try { if (renderer.forceContextLoss) renderer.forceContextLoss(); } catch (e) {}

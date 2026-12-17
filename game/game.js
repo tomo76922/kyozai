@@ -15,7 +15,8 @@
   var STAGE_TIME = 55;       // 1ステージの 時間（ふつうで 約55びょう）
   var FEATHER_TIME = 10;
   var STAR_TIME = 8;
-  var STAGE_MAX = 5;
+  var STAGE_MAX = 10;         // 1〜5：ワールド1（1-1〜1-5）・6〜10：ワールド2（2-1〜2-5）
+  var WORLD_SIZE = 5;
   var LIFE_MAX = 3;          // むずかしい の ハート
   var STEP = 1 / 120;        // うごきの 計算は 1/120びょう ずつ
 
@@ -33,8 +34,32 @@
     { name: 'くさはら',     count: 16, kinds: { stone: 1, puddle: 1 },             pairs: 0,    puddleW: 64, feather: 2, star: 1 },
     { name: 'かわべ',       count: 20, kinds: { stone: 1, puddle: 1, stump: 1.2 }, pairs: 0,    puddleW: 74, feather: 1, star: 1 },
     { name: 'ゆうがた',     count: 25, kinds: { stone: 1, puddle: 1, stump: 1 },   pairs: 0.25, puddleW: 84, feather: 1, star: 1 },
-    { name: 'ゴールの まえ', count: 30, kinds: { stone: 1, puddle: 1, stump: 1.2 }, pairs: 0.4,  puddleW: 94, feather: 1, star: 0 }
+    { name: 'ゴールの まえ', count: 30, kinds: { stone: 1, puddle: 1, stump: 1.2 }, pairs: 0.4,  puddleW: 94, feather: 1, star: 0 },
+    // ワールド2（じゅんびちゅう。soon の あいだは えらべない）
+    { name: 'いちごばたけ',     soon: true },
+    { name: 'うしの ぼくじょう', soon: true },
+    { name: 'すぎなみき',       soon: true },
+    { name: 'いかだくだり',     soon: true },
+    { name: 'ほたるの トンネル', soon: true }
   ];
+  function stageLabel(n) { return Math.ceil(n / WORLD_SIZE) + '-' + ((n - 1) % WORLD_SIZE + 1); }   // 7 → 「2-2」
+  function isReady(n) { return !!STAGES[n - 1] && !STAGES[n - 1].soon; }
+
+  // ---------- ギミック（ワールド1 は「ふつう」「むずかしい」の ときだけ。やさしい は いままでの まま） ----------
+  //   spring：ばねの はっぱ（のると たかく はねる）／lily：はすの はっぱ が うかぶ いけ（はっぱを わたる）
+  //   big：おおきな どんぐり（どんぐり 5こぶん）／maigo：まいごの ひよこ（さわると うしろに ついてくる）
+  var W1_GIMMICKS = [
+    { spring: 0, lily: 0, big: 1, maigo: 2 },
+    { spring: 2, lily: 1, big: 1, maigo: 2 },
+    { spring: 2, lily: 2, big: 1, maigo: 3 },
+    { spring: 3, lily: 2, big: 2, maigo: 3 },
+    { spring: 3, lily: 3, big: 2, maigo: 4 }
+  ];
+  var SPRING_V = 1200;                    // ばねで はねる いきおい（ふつうの ジャンプは 865。たかさ 約330）
+  var SPRING_AIR = 2 * SPRING_V / GRAV;   // ばねで はねてから ついちするまで（約1.1びょう）
+  var SPRING_W = 66;
+  var BIG_VALUE = 5;                      // おおきな どんぐりは どんぐり 5こぶん
+  var MAIGO_GAP = 40;                     // ついてくる ひよこの あいだ
 
   // むずかしさ（どれでも ステージが すすむほど むずかしく なる しくみは 同じ）
   //   ts：時間の すすみかた（やさしい は ぜんぶ ゆっくり）・speed：はしる はやさ・count：しょうがいぶつの かず
@@ -99,6 +124,7 @@
     try { kyozaiStore.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) { canSave = false; }
   }
 
+  // ワールド2 は 1-5 を（どの むずかしさでも）クリアすると ひらく
   function isOpen(n) { return n === 1 || rec.openAll || !!rec.cleared[n - 1]; }
 
   // ---------- 音（音の ファイルは つかわず、その場で 作る。音量は ひかえめ） ----------
@@ -200,6 +226,27 @@
     sound(function () {
       [784, 988, 1175, 1568].forEach(function (f, i) { tone(i * 0.07, 'triangle', f, f, 0.22, 0.06); });
     }, 450);
+  }
+  // ばねの はっぱ：「びよーん」と のびる 音
+  function sSpring() {
+    sound(function () {
+      tone(0, 'sine', 260, 820, 0.28, 0.08);
+      tone(0.06, 'triangle', 390, 1180, 0.22, 0.035);
+      tone(0.24, 'sine', 820, 700, 0.12, 0.03);
+    }, 400);
+  }
+  // おおきな どんぐり：キラキラと のぼる 音
+  function sBig() {
+    sound(function () {
+      [1047, 1319, 1568, 2093, 2637].forEach(function (f, i) { tone(i * 0.06, 'sine', f, f, 0.25, 0.05); });
+    }, 500);
+  }
+  // まいごの ひよこ：「ぴよぴよ」
+  function sMaigo() {
+    sound(function () {
+      tone(0, 'sine', 1500, 1900, 0.09, 0.05);
+      tone(0.13, 'sine', 1550, 2000, 0.09, 0.05);
+    }, 350);
   }
   // ぶつかった とき：こわくない「ぽよん」
   function sBump() {
@@ -307,12 +354,16 @@
   function buildStage(n, diffKey) {
     var def = STAGES[n - 1];
     var diff = DIFFS[diffKey] || DIFFS.normal;
+    var gm = diffKey === 'easy' ? null : W1_GIMMICKS[n - 1];   // やさしい は ギミックなし（いままでと 同じ コース）
     var r = rng(n * 1013 + 7);
+    var r2 = rng(n * 7919 + 3);   // ギミック用（やさしい の コースが かわらない ように べつの ならび）
     var v = RUN * Math.pow(1.1, n - 1) * diff.speed;    // ステージごとに 約10％ はやく
     var len = Math.round(200 + v * STAGE_TIME);
     var count = Math.max(6, Math.round(def.count * diff.count));
     var obs = [];
     var items = [];
+    var springs = [];
+    var ponds = [];
     var i, j;
 
     function makeOb(kind) {
@@ -338,25 +389,73 @@
     }
     // 2つ目は、1つ目を とんで ついちしてから すこし 走った ところ
     var PAIR_GAP = v * (AIR_TIME + 0.45);
-    function groupW(g) { return g.length === 1 ? g[0].w : g[0].w / 2 + PAIR_GAP + g[1].w / 2; }
+    // はすの はっぱの いけ：みず（しょうがいぶつ）と はっぱ（のれる）が こうごに ならぶ。
+    // 池の ある ステージで、池 1つを「はすの いけ」に かえる（池の かずは かわらない）
+    var PAD_L = Math.round(v * 0.8);
+    if (gm && gm.lily) {
+      var cand = [];
+      groups.forEach(function (g2, gi) { if (g2.length === 1 && g2[0].kind === 'puddle' && gi > 0) cand.push(gi); });
+      var nLily = Math.min(gm.lily, cand.length);
+      for (i = 0; i < nLily; i++) {
+        var gi2 = cand[Math.floor((i + 0.5) * cand.length / nLily)];
+        var gg = groups[gi2];
+        if (!gg || gg.lily) continue;
+        var nw = 2 + (n >= 4 && r2() < 0.5 ? 1 : 0);
+        var lg = [];
+        for (j = 0; j < nw; j++) { var w = makeOb('puddle'); w.w = Math.max(96, def.puddleW + 24); w.pond = true; lg.push(w); }
+        lg.lily = true;
+        groups[gi2] = lg;
+      }
+    }
+    function groupW(g) {
+      if (g.lily) return g.length * g[0].w + (g.length - 1) * PAD_L;
+      return g.length === 1 ? g[0].w : g[0].w / 2 + PAIR_GAP + g[1].w / 2;
+    }
     var first = 200 + v * 3;
     var last = len - v * 2.5;
     var used = 0;
     groups.forEach(function (g) { used += groupW(g); });
+    // ばねの はっぱの ばしょを さきに きめて、そこだけ すきまを ひろく とる
+    // （はねて ついちしてから、つぎの しょうがいぶつまで 助走できる ように）
+    var springNeed = SPRING_W + v * (SPRING_AIR + 0.8) + 80;
+    var springExtra = springNeed + 60;
+    var springGap = {};
+    if (gm && gm.spring) {
+      var sc = [];
+      for (i = 1; i < groups.length - 1; i++) if (!groups[i].lily && !groups[i + 1].lily) sc.push(i);
+      for (i = 0; i < gm.spring && sc.length; i++) {
+        var si = Math.min(sc.length - 1, Math.floor((i + 0.5) / gm.spring * sc.length));
+        groups[sc[si]].spring = true;
+        sc.splice(si, 1);
+        used += springExtra;
+      }
+    }
     var gap = (last - first - used) / Math.max(1, groups.length - 1);
     var x = first;
     groups.forEach(function (g) {
       var gx = x + (r() - 0.5) * gap * 0.3;
       g[0].x = gx;
       obs.push(g[0]);
-      if (g.length === 2) {
+      if (g.lily) {
+        var pond = { x0: gx - 10, x1: 0, pads: [] };
+        for (j = 1; j < g.length; j++) {
+          var pa = g[j - 1].x + g[j - 1].w;
+          g[j].x = pa + PAD_L;
+          pond.pads.push({ x: pa, w: PAD_L, dip: 0 });
+          obs.push(g[j]);
+        }
+        pond.x1 = g[g.length - 1].x + g[g.length - 1].w + 10;
+        ponds.push(pond);
+      } else if (g.length === 2) {
         g[1].x = gx + g[0].w / 2 + PAIR_GAP - g[1].w / 2;
         obs.push(g[1]);
       }
       x += groupW(g) + gap;
+      if (g.spring) { x += springExtra; springGap[obs.length] = true; }
     });
 
     function add(kind, x, y) { items.push({ kind: kind, x: x, y: y, got: false, ph: r() * 6.28 }); }
+    function add2(kind, x, y) { var it = { kind: kind, x: x, y: y, got: false, ph: r2() * 6.28 }; items.push(it); return it; }
 
     // はね・ほしを おく すきま（ステージが すすむほど すくない）
     var gapCount = obs.length + 1;
@@ -368,7 +467,7 @@
     }
     types.forEach(function (t, k) {
       var gi = Math.max(1, Math.round((k + 0.5) / types.length * (gapCount - 2)));
-      while (powerAt[gi]) gi++;
+      while (powerAt[gi] || springGap[gi]) gi++;
       powerAt[gi] = t;
     });
 
@@ -377,7 +476,9 @@
     for (i = 0; i <= obs.length; i++) {
       var a = i === 0 ? 320 : obs[i - 1].x + obs[i - 1].w + 50;
       var b = i < obs.length ? obs[i].x - 70 : len - 260;
-      gaps.push({ a: a, b: b });
+      var inPond = i > 0 && i < obs.length && obs[i - 1].pond && obs[i].pond;
+      gaps.push({ a: a, b: b, i: i, power: powerAt[i] || '', pond: inPond, springSlot: !!springGap[i] });
+      if (inPond) continue;
       var L = b - a;
       if (L < 140) continue;
       var power = powerAt[i] || '';
@@ -390,7 +491,7 @@
     // しょうがいぶつの 上に、ジャンプの 形に どんぐり（とびこえると とれる）
     var dxArc = 62 * v / RUN;
     obs.forEach(function (o) {
-      if (r() < 0.45) return;
+      if (r() < 0.45 || o.pond) return;
       var c = o.x + o.w / 2;
       add('acorn', c - dxArc, GROUND - 150);
       add('acorn', c, GROUND - 182);
@@ -405,25 +506,86 @@
       var placed = 0;
       gaps.forEach(function (gp) {
         var mid = (gp.a + gp.b) / 2;
-        if (placed >= 4 || mid < from || mid > to || gp.b - gp.a < 200) return;
+        if (placed >= 4 || gp.pond || gp.springSlot || mid < from || mid > to || gp.b - gp.a < 200) return;
         var d = 50 * v / RUN;
         add('acorn', mid - d, GROUND - 290);
         add('acorn', mid, GROUND - 305);
         add('acorn', mid + d, GROUND - 290);
+        gp.feather = true;
         placed++;
       });
     });
 
+    // ---------- ギミック ----------
+    var bigLeft = gm ? gm.big : 0;
+    if (gm) {
+      // つかえる すきま（はね・ほしの ある ところ・いけの 中・はじめと おわりは さける）
+      var free = gaps.filter(function (gp) { return !gp.pond && !gp.power && !gp.feather && gp.i > 0 && gp.i < obs.length; });
+      function takeSpread(list, k, test) {
+        var out = [];
+        if (!k) return out;
+        var ok = list.filter(test);
+        for (var q = 0; q < k && ok.length; q++) {
+          var idx = Math.min(ok.length - 1, Math.floor((q + 0.5) / k * ok.length));
+          out.push(ok[idx]);
+          ok.splice(idx, 1);
+        }
+        return out;
+      }
+      // ばねの はっぱ：はねて ついちしたあと、つぎの しょうがいぶつまで 助走できる ながい すきまに おく
+      takeSpread(free, gm.spring, function (gp) { return gp.springSlot && gp.b - gp.a >= springNeed; }).forEach(function (gp) {
+        var sx = gp.a + 30;
+        var spr = { x: sx, w: SPRING_W, t: 9, used: false };
+        springs.push(spr);
+        gp.spring = true;
+        // そらの ふちに そって どんぐり（はねると とれる）
+        var x0 = sx + SPRING_W / 2;
+        [0.28, 0.4, 0.5, 0.6, 0.72].forEach(function (u) {
+          var t = u * SPRING_AIR;
+          add2('acorn', x0 + v * t, GROUND - (SPRING_V * t - GRAV * t * t / 2) - 22);
+        });
+        // おおきな どんぐりは いちばん たかい ところの すこし うえ
+        if (bigLeft > 0) {
+          var tt = SPRING_AIR * 0.5 + 0.08;
+          add2('big', x0 + v * tt, GROUND - (SPRING_V * tt - GRAV * tt * tt / 2) - 40);
+          bigLeft--;
+        }
+      });
+      // のこりの おおきな どんぐり：はすの はっぱの うえ、または ひろい すきまの たかい ところ（ジャンプしないと とれない）
+      ponds.forEach(function (pd) {
+        if (bigLeft <= 0) return;
+        var pad = pd.pads[pd.pads.length - 1];
+        add2('big', pad.x + pad.w * 0.55, GROUND - 205);
+        bigLeft--;
+      });
+      takeSpread(free, bigLeft, function (gp) { return !gp.spring && gp.b - gp.a >= 260; }).forEach(function (gp) {
+        add2('big', gp.a + (gp.b - gp.a) * 0.62, GROUND - 212);
+        gp.bigHere = true;
+      });
+      // まいごの ひよこ：じめんに 立って まっている（すきまの まんなか。ばね は さける）
+      takeSpread(free, gm.maigo, function (gp) { return !gp.spring && gp.b - gp.a >= 200; }).forEach(function (gp) {
+        add2('maigo', gp.a + (gp.b - gp.a) * 0.45, GROUND);
+      });
+    }
+
     // たかい ところに どんぐりが ある ときは、その 下の 地面には おかない（とぶか まよわないように）
-    var high = items.filter(function (it) { return it.kind === 'acorn' && it.y < GROUND - 100; });
+    var high = items.filter(function (it) { return (it.kind === 'acorn' || it.kind === 'big') && it.y < GROUND - 100; });
     items = items.filter(function (it) {
       if (it.kind !== 'acorn' || it.y < GROUND - 100) return true;
       for (var q = 0; q < high.length; q++) if (Math.abs(high[q].x - it.x) < 56) return false;
+      for (q = 0; q < springs.length; q++) if (it.x > springs[q].x - 40 && it.x < springs[q].x + SPRING_W + 40) return false;
       return true;
+    });
+    // まいごの ひよこの まわりの じめんの どんぐりも どける（かさならない ように）
+    items = items.filter(function (it) {
+      if (it.kind !== 'acorn' || it.y < GROUND - 100) return true;
+      return !items.some(function (m) { return m.kind === 'maigo' && Math.abs(m.x - it.x) < 40; });
     });
 
     items.sort(function (p, q) { return p.x - q.x; });
-    return { n: n, def: def, theme: THEMES[n - 1], obs: obs, items: items, len: len, v: v, ts: diff.ts, life: diff.life, help: diff.help };
+    var maigoAll = items.filter(function (it) { return it.kind === 'maigo'; }).length;
+    return { n: n, def: def, theme: THEMES[n - 1], obs: obs, items: items, springs: springs, ponds: ponds, maigoAll: maigoAll,
+      len: len, v: v, ts: diff.ts, life: diff.life, help: diff.help };
   }
 
   // ---------- がめん ----------
@@ -467,7 +629,9 @@
       lastHit: -1, streak: 0,     // おなじ しょうがいぶつに つづけて ぶつかった 回数
       cue: null,                  // 「いま！」の 表示
       life: st.life ? LIFE_MAX : 0,
-      t: 0, jumped: false
+      t: 0, jumped: false,
+      followers: [],              // ついてくる まいごの ひよこ
+      trail: []                   // ひよこが とおった ところ（ついてくる ひよこが おなじ ところを とおる）
     };
     parts = [];
   }
@@ -546,7 +710,22 @@
     var wasGround = S.onGround;
     S.vy += GRAV * dt;
     S.y += S.vy * dt;
-    if (S.y >= GROUND) {
+    var spr = S.y >= GROUND ? springAt(st, S.x) : null;
+    if (spr) {
+      // ばねの はっぱ：のると たかく はねる（はしって のっても、上から おりても）
+      S.y = GROUND;
+      S.vy = -SPRING_V;
+      S.onGround = false;
+      S.coyote = 0;
+      S.buf = 0;
+      S.airJumps = 1;
+      S.squash = 0.12;
+      spr.t = 0;
+      spr.used = true;
+      sSpring();
+      for (var sp = 0; sp < 6; sp++) addPart('spark', spr.x + spr.w / 2, GROUND - 8, (Math.random() - 0.5) * 200, -80 - Math.random() * 120, 0.5, '#bfe08a');
+      if (!S.jumped) { S.jumped = true; hideTapHint(); }
+    } else if (S.y >= GROUND) {
       S.y = GROUND;
       S.vy = 0;
       S.onGround = true;
@@ -590,15 +769,39 @@
       if (it.x > S.x + 80) break;
       if (it.got) continue;
       var dx = it.x - cx, dy = it.y - cy;
-      var rr = it.kind === 'acorn' ? 38 : 44;
+      if (it.kind === 'maigo') { dy = it.y - 16 - cy; }
+      var rr = it.kind === 'acorn' ? 38 : it.kind === 'big' ? 50 : 44;
       if (dx * dx + dy * dy < rr * rr) collect(it);
     }
+
+    stepGimmicks(st, dt);
 
     if (S.x >= st.len) startGoal();
   }
 
   function collect(it) {
     it.got = true;
+    if (it.kind === 'maigo') {
+      // まいごの ひよこ：うしろに ついてくる
+      S.followers.push({ it: it, x: it.x, y: GROUND, px: it.x, py: GROUND, phase: Math.random() * 6, air: false, hop: 0.25 });
+      sMaigo();
+      for (var h = 0; h < 4; h++) addPart('heart', it.x, GROUND - 44, (Math.random() - 0.5) * 120, -60 - Math.random() * 50, 0.8, '#f2b8c6');
+      return;
+    }
+    if (it.kind === 'big') {
+      S.acorns += BIG_VALUE;
+      acornNum.textContent = S.acorns;
+      acornBox.classList.remove('is-pop');
+      void acornBox.offsetWidth;
+      acornBox.classList.add('is-pop');
+      sBig();
+      for (var b = 0; b < 14; b++) {
+        var ba = b / 14 * Math.PI * 2;
+        addPart('spark', it.x, it.y, Math.cos(ba) * 220, Math.sin(ba) * 220, 0.7, b % 2 ? '#e8c070' : '#f3cf63');
+      }
+      addPart('word', it.x, it.y - 40, 0, -50, 1.0, '+' + BIG_VALUE);
+      return;
+    }
     if (it.kind === 'acorn') {
       S.acorns++;
       acornNum.textContent = S.acorns;
@@ -616,6 +819,53 @@
         addPart('spark', it.x, it.y, Math.cos(a) * 180, Math.sin(a) * 180, 0.6, it.kind === 'star' ? '#f3cf63' : '#a9c7e0');
       }
     }
+  }
+
+  // ばねの はっぱの 上か（じめんに ついた ときに しらべる）
+  function springAt(st, x) {
+    var list = st.springs;
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (x > p.x + 8 && x < p.x + p.w - 8) return p;
+    }
+    return null;
+  }
+
+  // ギミックの うごき：ばねの ゆれ・はすの はっぱの しずみ・ついてくる ひよこ
+  function stepGimmicks(st, dt) {
+    var i;
+    for (i = 0; i < st.springs.length; i++) st.springs[i].t += dt;
+    for (i = 0; i < st.ponds.length; i++) {
+      st.ponds[i].pads.forEach(function (pd) {
+        var on = S.onGround && S.x > pd.x && S.x < pd.x + pd.w;
+        pd.dip += ((on ? 1 : 0) - pd.dip) * Math.min(1, dt * 10);
+      });
+    }
+    // とおった ところを おぼえる（ついてくる ひよこは、すこし うしろを おなじように とおる）
+    var tr = S.trail;
+    if (!tr.length || S.x - tr[tr.length - 1].x >= 4) tr.push({ x: S.x, y: S.y });
+    if (tr.length > 400) tr.splice(0, tr.length - 400);
+    moveFollowers(dt, S.x, false);
+  }
+
+  // ついてくる ひよこ：ひよこの うしろ MAIGO_GAP ずつ。とおった ところの 高さを まねして はねる
+  function moveFollowers(dt, headX, walkIn) {
+    var tr = S.trail;
+    S.followers.forEach(function (f, k) {
+      f.px = f.x; f.py = f.y;
+      var tx = headX - MAIGO_GAP * (k + 1) - 10;
+      var ty = GROUND;
+      if (!walkIn) {
+        for (var q = tr.length - 1; q >= 0; q--) {
+          if (tr[q].x <= tx) { ty = tr[q].y; break; }
+        }
+      }
+      // さっき いた ところから なめらかに おいつく
+      f.x += (tx - f.x) * Math.min(1, dt * 12);
+      f.y += (ty - f.y) * Math.min(1, dt * 18);
+      f.air = f.y < GROUND - 2;
+      f.phase += dt * 18;
+    });
   }
 
   // 「いま！」の てつだい
@@ -701,6 +951,9 @@
       S.oi = 0;
       S.ii = 0;
       S.st.obs.forEach(function (ob) { ob.said = false; });   // 「いま！」を また 出せるように
+      // ついてくる ひよこは いなく ならない。もどった ところの うしろに ならぶ
+      S.trail = [];
+      S.followers.forEach(function (f, k) { f.x = f.px = back - MAIGO_GAP * (k + 1) - 10; f.y = f.py = GROUND; });
       parts = parts.filter(function (p) { return p.type === 'heart'; });
       h.moved = true;
     }
@@ -735,6 +988,11 @@
   function stepGoal(dt) {
     var g = S.goal;
     g.t += dt;
+    // ついてきた ひよこも じゅんばんに おうちへ はいる
+    if (S.followers.length) {
+      g.walk = (g.walk || 0) + dt * S.st.v * 0.8;
+      moveFollowers(dt, S.st.len + g.walk, true);
+    }
     if (Math.random() < dt * 14) {
       var colors = ['#f2b8c6', '#f3cf63', '#a8bfa6', '#9fc0d8'];
       addPart('petal', S.st.len - 260 + Math.random() * 520, -10, (Math.random() - 0.5) * 40, 60 + Math.random() * 40, 4, colors[Math.floor(Math.random() * 4)]);
@@ -799,7 +1057,8 @@
           chick: playing ? {
             x: meX, y: meY, phase: S.phase, air: !S.onGround, vy: S.vy, squash: S.squash,
             star: S.star, feather: S.feather, hit: S.hit, alpha: vis, visible: !blinkOff, t: S.t
-          } : { x: meX, y: meY, phase: demo.phase, air: false, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, visible: true, t: demo.phase }
+          } : { x: meX, y: meY, phase: demo.phase, air: false, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, visible: true, t: demo.phase },
+          minis: playing ? miniList(st, camX, alpha) : null
         });
       } catch (e) {
         // 3D が うまく かけない ときは、いまの へいめんの 表示に する
@@ -815,25 +1074,16 @@
     }
 
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    setSky(th, ti);
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, viewW + 2, VH);
-
-    drawSun(th);
-    drawClouds(camX);
-    drawHills(camX * 0.18, th.far, 345, 34, 0.0042, 18, 0.011);
-    if (th.deco === 'tree') drawTrees(camX * 0.4, th);
-    drawHills(camX * 0.4, th.near, 405, 20, 0.006, 12, 0.017);
-    if (th.deco === 'flower') drawBushes(camX * 0.6);
-    if (th.deco === 'flag') drawFlags(camX * 0.6);
-    if (th.deco === 'river') drawRiver(camX * 0.65);
-    drawGround(camX, th);
+    drawBackdrop(th, ti, camX);
 
     if (playing) {
       drawHouse(st.len - camX, S.goal);
+      drawPonds(st, camX);
+      drawSprings(st, camX);
       if (st.help) drawJumpMarks(st, camX);
       drawObstacles(st, camX);
       drawItems(st, camX);
+      drawFollowers(camX, alpha);
     }
 
     drawParts(camX, false);
@@ -857,6 +1107,40 @@
     drawFade(playing);
   }
 
+  // まいごの ひよこ（まっている ひよこと、ついてくる ひよこ）の ようす。3D に わたす
+  function miniList(st, camX, alpha) {
+    var out = [], t = S.t, x0 = camX - 80, x1 = camX + viewW + 80;
+    for (var i = 0; i < st.items.length; i++) {
+      var it = st.items[i];
+      if (it.kind !== 'maigo' || it.got || it.x < x0 || it.x > x1) continue;
+      var hop = Math.max(0, Math.sin(t * 5 + it.ph)) * 6;
+      out.push({ x: it.x, y: GROUND - hop, phase: 0, air: hop > 1, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, visible: true, t: t, s: 0.58, flip: true });
+    }
+    var len = st.len;
+    S.followers.forEach(function (f) {
+      var fx = f.px + (f.x - f.px) * alpha, fy = f.py + (f.y - f.py) * alpha;
+      var a = S.goal ? clamp((len + 4 - fx) / 30, 0, 1) : 1;
+      out.push({ x: fx, y: fy, phase: f.phase, air: f.air, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: a, visible: a > 0, t: t, s: 0.58, z: 0.6 });
+    });
+    return out;
+  }
+
+  // けしき（空・山・木・じめん）
+  function drawBackdrop(th, ti, camX) {
+    setSky(th, ti);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, viewW + 2, VH);
+    drawSun(th);
+    drawClouds(camX);
+    drawHills(camX * 0.18, th.far, 345, 34, 0.0042, 18, 0.011);
+    if (th.deco === 'tree') drawTrees(camX * 0.4, th);
+    drawHills(camX * 0.4, th.near, 405, 20, 0.006, 12, 0.017);
+    if (th.deco === 'flower') drawBushes(camX * 0.6);
+    if (th.deco === 'flag') drawFlags(camX * 0.6);
+    if (th.deco === 'river') drawRiver(camX * 0.65);
+    drawGround(camX, th);
+  }
+
   // もどる ときは ふわっと うすく
   function drawFade(playing) {
     if (playing && S.hit && !S.over) {
@@ -871,6 +1155,14 @@
   // たいけい（3D）の とき、3D の 上に かさねて かく もの（つぶ・ふきだし・「いま！」・とぶ ところの しるし）
   function drawOverlay(playing, st, camX, meX, meY, blinkOff) {
     if (playing && st.help) drawJumpMarks(st, camX);
+    if (playing) {
+      // まいごの ひよこの「？」
+      for (var mi = 0; mi < st.items.length; mi++) {
+        var it = st.items[mi];
+        if (it.kind !== 'maigo' || it.got || it.x < camX - 60 || it.x > camX + viewW + 60) continue;
+        drawSmallBubble(it.x - camX, GROUND - 52 - Math.max(0, Math.sin(S.t * 5 + it.ph)) * 6, '？');
+      }
+    }
     drawParts(camX, false);
     if (playing) {
       var cX = meX - camX;
@@ -1158,6 +1450,7 @@
       if (o.x > x1) break;
       if (o.x + o.w < x0) continue;
       var x = o.x - camX;
+      if (o.pond) continue;
       if (o.kind === 'stone') drawStone(x, o.w, o.h);
       else if (o.kind === 'stump') drawStump(x, o.w, o.h);
       else drawPuddle(x, o.w);
@@ -1235,7 +1528,137 @@
       var bob = Math.sin(t * 3 + it.ph) * 4;
       if (it.kind === 'acorn') drawAcorn(x, it.y + bob * 0.5, Math.sin(t * 2.4 + it.ph) * 0.15);
       else if (it.kind === 'feather') drawFeatherItem(x, it.y + bob, t);
+      else if (it.kind === 'big') drawBigAcorn(x, it.y + bob * 0.6, t, it.ph);
+      else if (it.kind === 'maigo') drawMaigo(x, t, it.ph);
       else drawStarItem(x, it.y + bob, t);
+    }
+  }
+
+  // おおきな どんぐり：ふつうの 1.7ばい。まわりが 金色に ひかる
+  function drawBigAcorn(x, y, t, ph) {
+    var pulse = 0.5 + 0.5 * Math.sin(t * 4 + ph);
+    ctx.fillStyle = 'rgba(253,236,170,' + (0.5 + pulse * 0.3).toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(x, y, 34 + pulse * 3, 0, 6.2832); ctx.fill();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.7, 1.7);
+    drawAcorn(0, 0, Math.sin(t * 2 + ph) * 0.12);
+    ctx.restore();
+    sparkle(x + 26, y - 24, 6 + pulse * 3, '#f0c75a');
+    sparkle(x - 28, y + 14, 4 + (1 - pulse) * 3, '#f0c75a');
+  }
+
+  // まいごの ひよこ（まっている）：ちいさく、こちらを むいて ぴょこぴょこ。うえに「？」
+  function drawMaigo(x, t, ph) {
+    var hop = Math.max(0, Math.sin(t * 5 + ph)) * 6;
+    drawChick(x, GROUND - hop, { phase: 0, air: hop > 1, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, t: t, s: 0.58, flip: true });
+    drawSmallBubble(x, GROUND - 52 - hop, '？');
+  }
+  function drawSmallBubble(x, y, text) {
+    ctx.save();
+    ctx.font = '700 22px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    roundRect(x - 18, y - 32, 36, 30, 12);
+    ctx.fillStyle = '#fffdf7';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.fillText(text, x, y - 16);
+    ctx.restore();
+  }
+
+  // ついてくる ひよこ（ゴールで おうちに はいると きえる）
+  function drawFollowers(camX, alpha) {
+    var len = S.st.len;
+    for (var k = S.followers.length - 1; k >= 0; k--) {
+      var f = S.followers[k];
+      var fx = f.px + (f.x - f.px) * alpha, fy = f.py + (f.y - f.py) * alpha;
+      var a = S.goal ? clamp((len + 4 - fx) / 30, 0, 1) : 1;
+      if (a <= 0) continue;
+      drawChick(fx - camX, fy, { phase: f.phase, air: f.air, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: a, t: S.t, s: 0.58 });
+    }
+  }
+
+  // ばねの はっぱ：あかるい 黄緑の まるい はっぱ（のって いい もの）と、下に ばね。上むきの やじるし
+  function drawSprings(st, camX) {
+    for (var i = 0; i < st.springs.length; i++) {
+      var p = st.springs[i];
+      var x = p.x - camX;
+      if (x < -100 || x > viewW + 100) continue;
+      var cx = x + p.w / 2;
+      // はねた すぐあとは ぴょんと のびて、ゆれて もどる
+      var ext = p.t < 0.6 ? Math.sin(p.t * 22) * Math.exp(-p.t * 6) * 12 : 0;
+      var top = GROUND - 20 - ext;
+      ctx.fillStyle = 'rgba(255,253,235,0.7)';
+      ctx.beginPath(); ctx.ellipse(cx, GROUND + 2, p.w / 2 + 10, 9, 0, 0, 6.2832); ctx.fill();
+      // ばね
+      ctx.strokeStyle = '#8fae5e';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      var n = 4, hgt = GROUND - top;
+      for (var q = 0; q <= n * 2; q++) {
+        var yy = GROUND - q / (n * 2) * hgt;
+        var xx = cx + (q % 2 ? 10 : -10);
+        if (q) ctx.lineTo(xx, yy); else ctx.moveTo(cx, yy);
+      }
+      ctx.stroke();
+      // はっぱ
+      ctx.fillStyle = '#b7dc6e';
+      ctx.strokeStyle = '#5f8a3a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.ellipse(cx, top, p.w / 2 + 4, 9, 0, 0, 6.2832); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#e9f6c8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx - p.w / 2 + 6, top); ctx.lineTo(cx + p.w / 2 - 6, top); ctx.stroke();
+      // 上むきの やじるし（ここで はねるよ）
+      var bob = Math.sin(S.t * 5 + i) * 3;
+      ctx.fillStyle = 'rgba(255,253,247,0.95)';
+      ctx.strokeStyle = '#5f8a3a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, top - 34 + bob); ctx.lineTo(cx + 11, top - 20 + bob); ctx.lineTo(cx + 4, top - 20 + bob);
+      ctx.lineTo(cx + 4, top - 12 + bob); ctx.lineTo(cx - 4, top - 12 + bob); ctx.lineTo(cx - 4, top - 20 + bob);
+      ctx.lineTo(cx - 11, top - 20 + bob); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+
+  // はすの はっぱの いけ：こい 青の いけ（よける ところ）に、みどりの はっぱ（のれる ところ）が うかぶ
+  function drawPonds(st, camX) {
+    for (var i = 0; i < st.ponds.length; i++) {
+      var pd = st.ponds[i];
+      if (pd.x1 - camX < -60 || pd.x0 - camX > viewW + 60) continue;
+      var x0 = pd.x0 - camX, x1 = pd.x1 - camX, cx = (x0 + x1) / 2, rx = (x1 - x0) / 2;
+      ctx.fillStyle = '#2f5f8f';
+      ctx.beginPath(); ctx.ellipse(cx, GROUND + 6, rx, 17, 0, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = '#a9d0ee';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(cx, GROUND + 6, rx - 1.5, 15.5, 0, 0, 6.2832); ctx.stroke();
+      pd.pads.forEach(function (p, k) {
+        var px = p.x - camX + p.w / 2;
+        var dip = p.dip * 3 + Math.sin(S.t * 2 + k) * 1;
+        var w = p.w / 2 - 4;
+        // はっぱ（すこし きれこみ）
+        ctx.fillStyle = '#7fbf6a';
+        ctx.strokeStyle = '#3f7a3a';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(px, GROUND + 1 + dip, w, 11, 0, 0.25, 6.2832 - 0.25);
+        ctx.lineTo(px, GROUND + 1 + dip);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(233,246,200,0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(px, GROUND + 1 + dip, w - 6, 5, 0, Math.PI + 0.3, 6.2832 - 0.3); ctx.stroke();
+        // ちいさな ピンクの はな
+        if (k === 0) {
+          ctx.fillStyle = '#f2b8c6';
+          ctx.beginPath(); ctx.arc(px - w * 0.55, GROUND - 4 + dip, 5, 0, 6.2832); ctx.fill();
+        }
+      });
     }
   }
 
@@ -1322,12 +1745,14 @@
     var lift = GROUND - fy;
     // かげ
     var sh = clamp(1 - lift / 300, 0.3, 1);
+    var csc = o.s || 1;   // 大きさ（まいごの ひよこは 小さい）
     ctx.fillStyle = 'rgba(61,58,53,0.14)';
-    ctx.beginPath(); ctx.ellipse(x, GROUND + 3, 22 * sh, 5 * sh, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, GROUND + 3, 22 * sh * csc, 5 * sh * csc, 0, 0, 6.2832); ctx.fill();
 
     ctx.save();
     ctx.globalAlpha = o.alpha;
     ctx.translate(x, fy);
+    if (csc !== 1 || o.flip) ctx.scale(o.flip ? -csc : csc, csc);
 
     // ほし：やさしく ひかる
     if (o.star > 0) {
@@ -1520,6 +1945,15 @@
       } else if (p.type === 'petal') {
         ctx.fillStyle = p.color;
         ctx.beginPath(); ctx.ellipse(x, y, 7, 4, p.rot, 0, 6.2832); ctx.fill();
+      } else if (p.type === 'word') {
+        ctx.font = '700 34px ' + FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#fffdf7';
+        ctx.strokeText(p.color, x, y);
+        ctx.fillStyle = '#b5762f';
+        ctx.fillText(p.color, x, y);
       }
     }
     ctx.globalAlpha = 1;
@@ -1660,7 +2094,7 @@
   // ステージの はじめに「ステージ3」と 大きく 出す
   var bannerTimer = 0;
   function showBanner(n) {
-    document.getElementById('bannerNum').textContent = 'ステージ' + n;
+    document.getElementById('bannerNum').textContent = 'ステージ ' + stageLabel(n);
     document.getElementById('bannerName').textContent = STAGES[n - 1].name;
     bannerEl.hidden = false;
     bannerEl.classList.remove('is-show');
@@ -1683,6 +2117,7 @@
   }
 
   function startStage(n) {
+    selWorld = Math.ceil(n / WORLD_SIZE);
     newRun(n);
     mode = 'play';
     paused = false;
@@ -1759,10 +2194,14 @@
 
   function showGoal() {
     document.getElementById('goalNum').textContent = S.acorns;
+    // まいごの ひよこ：「〇わ つれてきたよ」
+    var gm = document.getElementById('goalMaigo');
+    gm.hidden = !S.st.maigoAll;
+    gm.textContent = 'まいごの ひよこを ' + S.followers.length + 'わ つれてきたよ' + (S.followers.length && S.followers.length === S.st.maigoAll ? '（ぜんぶ！）' : '');
     var maru = document.getElementById('goalMaru');
     maru.innerHTML = hanamaruSvg();
     var nextBtn = document.getElementById('nextStageBtn');
-    nextBtn.hidden = S.n >= STAGE_MAX;
+    nextBtn.hidden = S.n >= STAGE_MAX || !isReady(S.n + 1);
     document.getElementById('sendBtn').hidden = !S.kiroku;
     if (window.Kiroku) Kiroku.showPlace(document.getElementById('sendBtn'), S.kiroku);
     goalEl.hidden = false;
@@ -1806,20 +2245,136 @@
   var stagesEl = document.getElementById('stages');
   var selectMsg = document.getElementById('selectMsg');
 
+  // ワールドの タブ（ワールド1：1-1〜1-5・ワールド2：2-1〜2-5）
+  var worldTabs = Array.prototype.slice.call(document.querySelectorAll('.world-tab'));
+  var selWorld = 1;
+  worldTabs.forEach(function (b) {
+    b.addEventListener('click', function () {
+      selWorld = Number(b.dataset.world);
+      selectMsg.textContent = selWorld === 2 && !isOpen(WORLD_SIZE + 1) ? '1-5 を クリアすると ひらくよ' : '';
+      renderStages();
+    });
+  });
+
   function renderStages() {
+    var w2open = isOpen(WORLD_SIZE + 1);
+    worldTabs.forEach(function (b) {
+      var w = Number(b.dataset.world);
+      b.setAttribute('aria-selected', String(w === selWorld));
+      b.classList.toggle('is-locked', w === 2 && !w2open);
+    });
     var html = '';
-    for (var i = 1; i <= STAGE_MAX; i++) {
+    var from = (selWorld - 1) * WORLD_SIZE + 1;
+    for (var i = from; i < from + WORLD_SIZE; i++) {
       var open = isOpen(i);
+      var ready = isReady(i);
       var done = !!rec.cleared[i];
-      var label = 'ステージ' + i + ' ' + STAGES[i - 1].name + (open ? (done ? '（クリア）' : '') : '（まだ ひらいていない）');
-      html += '<button type="button" class="stage-btn' + (open ? '' : ' is-locked') + '" data-n="' + i + '" aria-label="' + label + '"' + (open ? '' : ' aria-disabled="true"') + '>' +
-        '<span class="stage-num">' + i + '</span>' +
+      var lab = stageLabel(i);
+      var label = 'ステージ ' + lab + ' ' + STAGES[i - 1].name +
+        (!ready ? '（じゅんびちゅう）' : open ? (done ? '（クリア）' : '') : '（まだ ひらいていない）');
+      var can = open && ready;
+      html += '<button type="button" class="stage-btn' + (can ? '' : ' is-locked') + '" data-n="' + i + '" aria-label="' + label + '"' + (can ? '' : ' aria-disabled="true"') + '>' +
+        '<span class="stage-pic"><canvas width="320" height="180" data-pic="' + i + '" aria-hidden="true"></canvas>' +
+          (!ready ? '<span class="stage-soon">もうすぐ<br>あそべるよ</span>' : !open ? '<span class="stage-lock">' + LOCK_SVG + '</span>' : '') +
+          (done ? '<span class="hanamaru">' + hanamaruSvg() + '</span>' : '') +
+        '</span>' +
+        '<span class="stage-num">' + lab + '</span>' +
         '<span class="stage-name">' + STAGES[i - 1].name + '</span>' +
-        '<span class="stage-mark">' + (open ? (done ? '<span class="hanamaru">' + hanamaruSvg() + '</span>' : '') : LOCK_SVG) + '</span>' +
         (done && rec.best[i] != null ? '<span class="stage-best">' + ACORN_SVG + rec.best[i] + 'こ</span>' : '') +
         '</button>';
     }
     stagesEl.innerHTML = html;
+    Array.prototype.forEach.call(stagesEl.querySelectorAll('canvas[data-pic]'), function (c) { paintThumb(c, Number(c.dataset.pic)); });
+  }
+
+  // ステージの 小さな 絵（けしきが わかる ように）
+  function paintThumb(c, n) {
+    var g = c.getContext('2d');
+    if (!g) return;
+    var keepCtx = ctx, keepW = viewW, keepGrad = skyGrad, keepSky = skyTheme;
+    var sc = c.height / VH;
+    ctx = g;
+    viewW = c.width / sc;
+    skyTheme = -1;
+    try {
+      g.setTransform(sc, 0, 0, sc, 0, 0);
+      if (n <= WORLD_SIZE) drawBackdrop(THEMES[n - 1], n - 1, n * 530);
+      else paintWorld2(n);
+      drawChick(viewW * 0.3, GROUND, { phase: 1.2, air: false, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, t: 0, s: 1.3 });
+    } catch (e) {}
+    ctx = keepCtx; viewW = keepW; skyGrad = keepGrad; skyTheme = keepSky;
+  }
+
+  // ワールド2 の けしき（小さな 絵）
+  function paintWorld2(n) {
+    var W = viewW + 2, i, x;
+    function sky(a, b) {
+      var gr = ctx.createLinearGradient(0, 0, 0, VH);
+      gr.addColorStop(0, a); gr.addColorStop(0.75, b);
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, VH);
+    }
+    function ground(top, dirt) {
+      ctx.fillStyle = top; ctx.fillRect(0, GROUND - 4, W, 16);
+      ctx.fillStyle = dirt; ctx.fillRect(0, GROUND + 10, W, VH);
+    }
+    if (n === 6) {          // いちごばたけ
+      sky('#d8eaf2', '#f8efe4');
+      drawHills(0, '#cfe2c2', 360, 26, 0.005, 12, 0.012);
+      for (i = 0; i < 4; i++) {   // ビニールハウス
+        x = 60 + i * 270;
+        ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.strokeStyle = '#b9c7c9'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x, 440); ctx.lineTo(x, 380); ctx.arc(x + 100, 380, 100, Math.PI, 0); ctx.lineTo(x + 200, 440); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ground('#9fc28f', '#c99b78');
+      for (i = 0; i < 18; i++) {   // いちご
+        x = 20 + i * 70;
+        ctx.fillStyle = '#7fae6a'; ctx.beginPath(); ctx.arc(x, 500, 20, 0, 6.28); ctx.fill();
+        ctx.fillStyle = '#e0605a'; ctx.beginPath(); ctx.arc(x + 12, 512, 9, 0, 6.28); ctx.fill();
+      }
+    } else if (n === 7) {   // うしの ぼくじょう
+      sky('#c9e2f3', '#f4f2e4');
+      ctx.fillStyle = '#a9bccb'; ctx.beginPath(); ctx.moveTo(300, 380); ctx.lineTo(620, 150); ctx.lineTo(980, 380); ctx.fill();
+      drawHills(0, '#b9d89f', 410, 22, 0.004, 10, 0.013);
+      ground('#a5cb88', '#e6d6b8');
+      ctx.strokeStyle = '#f6efe2'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(0, 432); ctx.lineTo(W, 432); ctx.moveTo(0, 452); ctx.lineTo(W, 452); ctx.stroke();
+      ctx.fillStyle = '#fffdf7'; ctx.strokeStyle = INK; ctx.lineWidth = 4;   // うし
+      x = viewW * 0.68;
+      ctx.beginPath(); ctx.ellipse(x, 420, 70, 40, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x + 78, 400, 28, 24, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(x - 20, 410, 22, 15, 0.3, 0, 6.28); ctx.fill();
+    } else if (n === 8) {   // すぎなみき
+      sky('#d6e2da', '#eef0e4');
+      for (i = 0; i < 9; i++) {
+        x = 30 + i * 135;
+        ctx.fillStyle = '#8d6c52'; ctx.fillRect(x - 9, 200, 18, 260);
+        ctx.fillStyle = i % 2 ? '#5f8a62' : '#6b9469';
+        ctx.beginPath(); ctx.moveTo(x, 40); ctx.lineTo(x + 52, 330); ctx.lineTo(x - 52, 330); ctx.fill();
+      }
+      ground('#86ad78', '#d9c9a8');
+    } else if (n === 9) {   // いかだくだり
+      sky('#cfe3ec', '#eef2ea');
+      ctx.fillStyle = '#a99f92';
+      ctx.beginPath(); ctx.moveTo(0, 470); ctx.lineTo(0, 120); ctx.lineTo(260, 200); ctx.lineTo(380, 470); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(W, 470); ctx.lineTo(W, 100); ctx.lineTo(W - 300, 220); ctx.lineTo(W - 420, 470); ctx.fill();
+      ctx.fillStyle = '#7fae6a';
+      ctx.beginPath(); ctx.ellipse(120, 140, 160, 50, 0, 0, 6.28); ctx.ellipse(W - 140, 120, 180, 50, 0, 0, 6.28); ctx.fill();
+      ctx.fillStyle = '#6fa9cf'; ctx.fillRect(0, GROUND - 6, W, VH);
+      ctx.fillStyle = '#b07f55'; ctx.fillRect(viewW * 0.3 - 70, GROUND - 4, 140, 22);
+    } else {                // ほたるの トンネル
+      sky('#2d3655', '#6c5a78');
+      drawHills(0, '#3f4f4a', 400, 20, 0.005, 10, 0.014);
+      ctx.fillStyle = '#4a4a52';
+      ctx.beginPath(); ctx.moveTo(viewW * 0.55, GROUND); ctx.lineTo(viewW * 0.55, 300); ctx.arc(viewW * 0.55 + 170, 300, 170, Math.PI, 0); ctx.lineTo(viewW * 0.55 + 340, GROUND); ctx.fill();
+      ctx.fillStyle = '#1e2030';
+      ctx.beginPath(); ctx.moveTo(viewW * 0.55 + 40, GROUND); ctx.lineTo(viewW * 0.55 + 40, 310); ctx.arc(viewW * 0.55 + 170, 310, 130, Math.PI, 0); ctx.lineTo(viewW * 0.55 + 300, GROUND); ctx.fill();
+      ground('#3f5a44', '#4c4640');
+      for (i = 0; i < 16; i++) {
+        x = (i * 137) % W; var y = 180 + (i * 71) % 260;
+        ctx.fillStyle = 'rgba(246,236,140,0.35)'; ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.28); ctx.fill();
+        ctx.fillStyle = '#f6ec8c'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.28); ctx.fill();
+      }
+    }
   }
 
   stagesEl.addEventListener('click', function (e) {
@@ -1827,8 +2382,12 @@
     if (!b) return;
     unlockAudio();
     var n = Number(b.dataset.n);
+    if (!isReady(n)) {
+      selectMsg.textContent = 'ワールド2 は もうすぐ あそべるよ';
+      return;
+    }
     if (!isOpen(n)) {
-      selectMsg.textContent = 'まえの ステージを クリアすると ひらくよ';
+      selectMsg.textContent = n === WORLD_SIZE + 1 ? '1-5 を クリアすると ひらくよ' : 'まえの ステージを クリアすると ひらくよ';
       return;
     }
     // ランキング用の なまえが なければ、さきに きく
@@ -1951,7 +2510,7 @@
   document.getElementById('toSelectBtn').addEventListener('click', showSelect);
   document.getElementById('nextStageBtn').addEventListener('click', function () {
     unlockAudio();
-    if (S && S.n < STAGE_MAX) begin(S.n + 1);
+    if (S && S.n < STAGE_MAX && isReady(S.n + 1)) begin(S.n + 1);
   });
   document.getElementById('againBtn').addEventListener('click', function () {
     unlockAudio();
@@ -2192,7 +2751,7 @@
     openAllBtn.setAttribute('aria-pressed', String(rec.openAll));
     openAllBtn.textContent = rec.openAll ? 'ぜんぶ ひらいています（おすと もどす）' : 'ぜんぶの ステージを ひらく';
     var done = [];
-    for (var i = 1; i <= STAGE_MAX; i++) if (rec.cleared[i]) done.push(i);
+    for (var i = 1; i <= STAGE_MAX; i++) if (rec.cleared[i]) done.push(stageLabel(i));
     recNote.textContent = 'クリアした ステージ：' + (done.length ? done.join('・') : 'まだ ありません') +
       '。けすと、クリアの きろくと どんぐりの かずが ぜんぶ きえます（むずかしさ と 音の せっていは のこります）。';
     saveWarn.hidden = canSave;

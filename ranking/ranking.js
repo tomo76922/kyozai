@@ -121,13 +121,13 @@
       var has = sts.filter(function (n) { return mine.some(function (r) { return r.d === view.d && r.st === n; }); });
       if (has.length && has.indexOf(view.st) < 0) view.st = has[0];
       stagesEl.innerHTML = sts.map(function (n) {
-        return tabHtml('data-st', n, 'ステージ' + n, n === view.st);
+        return tabHtml('data-st', n, 'ステージ ' + K.stageLabel(n), n === view.st);
       }).join('');
     }
 
     var list = ranked(view.g, view.d, view.st, view.when);
     $('caption').textContent = G.name + '・' + K.diffLabel(view.g, view.d) +
-      (view.g === 'piyo' ? '・ステージ' + view.st : '') + '（' + (view.when === 'today' ? 'きょう' : 'ぜんぶ') + '）';
+      (view.g === 'piyo' ? '・ステージ ' + K.stageLabel(view.st) : '') + '（' + (view.when === 'today' ? 'きょう' : 'ぜんぶ') + '）';
     $('list').innerHTML = list.map(function (r) {
       var score;
       if (r.g === 'piyo') score = r.s + '<small>こ</small>';
@@ -461,7 +461,7 @@
     var li = document.createElement('li');
     li.innerHTML = K.markSvg(r.c, r.a) + '<b>' + K.initialsText(r.n) + '</b>' +
       '<span>' + K.scoreText(r) + '</span>' +
-      '<span class="lg-what">' + K.GAMES[r.g].name + '・' + K.diffLabel(r.g, r.d) + (r.g === 'piyo' ? '・ステージ' + r.st : '') + '</span>';
+      '<span class="lg-what">' + K.GAMES[r.g].name + '・' + K.diffLabel(r.g, r.d) + (r.g === 'piyo' ? '・ステージ ' + K.stageLabel(r.st) : '') + '</span>';
     logEl.insertBefore(li, logEl.firstChild);
   }
 
