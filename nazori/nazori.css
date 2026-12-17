@@ -783,3 +783,22 @@ main {
   .btn, .tab, .seg-btn { min-height: 54px; }
   .header .home-btn { min-height: 54px; }
 }
+
+/* 先生用：アルファベットの かきじゅん いちらん */
+.ord-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.ord-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); grid-auto-flow: dense; gap: 10px; }
+.ord-card { background: #fff; border: 2px solid var(--card-border, #e3dccd); border-radius: 16px; padding: 6px 8px 8px; }
+.ord-card.is-var { grid-column: span var(--n, 2); background: #fffaf0; border-color: #e7c98a; }
+.ord-ch { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.ord-ch small { font-size: 14px; color: var(--muted, #7a7266); font-weight: 700; }
+.ord-svg { display: block; width: 100%; height: auto; max-height: 240px; }
+.ord-ink { fill: none; stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.ord-num { font-size: 32px; font-weight: 700; fill: #fff; text-anchor: middle; font-family: inherit; }
+.ord-vars { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 8px; }
+.ord-var { background: #fff; border: 3px solid transparent; border-radius: 14px; padding: 4px 6px 8px; display: flex; flex-direction: column; }
+.ord-var.is-on { border-color: #6fb26a; }
+.ord-note b { color: #3f7d3a; }
+.ord-note { margin: 2px 0 6px; font-size: 15px; line-height: 1.4; color: var(--muted, #7a7266); flex: 1 1 auto; }
+.ord-pick { width: 100%; font-size: 18px !important; padding: 4px 6px !important; min-width: 0 !important; }
+@media (max-width: 600px) { .ord-card.is-var { grid-column: 1 / -1; } }
+.ord-reset { margin-top: 12px; }

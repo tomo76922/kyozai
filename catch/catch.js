@@ -62,7 +62,9 @@
   // せいげん じかん（びょう）。0 は「じかん なし」（ランキングに いれない）
   var TIMES = [60, 90, 120, 0];
   // best：ランキング。「あそびかた - せいげん じかん」ごとに 上位5つ（ちがう じょうけんの てんが まざらないように）
-  var rec = { best: {}, speed: 'normal', sound: true, mode: 'yubi', koeSpeed: 'vslow', time: 60 };
+  // meGap：めで あそぶ ときに、まえの 物が なくなってから つぎを だすまでの びょうすう（先生が せっていで かえる）
+  var ME_GAPS = [0.5, 1, 1.5, 2, 3];
+  var rec = { best: {}, speed: 'normal', sound: true, mode: 'yubi', koeSpeed: 'vslow', time: 60, meGap: 1 };
 
   (function load() {
     var raw = null;
@@ -79,6 +81,7 @@
       rec.speed = d.speed === 'slow' ? 'slow' : 'normal';
       rec.mode = MODES[d.mode] ? d.mode : 'yubi';
       rec.koeSpeed = KOE_SPEEDS[d.koeSpeed] ? d.koeSpeed : 'vslow';
+      rec.meGap = ME_GAPS.indexOf(Number(d.meGap)) >= 0 ? Number(d.meGap) : 1;
       rec.sound = d.sound !== false;
     } catch (e) {}
   })();
@@ -500,6 +503,8 @@
       me: isMe,
       cam: isCam,
       big: isMe || isCam,       // ひよこと 物を 大きく
+      single: isMe || isCam,    // めで あそぶ：落ちてくる 物は いつも 1つだけ
+      pend: null,               // めで あそぶ：つぎに だす 物（{ kind, type, lane, wait }）
       lanes: isKoe || isMe || isCam,     // ひだり・みぎ 2れつ
       sp: sp,
       t: 0,
@@ -666,6 +671,61 @@
       vx: 0, vy: 0, x: 0, y: 0
     });
     return 'ok';
+  }
+
+  // ---------- めで あそぶ：1つずつ だす ----------
+  // 目で あそぶ 子が、落ちてくる とちゅうの つぎの 物に 目を とられない ように、
+  //  ・画面に 落ちてくる 物は いつも 1つだけ（キャッチするか、下まで 落ちきるまで つぎは ださない）
+  //  ・まえの 物が なくなってから、すこし 間（rec.meGap びょう）を あけて つぎを だす
+  //  ・つぎが でる ちょくぜんに、でてくる 列の 上を うすく 光らせて しらせる
+  //  ・同時に 何こも 落とす しくみ（ならぶ・ななめ・まざる）は つかわない。はやさだけ すこしずつ 上がる
+  var GLOW_TIME = 0.8;   // でる まえに 光らせる びょうすう（間が これより みじかい ときは 間 ぜんぶ）
+  function stepSingle(dt) {
+    var busy = false;
+    for (var i = 0; i < items.length; i++) if (items[i].state === 'fall') { busy = true; break; }
+    if (busy) { G.pend = null; return; }
+    if (!G.pend) G.pend = pickSingle();
+    G.pend.wait -= dt;
+    if (G.pend.wait > 0) return;
+    var q = G.pend;
+    G.pend = null;
+    place({ kind: q.kind, type: q.type, lane: q.lane, dur: fallDur(q.kind) });
+  }
+  // つぎの 物と 列を きめる（よけるものの わりあいは ほかの モードと おなじ。かたまりや まざりは なし）
+  function pickSingle() {
+    var kind, type;
+    if (G.hp < HP_MAX && G.t - G.lastHeart > HEART_MIN_SEC && Math.random() < HEART_CHANCE) {
+      G.lastHeart = G.t;
+      kind = HEART; type = 'heart';
+    } else if (G.t > KOE_SAFE_START && Math.random() < avoidRate()) {
+      kind = pick(AVOIDS); type = 'avoid';
+    } else {
+      kind = pick(FOODS); type = 'food';
+    }
+    return { kind: kind, type: type, lane: pickLane(), wait: rec.meGap };
+  }
+  // つぎが でる 列の 上を うすく 光らせる
+  function drawNextGlow() {
+    var q = G.pend;
+    if (!q || q.wait > GLOW_TIME || G.over || paused) return;
+    var a = 1 - Math.max(0, q.wait) / Math.min(GLOW_TIME, rec.meGap);   // だんだん あかるく
+    a = clamp(a, 0, 1) * (0.75 + 0.25 * Math.sin(clock * 9));
+    var x = laneX(q.lane);
+    var w = itemSize * 0.75;
+    var h = Math.min(groundY * 0.45, itemSize * 2.6);
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(255,246,200,' + (0.75 * a).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(255,246,200,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.55, 0);
+    ctx.lineTo(x + w * 0.55, 0);
+    ctx.lineTo(x + w, h);
+    ctx.lineTo(x - w, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,250,225,' + (0.85 * a).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(x, 0, w * 0.9, itemSize * 0.35, 0, 0, 6.2832); ctx.fill();
   }
 
   // つぎに だす ものを きめる
@@ -892,12 +952,16 @@
       showLevelBig(lv);
       sLevel();
     }
-    G.next -= dt;
-    if (G.next <= 0) {
-      if (spawn() === false) G.next = 0.15;
-      else G.next = gapNow() * rand(0.75, 1.25);
+    if (G.single) {
+      stepSingle(dt);
+    } else {
+      G.next -= dt;
+      if (G.next <= 0) {
+        if (spawn() === false) G.next = 0.15;
+        else G.next = gapNow() * rand(0.75, 1.25);
+      }
+      stepQueue();
     }
-    stepQueue();
     if (G.bubble) {
       G.bubble.t += dt;
       if (G.bubble.t > 1.2) G.bubble = null;
@@ -1041,6 +1105,7 @@
     clouds.forEach(function (c) { drawCloud(c.x * W, c.y * groundY, c.s * k); });
 
     // こえモード：ひよこが たてる 2つの ばしょの しるし
+    if (mode === 'play' && G && G.single) drawNextGlow();
     if (mode === 'play' && G && G.lanes) {
       ctx.fillStyle = 'rgba(255,253,247,0.55)';
       for (var ln = 0; ln < 2; ln++) {
@@ -1954,6 +2019,19 @@
   function anyScores() {
     return Object.keys(rec.best).some(function (key) { return rec.best[key].length > 0; });
   }
+  // めで あそぶ：つぎが でるまでの 間
+  var meGapBtns = Array.prototype.slice.call(document.querySelectorAll('[data-me-gap]'));
+  function renderMeGap() {
+    meGapBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.meGap) === rec.meGap)); });
+  }
+  meGapBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      rec.meGap = Number(b.dataset.meGap);
+      save();
+      renderMeGap();
+    });
+  });
+
   function renderSettings() {
     var any = anyScores();
     recNote.textContent = any
@@ -1976,6 +2054,7 @@
     saveWarn.hidden = canSave;
     renderKoeSettings();
     renderCamSettings();
+    renderMeGap();
   }
 
   var armTimer = 0;
