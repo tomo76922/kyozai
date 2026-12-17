@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v71';
+var CACHE_VERSION = 'v72';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -91,6 +91,9 @@ var ASSETS = [
   './nazori/index.html',
   './nazori/nazori.css',
   './nazori/strokes.js',
+  './nazori/alpha.js',
+  './nazori/eigo-words.js',
+  './nazori/eigo-e.js',
   './nazori/nazori.js',
   // かんじれんしゅう（書き順と 読みの データ kanji/data/ は 下の KANJI_CACHE に 入れる）
   './kanji/',

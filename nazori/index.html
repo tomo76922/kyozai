@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>なぞりがき</title>
-  <meta name="description" content="ひらがな・カタカナ・すうじや、せんせいが いれた もじを、かきじゅんどおりに ゆびで なぞる きょうざい">
+  <meta name="description" content="ひらがな・カタカナ・すうじ・アルファベット・えいたんごや、せんせいが いれた もじを、かきじゅんどおりに ゆびで なぞる きょうざい">
   <meta name="theme-color" content="#f3efe6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -33,6 +33,12 @@
               aria-controls="listView" aria-selected="false" tabindex="-1">カタカナ</button>
       <button type="button" class="tab" role="tab" id="tab-num" data-set="num"
               aria-controls="listView" aria-selected="false" tabindex="-1">すうじ</button>
+      <button type="button" class="tab tab-abc" role="tab" id="tab-upper" data-set="upper"
+              aria-controls="listView" aria-selected="false" tabindex="-1" aria-label="ABC おおもじ">ABC<small>おおもじ</small></button>
+      <button type="button" class="tab tab-abc" role="tab" id="tab-lower" data-set="lower"
+              aria-controls="listView" aria-selected="false" tabindex="-1" aria-label="abc こもじ">abc<small>こもじ</small></button>
+      <button type="button" class="tab" role="tab" id="tab-eigo" data-set="eigo"
+              aria-controls="eigoView" aria-selected="false" tabindex="-1">えいたんご</button>
       <button type="button" class="tab" role="tab" id="tab-custom" data-set="custom"
               aria-controls="customView" aria-selected="false" tabindex="-1">もじを いれる</button>
     </div>
@@ -57,12 +63,27 @@
       </div>
     </section>
 
+    <!-- えいたんご：がくねん・なかまを えらんで、たんごを えらぶ -->
+    <section class="section" id="eigoView" role="tabpanel" aria-labelledby="tab-eigo" hidden>
+      <div class="eg-opts">
+        <div class="seg eg-grades" id="egGrades" role="group" aria-label="がくねん"></div>
+        <div class="seg eg-order" role="group" aria-label="じゅんばん">
+          <button type="button" class="seg-btn" id="egSeq" aria-pressed="true">じゅんばんに</button>
+          <button type="button" class="seg-btn" id="egRnd" aria-pressed="false">ランダム</button>
+        </div>
+      </div>
+      <div class="eg-cats" id="egCats" role="group" aria-label="なかま"></div>
+      <div class="list-card eg-card">
+        <div class="eg-words" id="egWords" aria-label="たんごを えらんでね"></div>
+      </div>
+    </section>
+
     <!-- もじを いれる：せんせいが れんしゅう する もじを いれる。
          いれた もじは ほぞん しない（form も name も つかわない。URL や りれきにも のこさない） -->
     <section class="section" id="customView" role="tabpanel" aria-labelledby="tab-custom" hidden>
       <div class="list-card custom-card">
         <label class="custom-h" for="customInput">れんしゅう する もじを、じゅんばんに いれてください</label>
-        <p class="custom-note">ひらがな・カタカナ・すうじ（が・ぱ などの もじ、ゃ・ゅ・ょ・っ、のばす ぼう「ー」も つかえます）。20もじ まで。
+        <p class="custom-note">ひらがな・カタカナ・すうじ・アルファベット（が・ぱ などの もじ、ゃ・ゅ・ょ・っ、のばす ぼう「ー」も つかえます）。20もじ まで。
           いれた もじは この iPad に ほぞん しません。「おわる」や「もくじ」で すぐ けします。</p>
         <div class="custom-row">
           <input type="text" class="custom-input" id="customInput"
@@ -83,12 +104,28 @@
       <ol class="seq-chars" id="seqChars"></ol>
     </div>
 
+    <!-- えいたんご：え・いみ・なんご め -->
+    <div class="wbar" id="wordBar" hidden>
+      <button type="button" class="wbar-pic" id="wordPic" aria-label="えいごで きく"></button>
+      <div class="wbar-text">
+        <p class="wbar-ja" id="wordJa"></p>
+        <p class="wbar-spell" id="wordSpell" lang="en" hidden></p>
+        <p class="wbar-count" id="wordCount"></p>
+      </div>
+      <button type="button" class="btn wbar-listen" id="wordListen">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <span>きく</span>
+      </button>
+    </div>
+
     <!-- なぞる がめん -->
     <section class="section trace" id="traceView" hidden>
       <div class="board-wrap" id="boardWrap">
         <svg class="board" id="board" viewBox="0 0 109 109" role="img" aria-label="なぞる ところ">
-          <rect class="paper" x="1" y="1" width="107" height="107" rx="6"/>
-          <path class="cross" d="M54.5 4V105M4 54.5H105"/>
+          <rect class="paper" id="paper" x="1" y="1" width="107" height="107" rx="6"/>
+          <path class="cross" id="cross" d="M54.5 4V105M4 54.5H105"/>
+          <g id="linesG" class="lines"></g>
+          <g id="hiliteG" class="hilite"></g>
           <g id="guideG"></g>
           <g id="markG"></g>
           <g id="inkG"></g>
@@ -114,9 +151,10 @@
       <div class="end-card">
         <svg class="end-hana" viewBox="0 0 109 109" aria-hidden="true" focusable="false"><g class="hana" id="endHanaG"></g></svg>
         <p class="end-word" id="endWord" aria-hidden="true"></p>
-        <p class="end-praise" role="status">ぜんぶ かけたね！</p>
+        <p class="end-praise" id="endPraise" role="status">ぜんぶ かけたね！</p>
         <div class="end-btns">
           <button type="button" class="btn" id="againBtn">もういちど</button>
+          <button type="button" class="btn" id="moreBtn" hidden>つぎの 10ご</button>
           <button type="button" class="btn end-btn" id="endBtn">おわる</button>
         </div>
       </div>
@@ -126,11 +164,15 @@
   <footer class="credit">
     かきじゅんの データ：<a href="https://kanjivg.tagaini.net/" target="_blank" rel="noopener">KanjiVG</a>
     （© Ulrich Apel・<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.ja" target="_blank" rel="noopener">CC BY-SA 3.0</a>）
-    から 必要な もじの 線と ばんごうの 位置を 取り出して 使っています
+    から 必要な もじの 線と ばんごうの 位置を 取り出して 使っています。
+    アルファベットの かきじゅんと えいたんごの えは、この 教材の オリジナルです
   </footer>
 
   <script src="../shared/mondai.js"></script>
   <script src="./strokes.js"></script>
+  <script src="./alpha.js"></script>
+  <script src="./eigo-words.js"></script>
+  <script src="./eigo-e.js"></script>
   <script src="./nazori.js"></script>
   <script src="../pwa.js"></script>
 </body>

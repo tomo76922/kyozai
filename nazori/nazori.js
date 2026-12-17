@@ -2,6 +2,9 @@
   'use strict';
 
   var DATA = window.NAZORI_STROKES || {};
+  var ALPHA = window.NAZORI_ALPHA || {};
+  var EG = window.NAZORI_EIGO || null;
+  var PICS = window.NAZORI_EIGO_E || {};
   var SVGNS = 'http://www.w3.org/2000/svg';
 
   // ---------- もじの 一覧（null は空きマス。1行が「あいうえお」） ----------
@@ -25,15 +28,25 @@
     ['0', '1', '2', '3', '4'],
     ['5', '6', '7', '8', '9']
   ];
-  var SETS = { hira: HIRA, kata: KATA, num: NUM };
+  var UPPER = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+  var LOWER = ['abcdefghijklmnopqrstuvwxyz'.split('')];
+  var SETS = { hira: HIRA, kata: KATA, num: NUM, upper: UPPER, lower: LOWER };
 
   var NUM_READ = ['ぜろ', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう'];
+  var PUNCT_READ = { '.': 'ピリオド', ',': 'コンマ', "'": 'アポストロフィ', '-': 'ハイフン', '!': 'びっくりマーク', '?': 'はてなマーク' };
 
   // 小さい もじ（ぁ → あ のように、1つ あとが 大きい もじ）
   var SMALL = 'ぁぃぅぇぉっゃゅょゎ';
 
+  // アルファベット・記号（4本線で かく もじ）か
+  function isAlpha(c) { return typeof c === 'string' && c.length === 1 && !!ALPHA[c] && !!ALPHA[c].s; }
+  function isLetter(c) { return /^[A-Za-z]$/.test(c); }
+  function hasData(c) { return !!DATA[c] || isAlpha(c); }
+
   // 読み上げる ことば（カタカナは ひらがなに して読む。「を」は「お」と読む）
   function reading(ch) {
+    if (isLetter(ch)) return (ch === ch.toUpperCase() ? 'おおもじの ' : 'こもじの ') + (ALPHA.NAMES_JA || {})[ch.toLowerCase()];
+    if (PUNCT_READ[ch]) return PUNCT_READ[ch];
     if (/[0-9]/.test(ch)) return NUM_READ[+ch];
     if (ch === 'ー') return 'のばす ぼう';
     var c = ch.charCodeAt(0);
@@ -42,18 +55,26 @@
     return ch === 'を' ? 'お' : ch;
   }
 
-  // ---------- 読み上げ（ほかの教材と同じ） ----------
+  // ---------- 読み上げ（日本語と えいご。iPad の 中の こえを つかう） ----------
   var notice = document.getElementById('notice');
   var synth = window.speechSynthesis;
   var jaVoice = null;
-  var currentU = null;
+  var enVoice = null;
+  var voicesKnown = false;
+  var held = [];   // 途中で消えないように持っておく
 
   function pickVoice() {
     if (!synth) return;
     var voices = synth.getVoices() || [];
+    if (voices.length) voicesKnown = true;
     var ja = voices.filter(function (v) { return /^ja(-|_|$)/i.test(v.lang); });
     // 端末内の音声（オフラインで使える）を優先
     jaVoice = ja.filter(function (v) { return v.localService; })[0] || ja[0] || null;
+    var en = voices.filter(function (v) { return /^en(-|_|$)/i.test(v.lang); });
+    var local = en.filter(function (v) { return v.localService; });
+    var us = function (l) { return l.filter(function (v) { return /^en[-_]US$/i.test(v.lang); })[0]; };
+    enVoice = us(local) || local[0] || us(en) || en[0] || null;
+    updateVoiceNotice();
   }
   if (synth) {
     pickVoice();
@@ -67,18 +88,54 @@
     notice.hidden = false;
   }
 
-  function speak(text) {
+  // えいごの こえが ない ときの おしらせ（アルファベット・えいたんご の とき だけ）
+  function updateVoiceNotice() {
     if (!synth) return;
+    var need = setName === 'upper' || setName === 'lower' || setName === 'eigo';
+    var show = need && voicesKnown && !enVoice;
+    notice.textContent = show ? 'えいごの こえが みつかりません。iPad の「設定」→「アクセシビリティ」→「読み上げコンテンツ」→「声」→「英語」で こえを ダウンロード すると、えいごで よみあげます。' : '';
+    notice.hidden = !show;
+  }
+
+  function utter(text, en) {
     var u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ja-JP';
-    if (jaVoice) u.voice = jaVoice;
-    u.rate = 0.8;
+    if (en) {
+      u.lang = enVoice ? enVoice.lang : 'en-US';
+      if (enVoice) u.voice = enVoice;
+      u.rate = 0.85;
+    } else {
+      u.lang = 'ja-JP';
+      if (jaVoice) u.voice = jaVoice;
+      u.rate = 0.8;
+    }
     u.pitch = 1;
     u.volume = 1;
-    currentU = u; // 途中で消えないように持っておく
-    synth.cancel();
-    synth.speak(u);
+    return u;
   }
+
+  // list：[{ t: 'ことば', en: true }]。じゅんばんに よむ
+  function sayList(list) {
+    if (!synth) return;
+    synth.cancel();
+    held = [];
+    list.forEach(function (x) {
+      var u = utter(x.t, x.en);
+      held.push(u);
+      synth.speak(u);
+    });
+  }
+  function speak(text) { sayList([{ t: text, en: false }]); }
+
+  // もじを よむ ときの ことば（アルファベットは えいごの 名前。えいごの こえが なければ 日本語で「エー」）
+  function sayItem(ch) {
+    if (isLetter(ch)) {
+      if (!enVoice && voicesKnown) return { t: (ALPHA.NAMES_JA || {})[ch.toLowerCase()] || ch, en: false };
+      return { t: ch.toUpperCase(), en: true };
+    }
+    return { t: reading(ch), en: false };
+  }
+  function sayChar(ch) { sayList([sayItem(ch)]); }
+  function sayWord(w) { sayList([{ t: w, en: true }]); }
 
   // ---------- 音（音のファイルは使わず、その場で作る） ----------
   var AC = window.AudioContext || window.webkitAudioContext;
@@ -133,6 +190,8 @@
 
   // 1画 なぞれた：小さな「ポン」
   function strokeSound() { playNotes([[0, 660, 0.06]]); }
+  // たんごの 1もじ なぞれた：すこし 高い「ポン」
+  function letterSound() { playNotes([[0, 880, 0.08]]); }
   // ぜんぶ なぞれた：やさしい「ピン・ポン・ピン」（ひかえめな音量）
   function doneSound() { playNotes([[0, 784, 0.15], [0.22, 1047, 0.13], [0.44, 1319, 0.1]]); }
   // さいごまで かけた：ド・ミ・ソ・ド を やさしく
@@ -144,8 +203,9 @@
   var thick = false;
   try { thick = kyozaiStore.getItem('nazori-thick') === '1'; } catch (e) {}
 
-  function inkWidth() { return thick ? 8 : 5; }
-  function guideWidth() { return thick ? 14 : 11; }
+  var boardKind = 'kana';   // 'kana'（109の マス）／ 'alpha'（4本線）
+  function inkWidth() { return boardKind === 'alpha' ? (thick ? 6.5 : 4.5) : (thick ? 8 : 5); }
+  function guideWidth() { return boardKind === 'alpha' ? (thick ? 11 : 8) : (thick ? 14 : 11); }
 
   function setThick(on) {
     thick = on;
@@ -157,20 +217,45 @@
   thinBtn.addEventListener('click', function () { setThick(false); });
   thickBtn.addEventListener('click', function () { setThick(true); });
 
-  // ---------- なぞれた もじ（この iPad の中に保存） ----------
+  // ---------- なぞれた もじ・たんご（この iPad の中に保存。ユーザーごと） ----------
   var doneSet = {};
   try { doneSet = JSON.parse(kyozaiStore.getItem('nazori-done') || '{}') || {}; } catch (e) { doneSet = {}; }
   function markDone(ch) {
     doneSet[ch] = 1;
     try { kyozaiStore.setItem('nazori-done', JSON.stringify(doneSet)); } catch (e) {}
   }
+  var wordDone = {};
+  try { wordDone = JSON.parse(kyozaiStore.getItem('nazori-eigo-done') || '{}') || {}; } catch (e) { wordDone = {}; }
+  function markWord(w) {
+    wordDone[w] = 1;
+    try { kyozaiStore.setItem('nazori-eigo-done', JSON.stringify(wordDone)); } catch (e) {}
+  }
+
+  // ---------- アルファベットの 小さな 絵（いちらんの ボタンなど） ----------
+  function glyphSvg(ch, cls) {
+    var g = ALPHA[ch];
+    if (!g) return '';
+    // どの もじも 同じ 大きさに 見えるよう、はばを そろえる
+    var cx = (g.x0 + g.x1) / 2, x0 = cx - 125, x1 = cx + 125;
+    var h = '<svg class="' + (cls || 'glyph') + '" viewBox="' + x0 + ' -20 ' + (x1 - x0) + ' 340" aria-hidden="true" focusable="false">';
+    [0, 100, 200, 300].forEach(function (y) {
+      h += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y + '" y2="' + y + '" class="gl-line' + (y === 200 ? ' is-base' : '') + '"/>';
+    });
+    g.s.forEach(function (st, i) {
+      if (g.dot[i]) h += '<circle cx="' + st[0][0] + '" cy="' + st[0][1] + '" r="13" class="gl-dot"/>';
+      else h += '<polyline points="' + st.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '" class="gl-ink"/>';
+    });
+    return h + '</svg>';
+  }
 
   // ---------- いちらん ----------
   var listView = document.getElementById('listView');
   var customView = document.getElementById('customView');
+  var eigoView = document.getElementById('eigoView');
   var traceView = document.getElementById('traceView');
   var endView = document.getElementById('endView');
   var seqBar = document.getElementById('seqBar');
+  var wordBar = document.getElementById('wordBar');
   var charsBox = document.getElementById('chars');
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
   var setName = 'hira';
@@ -178,7 +263,7 @@
   function flat(name) {
     var out = [];
     SETS[name].forEach(function (row) {
-      row.forEach(function (c) { if (c && DATA[c]) out.push(c); });
+      row.forEach(function (c) { if (c && hasData(c)) out.push(c); });
     });
     return out;
   }
@@ -188,7 +273,7 @@
   progEl.className = 'ku-prog';
   var listCard = charsBox.parentNode;
   listCard.parentNode.insertBefore(progEl, listCard);
-  var SET_NAMES = { hira: 'ひらがな', kata: 'カタカナ', num: 'すうじ' };
+  var SET_NAMES = { hira: 'ひらがな', kata: 'カタカナ', num: 'すうじ', upper: 'おおもじ', lower: 'こもじ' };
   function nextChar() {
     var all = flat(setName);
     for (var i = 0; i < all.length; i++) if (!doneSet[all[i]]) return all[i];
@@ -204,19 +289,22 @@
   function buildList() {
     var rows = SETS[setName];
     var nx = nextChar();
+    var alpha = setName === 'upper' || setName === 'lower';
+    var started = flat(setName).some(function (c) { return doneSet[c]; });
     renderProg();
     charsBox.innerHTML = '';
     charsBox.classList.toggle('is-num', setName === 'num');
+    charsBox.classList.toggle('is-alpha', alpha);
     charsBox.style.setProperty('--cols', String(rows.length + 1));
     var frag = document.createDocumentFragment();
     rows.forEach(function (row, g) {
       row.forEach(function (c, d) {
-        if (!c || !DATA[c]) return;
+        if (!c || !hasData(c)) return;
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = 'char' + (doneSet[c] ? ' is-done' : '') + (c === nx && nx !== '' && Object.keys(doneSet).length ? ' is-next' : '');
-        b.textContent = c;
-        if (b.className.indexOf('is-next') >= 0) b.innerHTML = c + '<span class="ku-next-tag">つぎ</span>';
+        var isNext = c === nx && nx !== '' && started;
+        b.className = 'char' + (doneSet[c] ? ' is-done' : '') + (isNext ? ' is-next' : '');
+        b.innerHTML = (alpha ? glyphSvg(c) : c) + (isNext ? '<span class="ku-next-tag">つぎ</span>' : '');
         b.dataset.ch = c;
         b.style.setProperty('--g', String(g));
         b.style.setProperty('--d', String(d));
@@ -242,13 +330,18 @@
     });
     // ほかの タブに うつったら、いれた もじは すぐ けす
     clearSeq();
+    wset = null;
     if (tab.dataset.set === 'custom') {
+      setName = 'custom';
+      updateVoiceNotice();
       showCustom();
       return;
     }
-    listView.setAttribute('aria-labelledby', tab.id);
     setName = tab.dataset.set;
     try { kyozaiStore.setItem('nazori-set', setName); } catch (e) {}
+    updateVoiceNotice();
+    if (setName === 'eigo') { showEigo(); return; }
+    listView.setAttribute('aria-labelledby', tab.id);
     showList();
   }
 
@@ -267,10 +360,13 @@
     stopDemo();
     cancelDrawing();
     clearWait();
+    cancelPan();
     traceView.hidden = true;
     endView.hidden = true;
     seqBar.hidden = true;
+    wordBar.hidden = true;
     customView.hidden = true;
+    eigoView.hidden = true;
     listView.hidden = true;
     document.body.classList.remove('is-trace');
   }
@@ -284,6 +380,11 @@
 
   // ---------- なぞる がめん ----------
   var board = document.getElementById('board');
+  var boardWrap = document.getElementById('boardWrap');
+  var paper = document.getElementById('paper');
+  var cross = document.getElementById('cross');
+  var linesG = document.getElementById('linesG');
+  var hiliteG = document.getElementById('hiliteG');
   var guideG = document.getElementById('guideG');
   var markG = document.getElementById('markG');
   var inkG = document.getElementById('inkG');
@@ -301,9 +402,13 @@
   demoG.setAttribute('class', 'demo');
   hanaG.setAttribute('class', 'hana');
 
-  var ch = null;        // いまの もじ
-  var strokes = [];     // { el, len, pts（線の上の点）, mark }
+  var ch = null;        // いまの もじ（たんごの ときは いま なぞる もじ）
+  var unit = null;      // いま なぞる もの { chars:[…], word:'cat' か null }
+  var letters = [];     // ならべた もじ { ch, strokes, g, box }
+  var li = 0;           // いま なぞる もじ（0から）
+  var strokes = [];     // いまの もじの 画 { el, len, pts（線の上の点）, mark, dot }
   var cur = 0;          // いま なぞる 画（0から）
+  var tol = 1;          // はんていの ゆるさ（マスの 大きさに あわせる）
   var finished = false;
 
   function el(name, attrs) {
@@ -325,75 +430,304 @@
   function isSmallLoop(len, pts) {
     return len < 60 && dist(pts[0], pts[pts.length - 1]) < 4;
   }
-  function guideWidthFor(s) { return s.loop ? Math.round(guideWidth() * 0.55) : guideWidth(); }
+  function guideWidthFor(s) {
+    if (s.dot) return Math.round(guideWidth() * 1.5);
+    return s.loop ? Math.round(guideWidth() * 0.55) : guideWidth();
+  }
 
   function applyWidths() {
-    strokes.forEach(function (s) { s.el.setAttribute('stroke-width', guideWidthFor(s)); });
+    letters.forEach(function (L) {
+      L.strokes.forEach(function (s) { s.el.setAttribute('stroke-width', guideWidthFor(s)); });
+    });
     Array.prototype.forEach.call(inkG.childNodes, function (p) { p.setAttribute('stroke-width', inkWidth()); });
   }
 
+  // 1もじ（いちらん・もじを いれる）
   function openChar(c) {
-    ch = c;
+    openUnit({ chars: [c], word: null });
+  }
+
+  function openUnit(u) {
+    unit = u;
+    ch = u.chars.filter(function (c) { return c !== ' '; })[0];
     clearWait();
     listView.hidden = true;
     customView.hidden = true;
+    eigoView.hidden = true;
     endView.hidden = true;
     traceView.hidden = false;
     document.body.classList.add('is-trace');
     // いれた もじで れんしゅう している ときは「おわる」（いれた もじを けす）
     backBtn.textContent = seq ? 'おわる' : 'いちらん';
-    charLabel.textContent = c;
-    charLabel.setAttribute('aria-label', reading(c) + '（よみを きく）');
-    board.setAttribute('aria-label', c + ' を なぞる ところ');
+    board.setAttribute('aria-label', (u.word || ch) + ' を なぞる ところ');
     window.scrollTo(0, 0);
     reset();
+  }
+
+  function setLabel() {
+    if (isAlpha(ch)) charLabel.innerHTML = glyphSvg(ch, 'glyph label-glyph');
+    else charLabel.textContent = ch;
+    charLabel.classList.toggle('is-alpha', isAlpha(ch));
+    charLabel.setAttribute('aria-label', reading(ch) + '（よみを きく）');
   }
 
   function reset() {
     stopDemo();
     cancelDrawing();
     clearWait();
+    cancelPan();
     guideG.innerHTML = '';
     markG.innerHTML = '';
     inkG.innerHTML = '';
     hanaG.innerHTML = '';
-    strokes = [];
+    linesG.innerHTML = '';
+    hiliteG.innerHTML = '';
+    letters = [];
+    li = 0;
     cur = 0;
     finished = false;
-    var d = DATA[ch];
-    d.s.forEach(function (dStr, i) {
-      var p = el('path', { d: dStr, 'stroke-width': guideWidth() });
-      guideG.appendChild(p);
-      var len = p.getTotalLength();
-      var pts = samplePath(p, len, Math.max(24, Math.ceil(len / 1.5)));
-      // 書きはじめの 点と、書き順の 番号
-      var g = el('g', { 'class': 'mark' });
-      g.appendChild(el('circle', { cx: pts[0].x, cy: pts[0].y, r: 2.6 }));
-      var t = el('text', { x: d.n[i][0], y: d.n[i][1] });
-      t.textContent = String(i + 1);
-      g.appendChild(t);
-      markG.appendChild(g);
-      var s = { el: p, len: len, pts: pts, mark: g, d: dStr, loop: isSmallLoop(len, pts) };
-      if (s.loop) p.setAttribute('stroke-width', guideWidthFor(s));
-      strokes.push(s);
-    });
+    var alpha = unit.chars.some(isAlpha);
+    boardKind = alpha ? 'alpha' : 'kana';
+    if (alpha) buildAlphaBoard(); else buildKanaBoard();
+    strokes = letters[0].strokes;
+    ch = letters[0].ch;
+    setLabel();
     updateMarks();
     setMsg(guideText(), '');
     if (seq) renderSeq();
+    if (wset) renderWordBar();
+  }
+
+  // 1画を 作る（d：線、np：番号の 位置）
+  function makeStroke(dStr, np, num, dot, ptsIn) {
+    var p = el('path', { d: dStr, 'stroke-width': guideWidth() });
+    var len, pts;
+    if (ptsIn) {
+      pts = ptsIn;
+      len = polyLen(pts);
+      if (!dot) pts = resample(pts, Math.max(24, Math.ceil(len / 1.5)));
+    } else {
+      len = p.getTotalLength();
+      pts = samplePath(p, len, Math.max(24, Math.ceil(len / 1.5)));
+    }
+    // 書きはじめの 点と、書き順の 番号
+    var g = el('g', { 'class': 'mark' });
+    g.appendChild(el('circle', { cx: pts[0].x, cy: pts[0].y, r: 2.6 }));
+    var t = el('text', { x: np[0], y: np[1] });
+    t.textContent = String(num);
+    g.appendChild(t);
+    var s = { el: p, len: len, pts: pts, mark: g, d: dStr, dot: !!dot, loop: !dot && isSmallLoop(len, pts) };
+    p.setAttribute('stroke-width', guideWidthFor(s));
+    return s;
+  }
+
+  // ひらがな・カタカナ・すうじ：109の マス（KanjiVG の ざひょう）
+  function buildKanaBoard() {
+    tol = 1;
+    board.setAttribute('viewBox', '0 0 109 109');
+    board.style.setProperty('--ar', '1');
+    paper.setAttribute('x', 1); paper.setAttribute('y', 1);
+    paper.setAttribute('width', 107); paper.setAttribute('height', 107);
+    cross.style.display = '';
+    view = { x: 0, w: 109, h: 109, full: 109 };
+    var c = unit.chars[0];
+    var d = DATA[c];
+    var lg = el('g', { 'class': 'lt' });
+    guideG.appendChild(lg);
+    var list = d.s.map(function (dStr, i) {
+      var s = makeStroke(dStr, d.n[i], i + 1, false, null);
+      lg.appendChild(s.el);
+      return s;
+    });
+    letters = [{ ch: c, strokes: list, g: lg, box: null }];
+  }
+
+  // ---------- 4本線（アルファベット・えいたんご） ----------
+  // 線の まは 30（1本目〜4本目で 90）。もじの ざひょう（線の ま 100）を 0.3 ばいして おく
+  var BAND = 30, KS = BAND / 100;
+  var LGAP = 36, WGAP = 95, SIDE = 62;   // もじの あいだ・ことばの あいだ・左右の よはく（もじの ざひょう）
+  var TOPM = 14, BOTM = 11, ROWGAP = 10; // うえ・した・行の あいだ（マスの ざひょう）
+  var ROWH = BAND * 3 + TOPM + BOTM;
+  var MIN_BAND_PX = 72;    // これより 小さく なるなら 横に ずらして 大きく 見せる
+  var MAX_BAND_PX = 110;
+  var view = { x: 0, w: 109, h: 109, full: 109 };
+
+  function glyphW(c) {
+    if (c === ' ') return 0;
+    var g = ALPHA[c];
+    return g ? g.x1 - g.x0 : 0;
+  }
+  // ことばを ならべる（行の はばは もじの ざひょう）
+  function tokensOf(chars) {
+    var toks = [], cur2 = [];
+    chars.forEach(function (c) {
+      if (c === ' ') { if (cur2.length) toks.push(cur2); cur2 = []; }
+      else cur2.push(c);
+    });
+    if (cur2.length) toks.push(cur2);
+    return toks;
+  }
+  function tokW(t) {
+    var w = 0;
+    t.forEach(function (c, i) { w += glyphW(c) + (i ? LGAP : 0); });
+    return w;
+  }
+  function rowW(row) {
+    var w = 0;
+    row.forEach(function (t, i) { w += tokW(t) + (i ? WGAP : 0); });
+    return w;
+  }
+
+  function chooseLayout(chars) {
+    var toks = tokensOf(chars);
+    var availW = Math.max(200, boardWrap.clientWidth || 600);
+    var availH = Math.max(160, boardWrap.clientHeight || 400);
+    var opts = [[toks]];
+    // 2行・3行に わける（ことばの さかいめで）
+    if (toks.length >= 2) {
+      var best2 = null;
+      for (var i = 1; i < toks.length; i++) {
+        var r = [toks.slice(0, i), toks.slice(i)];
+        var m = Math.max(rowW(r[0]), rowW(r[1]));
+        if (!best2 || m < best2.m) best2 = { r: r, m: m };
+      }
+      opts.push(best2.r);
+    }
+    if (toks.length >= 3) {
+      var best3 = null;
+      for (var a = 1; a < toks.length - 1; a++) {
+        for (var b = a + 1; b < toks.length; b++) {
+          var r3 = [toks.slice(0, a), toks.slice(a, b), toks.slice(b)];
+          var m3 = Math.max(rowW(r3[0]), rowW(r3[1]), rowW(r3[2]));
+          if (!best3 || m3 < best3.m) best3 = { r: r3, m: m3 };
+        }
+      }
+      opts.push(best3.r);
+    }
+    var single = chars.filter(function (c) { return c !== ' '; }).length === 1;
+    var best = null;
+    opts.forEach(function (rows) {
+      var w = Math.max.apply(null, rows.map(rowW));
+      var W = (w + SIDE * 2) * KS;
+      var H = rows.length * ROWH + (rows.length - 1) * ROWGAP;
+      if (single) W = Math.max(W, H);
+      var sc = Math.min(availW / W, availH / H);
+      var band = BAND * sc;
+      if (!best || band > best.band + 4) best = { rows: rows, W: W, H: H, band: band };
+    });
+    best.vw = best.W;
+    // 小さく なりすぎる ときは、1行に して 横に ずらす
+    if (best.band < MIN_BAND_PX) {
+      var rows1 = [toks];
+      var W1 = (rowW(rows1[0]) + SIDE * 2) * KS, H1 = ROWH;
+      var sc1 = Math.min(availH / H1, MAX_BAND_PX / BAND);
+      var vw = Math.min(W1, availW / sc1);
+      if (vw < W1) best = { rows: rows1, W: W1, H: H1, band: BAND * sc1, vw: vw };
+    }
+    return best;
+  }
+
+  function buildAlphaBoard() {
+    var lay = chooseLayout(unit.chars);
+    tol = 0.78;
+    var W = lay.W, H = lay.H;
+    view = { x: 0, w: lay.vw, h: H, full: W };
+    applyView();
+    board.style.setProperty('--ar', String(lay.vw / H));
+    paper.setAttribute('x', 0.5); paper.setAttribute('y', 0.5);
+    paper.setAttribute('width', W - 1); paper.setAttribute('height', H - 1);
+    cross.style.display = 'none';
+    lay.rows.forEach(function (row, r) {
+      var y0 = r * (ROWH + ROWGAP) + TOPM;
+      [0, 1, 2, 3].forEach(function (k) {
+        linesG.appendChild(el('line', { x1: 3, x2: W - 3, y1: y0 + k * BAND, y2: y0 + k * BAND, 'class': k === 2 ? 'is-base' : '' }));
+      });
+      var x = (W - rowW(row) * KS) / 2;   // 行を まんなかに
+      row.forEach(function (tok, ti) {
+        if (ti) x += WGAP * KS;
+        tok.forEach(function (c, ci) {
+          if (ci) x += LGAP * KS;
+          var g = ALPHA[c];
+          var ox = x - g.x0 * KS;
+          var map = function (p) { return { x: ox + p[0] * KS, y: y0 + p[1] * KS }; };
+          var lg = el('g', { 'class': 'lt' });
+          guideG.appendChild(lg);
+          var list = g.s.map(function (st, i) {
+            var pts = st.map(map);
+            var dStr = g.dot[i] ? 'M' + pts[0].x.toFixed(2) + ' ' + pts[0].y.toFixed(2) + 'l0.01 0' :
+              'M' + pts.map(function (p) { return p.x.toFixed(2) + ' ' + p.y.toFixed(2); }).join('L');
+            var np = map(g.n[i]);
+            var s = makeStroke(dStr, [np.x, np.y], i + 1, g.dot[i], pts);
+            lg.appendChild(s.el);
+            return s;
+          });
+          letters.push({
+            ch: c, strokes: list, g: lg, ox: ox, y0: y0,
+            box: { x0: x - 5, x1: x + glyphW(c) * KS + 5, y0: y0 - 6, y1: y0 + BAND * 3 + 6 }
+          });
+          x += glyphW(c) * KS;
+        });
+      });
+    });
+  }
+
+  // ---------- 見える ところ（ながい たんごは 横に ずらす） ----------
+  var panRaf = 0;
+  function applyView() {
+    board.setAttribute('viewBox', view.x.toFixed(2) + ' 0 ' + view.w.toFixed(2) + ' ' + view.h.toFixed(2));
+  }
+  function cancelPan() { cancelAnimationFrame(panRaf); panRaf = 0; }
+  function panToLetter(animate) {
+    if (boardKind !== 'alpha' || view.w >= view.full - 0.5 || !letters[li]) return;
+    var b = letters[li].box;
+    var c = (b.x0 + b.x1) / 2;
+    var to = Math.max(0, Math.min(view.full - view.w, c - view.w / 2));
+    cancelPan();
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate || reduce) { view.x = to; applyView(); return; }
+    var from = view.x, t0 = null;
+    function step(ts) {
+      if (t0 === null) t0 = ts;
+      var t = Math.min(1, (ts - t0) / 450);
+      var e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      view.x = from + (to - from) * e;
+      applyView();
+      if (t < 1) panRaf = requestAnimationFrame(step); else panRaf = 0;
+    }
+    panRaf = requestAnimationFrame(step);
   }
 
   function guideText() {
-    return strokes.length === 1 ? '●から なぞってね' : (cur + 1) + 'ばんを なぞってね';
+    if (strokes.length === 1) return strokes[0].dot ? '●を さわってね' : '●から なぞってね';
+    if (strokes[cur] && strokes[cur].dot) return (cur + 1) + 'ばんの ●を さわってね';
+    return (cur + 1) + 'ばんを なぞってね';
   }
 
   function updateMarks() {
+    var many = letters.length > 1;
+    letters.forEach(function (L, i) {
+      var cls = 'lt' + (finished || i < li ? ' is-done' : (i === li && many ? ' is-now' : ''));
+      L.g.setAttribute('class', cls);
+    });
     strokes.forEach(function (s, i) {
-      var cls = i < cur ? 'is-done' : (i === cur && !finished ? 'is-now' : '');
+      var cls = i < cur || finished ? 'is-done' : (i === cur ? 'is-now' : '');
       s.el.setAttribute('class', cls);
       s.mark.setAttribute('class', 'mark ' + cls);
     });
+    // いまの もじの 番号だけ 出す
+    if (markG.getAttribute('data-li') !== String(li) || !markG.firstChild) {
+      markG.innerHTML = '';
+      markG.setAttribute('data-li', String(li));
+      strokes.forEach(function (s) { markG.appendChild(s.mark); });
+    }
     // いまの 画の 番号を いちばん上に
     if (strokes[cur] && !finished) markG.appendChild(strokes[cur].mark);
+    // いま なぞる もじを めだたせる（たんごの とき）
+    hiliteG.innerHTML = '';
+    if (many && !finished && letters[li].box) {
+      var b = letters[li].box;
+      hiliteG.appendChild(el('rect', { x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0, rx: 5 }));
+    }
   }
 
   function setMsg(text, kind, sub) {
@@ -464,7 +798,7 @@
       var p = toBoard(ev);
       if (!p) return;
       var last = drawing.pts[drawing.pts.length - 1];
-      if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) < 0.4) return;
+      if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) < 0.4 * tol) return;
       drawing.pts.push(p);
     });
     drawing.path.setAttribute('d', pathD(drawing.pts));
@@ -537,11 +871,18 @@
   }
 
   // 1つの画と くらべる。{ ok, why（ちがう理由）, score（小さいほど にている） }
+  // tol は マスの 大きさに あわせた ゆるさ（ひらがなは 1）
   function match(user, s) {
     var tp = s.pts;
-    var t0 = tp[0], t1 = tp[tp.length - 1];
     var u0 = user[0], u1 = user[user.length - 1];
     var uLen = polyLen(user);
+    // 点（i・j の 点など）：みじかく さわって、点の 近くなら よい
+    if (s.dot) {
+      var cx = mean(user.map(function (p) { return p.x; })), cy = mean(user.map(function (p) { return p.y; }));
+      var dd = dist({ x: cx, y: cy }, tp[0]);
+      return { ok: uLen < 16 * tol && dd < 11 * tol, why: 'off', score: dd + uLen };
+    }
+    var t0 = tp[0], t1 = tp[tp.length - 1];
     var slack = thick ? 3 : 0;              // ふとい線のときは すこし ゆるく
     var dS = dist(u0, t0), dE = dist(u1, t1);
     var us = resample(user, 40);
@@ -549,20 +890,44 @@
     var tToU = mean(tp.map(function (p) { return distToPoly(p, us); }));
     var r = { ok: false, why: 'off', score: dS + dE + uToT + tToU };
 
-    if (uLen < Math.min(s.len * 0.35, s.len - 6)) { r.why = 'short'; return r; }
+    if (uLen < Math.min(s.len * 0.35, s.len - 6 * tol)) { r.why = 'short'; return r; }
     // 反対むきに かいた
-    if (s.len > 12 && dist(u0, t1) + dist(u1, t0) < dS + dE - 8) { r.why = 'reverse'; return r; }
-    if (dS > 22 + slack || dE > 26 + slack) return r;
-    if (uToT > 11 + slack || tToU > 13 + slack) return r;
+    if (s.len > 12 * tol && dist(u0, t1) + dist(u1, t0) < dS + dE - 8 * tol) { r.why = 'reverse'; return r; }
+    if (dS > (22 + slack) * tol || dE > (26 + slack) * tol) return r;
+    if (uToT > (11 + slack) * tol || tToU > (13 + slack) * tol) return r;
     r.ok = true;
     return r;
+  }
+
+  // おおもじと こもじを まちがえて かいたか（いまの もじの ばしょに、もう一方の もじを おいて くらべる）
+  function otherCase(c) {
+    if (!isLetter(c)) return '';
+    var o = c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase();
+    return o !== c && ALPHA[o] ? o : '';
+  }
+  function looksOtherCase(user) {
+    var L = letters[li];
+    if (!L || L.ox == null) return '';
+    var o = otherCase(L.ch);
+    if (!o) return '';
+    var g = ALPHA[o], ref = ALPHA[L.ch];
+    // 左はしを そろえる
+    var ox = L.ox + (ref.x0 - g.x0) * KS;
+    for (var i = 0; i < g.s.length; i++) {
+      if (g.dot[i]) continue;
+      var pts = g.s[i].map(function (p) { return { x: ox + p[0] * KS, y: L.y0 + p[1] * KS }; });
+      var len = polyLen(pts);
+      var r = match(user, { pts: resample(pts, Math.max(24, Math.ceil(len / 1.5))), len: len, dot: false });
+      if (r.ok) return o;
+    }
+    return '';
   }
 
   function judge(d) {
     if (finished) { if (d.path.parentNode) d.path.parentNode.removeChild(d.path); return; }
     var user = d.pts;
-    // ちょんと さわった だけ（ほとんど うごいていない）は なにもしない
-    if (polyLen(user) < 2.5 && strokes[cur].len > 8) {
+    // ちょんと さわった だけ（ほとんど うごいていない）は なにもしない（点の 画は べつ）
+    if (polyLen(user) < 2.5 * tol && !strokes[cur].dot && strokes[cur].len > 8 * tol) {
       if (d.path.parentNode) d.path.parentNode.removeChild(d.path);
       return;
     }
@@ -574,13 +939,19 @@
     for (var i = cur + 1; i < strokes.length; i++) {
       var o = match(user, strokes[i]);
       if (!o.ok) continue;
-      if (!r.ok || (o.score < r.score * 0.6 && o.score < r.score - 8)) { wrongOrder = true; break; }
+      if (!r.ok || (o.score < r.score * 0.6 && o.score < r.score - 8 * tol)) { wrongOrder = true; break; }
     }
 
     if (r.ok && !wrongOrder) {
+      if (strokes[cur].dot) {
+        // 点は、かいた 線の かわりに きれいな 点を おく
+        d.path.setAttribute('d', pathD([strokes[cur].pts[0]]));
+        d.path.setAttribute('stroke-width', inkWidth() * 1.6);
+      }
       cur++;
       if (cur >= strokes.length) {
-        finish();
+        if (li + 1 < letters.length) nextLetter();
+        else finish();
       } else {
         strokeSound();
         updateMarks();
@@ -590,9 +961,11 @@
     }
 
     var sub;
-    if (wrongOrder) sub = (cur + 1) + 'ばんから かこうね';
+    var oc = !wrongOrder && cur === 0 ? looksOtherCase(user) : '';
+    if (oc) sub = (oc === oc.toUpperCase() ? 'こもじ' : 'おおもじ') + 'で かこうね（' + (oc === oc.toUpperCase() ? 'おおもじ' : 'こもじ') + 'に なって いるよ）';
+    else if (wrongOrder) sub = (cur + 1) + 'ばんから かこうね';
     else if (r.why === 'reverse') sub = '●の ほうから かこうね';
-    else sub = 'うすい せんを なぞってね';
+    else sub = strokes[cur].dot ? '●を さわってね' : 'うすい せんを なぞってね';
 
     // その画を そっと けす
     d.path.setAttribute('class', 'is-ng');
@@ -600,21 +973,51 @@
     setMsg('もういちど', 'retry', sub);
   }
 
+  // たんごの つぎの もじへ
+  function nextLetter() {
+    var done = letters[li].ch;
+    letterSound();
+    sayChar(done);
+    li++;
+    cur = 0;
+    strokes = letters[li].strokes;
+    ch = letters[li].ch;
+    setLabel();
+    updateMarks();
+    setMsg(guideText(), '');
+    panToLetter(true);
+  }
+
   function finish() {
     finished = true;
     updateMarks();
     setMsg('よく できました', 'ok');
+    var last = letters[letters.length - 1].ch;
+    if (wset) markWord(unit.word);
     // いれた もじは きろくに のこさない
-    if (!seq) markDone(ch);
+    else if (!seq) markDone(ch);
     // いれた もじは もじを のこさず、れんしゅう した かず だけ のこす
     else if (window.KUser && KUser.rec) KUser.rec.count('nazori', 'free', 1);
     drawHanamaru(hanaG);
+    placeHana();
     doneSound();
     if (seq) renderSeq();
-    var c = ch;
-    setTimeout(function () { if (ch === c && finished && !traceView.hidden) speak(reading(c)); }, 900);
+    if (wset) renderWordBar();
+    var u = unit;
+    setTimeout(function () {
+      if (unit !== u || !finished || traceView.hidden) return;
+      if (u.word) sayList([sayItem(last), { t: u.word, en: true }]);
+      else sayChar(last);
+    }, 700);
     // じどうで つぎへ
     if (autoNext) startWait();
+  }
+
+  // はなまるを 見えている ところの まんなかに
+  function placeHana() {
+    var s = Math.min(view.w, view.h) / 109;
+    var x = view.x + view.w / 2 - 54.5 * s, y = view.h / 2 - 54.5 * s;
+    hanaG.setAttribute('transform', 'translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ') scale(' + s.toFixed(4) + ')');
   }
 
   // ---------- はなまる ----------
@@ -645,7 +1048,7 @@
     p.style.strokeDashoffset = '0';
   }
 
-  // ---------- おてほん（書き順どおりに 線が かかれていく） ----------
+  // ---------- おてほん（書き順どおりに 線が かかれていく。たんごは いまの もじ） ----------
   var demoRun = 0;
   var demoTimer = null;
   var demoRaf = 0;
@@ -667,11 +1070,12 @@
     running = true;
     demoBtn.classList.add('is-on');
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var speed = 55; // 1びょうに すすむ ながさ（マスは 109）
+    var speed = boardKind === 'alpha' ? 40 : 55; // 1びょうに すすむ ながさ（マスは 109）
+    var list = strokes;
     var i = 0;
     function nextStroke() {
       if (run !== demoRun) return;
-      if (i >= strokes.length) {
+      if (i >= list.length) {
         demoTimer = setTimeout(function () {
           if (run !== demoRun) return;
           demoG.setAttribute('class', 'demo is-fade');
@@ -679,8 +1083,8 @@
         }, 1200);
         return;
       }
-      var s = strokes[i++];
-      var p = el('path', { d: s.d, 'stroke-width': inkWidth() });
+      var s = list[i++];
+      var p = el('path', { d: s.d, 'stroke-width': s.dot ? inkWidth() * 1.6 : inkWidth() });
       p.style.strokeDasharray = s.len + ' ' + (s.len + 10);
       p.style.strokeDashoffset = String(s.len);
       demoG.appendChild(p);
@@ -717,6 +1121,11 @@
       else showEnd();
       return;
     }
+    if (wset) {
+      if (wset.idx + 1 < wset.words.length) openWordAt(wset.idx + 1);
+      else showEnd();
+      return;
+    }
     var list = flat(setName);
     var i = list.indexOf(ch);
     openChar(list[(i + 1) % list.length]);
@@ -729,13 +1138,49 @@
 
   backBtn.addEventListener('click', function () {
     if (seq) { endSeq(); return; }
+    if (wset) { wset = null; showEigo(); return; }
     showList();
   });
 
   charLabel.addEventListener('click', function () {
     unlockAudio();
-    speak(reading(ch));
+    sayChar(ch);
   });
+
+  // 画面の 大きさが かわったら（iPad の 向きなど）、4本線の ならべかたを なおす
+  var resizeTimer = 0;
+  var lastSize = '';
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      if (traceView.hidden || boardKind !== 'alpha' || !unit) return;
+      var sz = boardWrap.clientWidth + 'x' + boardWrap.clientHeight;
+      if (sz === lastSize) return;
+      lastSize = sz;
+      relayout();
+    }, 250);
+  });
+  // すすみぐあいを のこして かきなおす（かいた 線は のこらないが、できた もじは 色で わかる）
+  function relayout() {
+    var keepLi = li, keepCur = cur, keepFin = finished;
+    stopDemo();
+    cancelDrawing();
+    guideG.innerHTML = '';
+    markG.innerHTML = '';
+    markG.removeAttribute('data-li');
+    inkG.innerHTML = '';
+    linesG.innerHTML = '';
+    hiliteG.innerHTML = '';
+    letters = [];
+    buildAlphaBoard();
+    li = Math.min(keepLi, letters.length - 1);
+    cur = keepCur;
+    finished = keepFin;
+    strokes = letters[li].strokes;
+    updateMarks();
+    panToLetter(false);
+    if (finished) { drawHanamaru(hanaG); placeHana(); } else hanaG.innerHTML = '';
+  }
 
   // ---------- じどうで つぎへ（せいかいの あと まって すすむ。まっている 間に タップで すぐ つぎへ） ----------
   // まつ 時間は 共通の部品（shared/mondai.js）と おなじく はじめは 3びょう。せっていは なぞりがき だけの もの
@@ -764,11 +1209,13 @@
   function startWait() {
     clearWait();
     waitLayer.hidden = false;
-    barFill.style.animationDuration = waitSec + 's';
+    // えいたんごは よみあげが ながいので すこし ながく まつ
+    var sec = waitSec + (wset ? 1 : 0);
+    barFill.style.animationDuration = sec + 's';
     void waitLayer.offsetWidth;
     waitLayer.classList.add('is-run');
     waitAt = Date.now();
-    waitTimer = setTimeout(goNext, waitSec * 1000);
+    waitTimer = setTimeout(goNext, sec * 1000);
   }
 
   function clearWait() {
@@ -798,8 +1245,8 @@
     sec.className = 'md-set-sec';
     sec.setAttribute('aria-labelledby', 'nzSetH');
     sec.innerHTML = '<h3 class="md-set-h" id="nzSetH">かけたら じどうで つぎの もじへ</h3>' +
-      '<p class="md-set-note">1もじ かけたら、はなまるの あと この じかん まってから 自動で つぎの もじに なります' +
-      '（まっている 間に 画面を タップすると すぐ つぎへ）。「つぎ」ボタンでも すすめます。</p>' +
+      '<p class="md-set-note">1もじ（えいたんごは 1ご）かけたら、はなまるの あと この じかん まってから 自動で つぎに なります' +
+      '（まっている 間に 画面を タップすると すぐ つぎへ。えいたんごは よみあげの ぶん 1びょう ながく まちます）。「つぎ」ボタンでも すすめます。</p>' +
       '<div class="md-set-waits" role="group" aria-label="じどうで つぎへ" data-k="auto"></div>' +
       '<h3 class="md-set-h nz-set-h2">つぎの もじまで まつ じかん</h3>' +
       '<div class="md-set-waits" role="group" aria-label="まつ じかん" data-k="wait"></div>';
@@ -835,9 +1282,166 @@
     return sec;
   }
 
+  // ---------- 先生用の せってい：えいたんご（学年ごとに たんごを たす・ださない） ----------
+  // この iPad の 中（localStorage）に 保存。ユーザー みんなに 効く
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // いれた えいごを ととのえる（全角は 半角に。あいだの 空白は 1つに）
+  function cleanWord(t) {
+    t = String(t || '');
+    try { t = t.normalize('NFKC'); } catch (e) {}
+    return t.replace(/[‘’`´]/g, "'").replace(/\s+/g, ' ').trim();
+  }
+  var WORD_MAX = 20;   // 1つの たんごの もじの かず（空白を のぞく）
+
+  function eigoSettingsSection() {
+    var sec = document.createElement('section');
+    sec.className = 'md-set-sec egs';
+    sec.setAttribute('aria-labelledby', 'egSetH');
+    sec.innerHTML = '<h3 class="md-set-h nz-set-h2" id="egSetH">えいたんご：がくねんごとの たんご</h3>' +
+      '<p class="md-set-note">つかっている 教科書に あわせて、たんごを 足したり、出さない ように したり できます。' +
+      'この iPad の 中に 保存し、この iPad の ユーザー みんなに 効きます（学年は めやすです）。</p>' +
+      '<div class="md-set-waits" role="group" aria-label="がくねん" data-k="grade"></div>' +
+      '<div class="egs-add">' +
+      '<p class="egs-h">たんごを たす</p>' +
+      '<div class="egs-add-row">' +
+      '<label class="egs-field"><span>えいご</span><input type="text" class="egs-input" data-k="w" maxlength="30" ' +
+      'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="れい：notebook"></label>' +
+      '<label class="egs-field"><span>いみ</span><input type="text" class="egs-input" data-k="ja" maxlength="20" ' +
+      'autocomplete="off" placeholder="れい：ノート"></label></div>' +
+      '<div class="md-set-waits egs-cats" role="group" aria-label="なかま" data-k="cat"></div>' +
+      '<p class="egs-err" data-k="err" role="alert" hidden></p>' +
+      '<button type="button" class="md-btn egs-add-btn" data-k="add">たす</button>' +
+      '</div>' +
+      '<div class="egs-list" data-k="list"></div>' +
+      '<button type="button" class="md-btn egs-reset" data-k="reset">この がくねんを ぜんぶ だす</button>';
+    var gBox = sec.querySelector('[data-k="grade"]');
+    var catBox = sec.querySelector('[data-k="cat"]');
+    var listBox = sec.querySelector('[data-k="list"]');
+    var inW = sec.querySelector('[data-k="w"]');
+    var inJa = sec.querySelector('[data-k="ja"]');
+    var errEl = sec.querySelector('[data-k="err"]');
+    var g = egGrade;
+    var addCat = '';
+
+    function showErr(t) { errEl.textContent = t || ''; errEl.hidden = !t; }
+
+    function render() {
+      if (!EG) return;
+      var conf = EG.conf();
+      gBox.innerHTML = EG.grades.map(function (x) {
+        return '<button type="button" class="md-set-wait" data-g="' + x.id + '" aria-pressed="' + (x.id === g) + '">' + esc(x.name) + '</button>';
+      }).join('');
+      var cats = EG.catsOf(g);
+      if (!cats.some(function (c) { return c[0] === addCat; })) addCat = cats[cats.length - 1][0];
+      catBox.innerHTML = cats.map(function (c) {
+        return '<button type="button" class="md-set-wait" data-c="' + c[0] + '" aria-pressed="' + (c[0] === addCat) + '">' + esc(c[1]) + '</button>';
+      }).join('');
+      var hide = conf.hide[g] || {};
+      var base = EG.base(g);
+      var added = EG.list(g, conf).filter(function (x) { return x.added; });
+      var h = '';
+      cats.forEach(function (c) {
+        var rows = base.filter(function (x) { return x.c === c[0]; }).concat(added.filter(function (x) { return x.c === c[0]; }));
+        if (!rows.length) return;
+        h += '<p class="egs-h">' + esc(c[1]) + '（' + rows.length + '）</p><ul class="egs-rows">';
+        rows.forEach(function (x) {
+          var off = !x.added && hide[x.w];
+          h += '<li class="egs-row' + (off ? ' is-off' : '') + '"><span class="egs-w">' + esc(x.w) + '</span><span class="egs-ja">' + esc(x.ja) + '</span>' +
+            (x.added ? '<span class="egs-tag">たした</span><button type="button" class="md-set-wait egs-btn" data-del="' + esc(x.w) + '">けす</button>' :
+              '<button type="button" class="md-set-wait egs-btn" data-hide="' + esc(x.w) + '" aria-pressed="' + !off + '">' + (off ? 'ださない' : 'だす') + '</button>') +
+            '</li>';
+        });
+        h += '</ul>';
+      });
+      listBox.innerHTML = h;
+    }
+
+    gBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-g]');
+      if (!b) return;
+      g = b.dataset.g;
+      showErr('');
+      render();
+    });
+    catBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-c]');
+      if (!b) return;
+      addCat = b.dataset.c;
+      render();
+    });
+    sec.querySelector('[data-k="add"]').addEventListener('click', function () {
+      var w = cleanWord(inW.value);
+      var ja = String(inJa.value || '').replace(/\s+/g, ' ').trim();
+      if (!w) { showErr('えいごを いれて ください'); return; }
+      if (!/^[A-Za-z][A-Za-z '\-.,!?]*$/.test(w)) { showErr('えいごの もじ（A〜Z・a〜z）と 空白・\' - . , ! ? だけ つかえます'); return; }
+      if (w.replace(/ /g, '').length > WORD_MAX) { showErr(WORD_MAX + 'もじ までに して ください'); return; }
+      var conf = EG.conf();
+      if (EG.base(g).some(function (x) { return x.w === w; })) {
+        // データに ある たんごは「だす」に する
+        if (conf.hide[g] && conf.hide[g][w]) {
+          delete conf.hide[g][w];
+          EG.saveConf(conf);
+          showErr('');
+          inW.value = ''; inJa.value = '';
+          render();
+          refreshEigo();
+          return;
+        }
+        showErr('「' + w + '」は もう あります');
+        return;
+      }
+      var list = conf.add[g] = conf.add[g] || [];
+      if (list.some(function (x) { return x.w === w; })) { showErr('「' + w + '」は もう あります'); return; }
+      list.push({ w: w, ja: ja, c: addCat });
+      EG.saveConf(conf);
+      inW.value = '';
+      inJa.value = '';
+      showErr('');
+      render();
+      refreshEigo();
+    });
+    listBox.addEventListener('click', function (e) {
+      var conf = EG.conf();
+      var b = e.target.closest('[data-hide]');
+      if (b) {
+        var w = b.getAttribute('data-hide');
+        var hd = conf.hide[g] = conf.hide[g] || {};
+        if (hd[w]) delete hd[w]; else hd[w] = 1;
+        EG.saveConf(conf);
+        render();
+        refreshEigo();
+        return;
+      }
+      b = e.target.closest('[data-del]');
+      if (b) {
+        var dw = b.getAttribute('data-del');
+        conf.add[g] = (conf.add[g] || []).filter(function (x) { return x.w !== dw; });
+        EG.saveConf(conf);
+        render();
+        refreshEigo();
+      }
+    });
+    sec.querySelector('[data-k="reset"]').addEventListener('click', function () {
+      var conf = EG.conf();
+      delete conf.hide[g];
+      EG.saveConf(conf);
+      render();
+      refreshEigo();
+    });
+    sec.mondaiRender = function () { g = egGrade; showErr(''); render(); };
+    return sec;
+  }
+
   if (window.Mondai) {
+    var setWrap = document.createElement('div');
+    var s1 = settingsSection();
+    var s2 = EG ? eigoSettingsSection() : null;
+    setWrap.appendChild(s1);
+    if (s2) setWrap.appendChild(s2);
+    setWrap.mondaiRender = function () { s1.mondaiRender(); if (s2) s2.mondaiRender(); };
     Mondai.bindGear(document.getElementById('gearBtn'), document.getElementById('gearHint'),
-      function () { stopDemo(); clearWait(); }, null, { section: settingsSection() });
+      function () { stopDemo(); clearWait(); }, null, { section: setWrap });
   }
 
   // ---------- もじを いれる（せんせいが その場で きめる） ----------
@@ -850,8 +1454,10 @@
   var seqCount = document.getElementById('seqCount');
   var seqChars = document.getElementById('seqChars');
   var endWord = document.getElementById('endWord');
+  var endPraise = document.getElementById('endPraise');
   var endHanaG = document.getElementById('endHanaG');
   var againBtn = document.getElementById('againBtn');
+  var moreBtn = document.getElementById('moreBtn');
   var endBtn = document.getElementById('endBtn');
   endHanaG.setAttribute('class', 'hana');
 
@@ -860,11 +1466,15 @@
   var seqIdx = 0;
   var pending = [];     // いれている とちゅうの もじ（「はじめる」で seq に なる）
 
-  // いれた ことばを 1もじずつに わける（全角の すうじ・半角カナ は ふつうの もじに なおす）
+  // いれた ことばを 1もじずつに わける（全角の すうじ・英字・半角カナ は ふつうの もじに なおす）
   function parseInput(text) {
     var t = String(text || '');
     try { t = t.normalize('NFKC'); } catch (e) {}
-    t = t.replace(/[-‐‑‒–—―−ｰ～〜]/g, 'ー').replace(/\s+/g, '');
+    t = t.replace(/[‐‑‒–—―−ｰ～〜]/g, 'ー').replace(/\s+/g, '');
+    // 英字の あいだの「-」は ハイフン、それ いがいは のばす ぼう
+    t = t.replace(/-/g, function (m, i, all) {
+      return /[A-Za-z]/.test(all.charAt(i - 1) || '') || /[A-Za-z]/.test(all.charAt(i + 1) || '') ? '-' : 'ー';
+    });
     return Array.from ? Array.from(t) : t.split('');
   }
 
@@ -873,7 +1483,7 @@
     var bad = [];
     customPreview.innerHTML = '';
     list.forEach(function (c) {
-      var ok = !!DATA[c];
+      var ok = hasData(c);
       if (!ok && bad.indexOf(c) < 0) bad.push(c);
       var sp = document.createElement('span');
       sp.className = 'custom-chip' + (ok ? '' : ' is-bad');
@@ -954,33 +1564,54 @@
     seqCount.setAttribute('aria-label', seq.length + 'もじ の うち ' + (seqIdx + 1) + 'もじめ');
     seqChars.innerHTML = '';
     seq.forEach(function (c, i) {
-      var li = document.createElement('li');
+      var li2 = document.createElement('li');
       var done = i < seqIdx || (i === seqIdx && finished);
-      li.className = 'seq-char' + (i === seqIdx ? ' is-now' : '') + (done ? ' is-done' : '');
-      li.textContent = c;
-      if (i === seqIdx) li.setAttribute('aria-current', 'step');
-      seqChars.appendChild(li);
+      li2.className = 'seq-char' + (i === seqIdx ? ' is-now' : '') + (done ? ' is-done' : '');
+      li2.textContent = c;
+      if (i === seqIdx) li2.setAttribute('aria-current', 'step');
+      seqChars.appendChild(li2);
     });
   }
 
-  // さいごまで かけた
+  // さいごまで かけた（もじを いれる・えいたんごの 10ご）
   function showEnd() {
-    if (!seq) return;
+    if (!seq && !wset) return;
     closeTrace();
-    endWord.textContent = seq.join('');
+    endWord.classList.toggle('is-words', !!wset);
+    if (wset) {
+      endWord.textContent = wset.words.map(function (x) { return x.w; }).join('  ');
+      endPraise.textContent = wset.words.length + 'ご ぜんぶ かけたね！';
+      moreBtn.hidden = false;
+      moreBtn.textContent = 'つぎの ' + SET_SIZE + 'ご';
+      endBtn.textContent = 'いちらん';
+    } else {
+      endWord.textContent = seq.join('');
+      endPraise.textContent = 'ぜんぶ かけたね！';
+      moreBtn.hidden = true;
+      endBtn.textContent = 'おわる';
+    }
     endView.hidden = false;
     drawHanamaru(endHanaG);
     endSound();
-    setTimeout(function () { if (seq && !endView.hidden) speak('ぜんぶ かけたね'); }, 900);
+    setTimeout(function () { if ((seq || wset) && !endView.hidden) speak('ぜんぶ かけたね'); }, 900);
     againBtn.focus({ preventScroll: true });
   }
 
   // もういちど：おなじ もじで はじめから
   againBtn.addEventListener('click', function () {
-    if (!seq) { showCustom(); return; }
     unlockAudio();
+    if (wset) { endView.hidden = true; openWordAt(0); return; }
+    if (!seq) { showCustom(); return; }
     endView.hidden = true;
     openSeq(0);
+  });
+  moreBtn.addEventListener('click', function () {
+    if (!wset) return;
+    unlockAudio();
+    var list = egList();
+    if (!list.length) { wset = null; showEigo(); return; }
+    var first = wset.seqNext !== null && egOrder === 'seq' && list[wset.seqNext] ? list[wset.seqNext] : list[Math.floor(Math.random() * list.length)];
+    startWordSet(first.w);
   });
 
   // おわる：いれた もじを すぐ けして、からの 入力らんに もどる
@@ -989,7 +1620,184 @@
     clearSeq();
     showCustom();
   }
-  endBtn.addEventListener('click', endSeq);
+  endBtn.addEventListener('click', function () {
+    if (wset) { wset = null; showEigo(); return; }
+    endSeq();
+  });
+
+  // ---------- えいたんご ----------
+  var SET_SIZE = 10;   // 10ごで 一区切り（shared/mondai.js と おなじ）
+  var egGradesBox = document.getElementById('egGrades');
+  var egCatsBox = document.getElementById('egCats');
+  var egWordsBox = document.getElementById('egWords');
+  var egSeq = document.getElementById('egSeq');
+  var egRnd = document.getElementById('egRnd');
+  var wordPic = document.getElementById('wordPic');
+  var wordJa = document.getElementById('wordJa');
+  var wordCount = document.getElementById('wordCount');
+  var wordSpell = document.getElementById('wordSpell');
+  var wordListen = document.getElementById('wordListen');
+
+  var egGrade = 'e';
+  var egCats = {};     // { 学年: なかま }（'all' は ぜんぶ）
+  var egOrder = 'seq';
+  try {
+    egGrade = kyozaiStore.getItem('nazori-eigo-grade') || 'e';
+    egCats = JSON.parse(kyozaiStore.getItem('nazori-eigo-cat') || '{}') || {};
+    egOrder = kyozaiStore.getItem('nazori-eigo-order') === 'rnd' ? 'rnd' : 'seq';
+  } catch (e) {}
+  if (!EG || !EG.grades.some(function (x) { return x.id === egGrade; })) egGrade = 'e';
+
+  var wset = null;     // { words:[{ w, ja, c }], idx, seqNext }
+
+  var egProg = document.createElement('div');
+  egProg.className = 'ku-prog';
+  var egCard = egWordsBox.parentNode;
+  egCard.parentNode.insertBefore(egProg, egCard);
+
+  function egCat() { return egCats[egGrade] || 'all'; }
+  function egAll() { return EG ? EG.list(egGrade) : []; }
+  function egList() {
+    var c = egCat(), l = egAll();
+    return c === 'all' ? l : l.filter(function (x) { return x.c === c; });
+  }
+  function picSvg(w, cls) {
+    var p = PICS[w] || PICS[w.toLowerCase()];
+    if (!p) return '';
+    return '<svg class="' + (cls || 'eg-svg') + '" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' + p + '</svg>';
+  }
+
+  function renderEigo() {
+    if (!EG) return;
+    egGradesBox.innerHTML = EG.grades.map(function (x) {
+      return '<button type="button" class="seg-btn" data-g="' + x.id + '" aria-pressed="' + (x.id === egGrade) + '">' + esc(x.name) + '</button>';
+    }).join('');
+    egSeq.setAttribute('aria-pressed', String(egOrder === 'seq'));
+    egRnd.setAttribute('aria-pressed', String(egOrder === 'rnd'));
+    var all = egAll();
+    var cats = EG.catsOf(egGrade).filter(function (c) { return all.some(function (x) { return x.c === c[0]; }); });
+    var cat = egCat();
+    if (cat !== 'all' && !cats.some(function (c) { return c[0] === cat; })) { cat = 'all'; egCats[egGrade] = 'all'; }
+    egCatsBox.innerHTML = [['all', 'ぜんぶ']].concat(cats).map(function (c) {
+      var n = c[0] === 'all' ? all.length : all.filter(function (x) { return x.c === c[0]; }).length;
+      return '<button type="button" class="eg-cat" data-c="' + c[0] + '" aria-pressed="' + (c[0] === cat) + '">' + esc(c[1]) + '<small>' + n + '</small></button>';
+    }).join('');
+    // すすみぐあい（学年ぜんぶ）
+    var n = all.filter(function (x) { return wordDone[x.w]; }).length;
+    var list = egList();
+    var nx = '';
+    for (var i = 0; i < list.length; i++) if (!wordDone[list[i].w]) { nx = list[i].w; break; }
+    if (window.KUser) egProg.innerHTML = KUser.progressHtml([{ label: EG.gradeName(egGrade) + ' できた', n: n, color: '#6fb26a' }], all.length, n ? nx : '');
+    else egProg.hidden = true;
+    var started = list.some(function (x) { return wordDone[x.w]; });
+    if (!list.length) {
+      egWordsBox.innerHTML = '<p class="eg-empty">この なかまの たんごは ありません。</p>';
+      return;
+    }
+    egWordsBox.innerHTML = list.map(function (x) {
+      var isNext = started && x.w === nx;
+      var pic = picSvg(x.w);
+      return '<button type="button" class="eg-word' + (wordDone[x.w] ? ' is-done' : '') + (isNext ? ' is-next' : '') + (pic ? '' : ' no-pic') + '" data-w="' + esc(x.w) + '"' +
+        ' aria-label="' + esc(x.w + ' ' + x.ja + (wordDone[x.w] ? '（できた）' : '')) + '">' +
+        (pic ? '<span class="eg-pic">' + pic + '</span>' : '') +
+        '<span class="eg-w" lang="en">' + esc(x.w) + '</span><span class="eg-ja">' + esc(x.ja) + '</span>' +
+        (isNext ? '<span class="ku-next-tag">つぎ</span>' : '') + '</button>';
+    }).join('');
+  }
+
+  function showEigo() {
+    closeTrace();
+    wset = null;
+    renderEigo();
+    eigoView.hidden = false;
+    window.scrollTo(0, 0);
+  }
+  // 先生の せっていが かわったら いちらんを なおす
+  function refreshEigo() { if (!eigoView.hidden) renderEigo(); }
+
+  egGradesBox.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-g]');
+    if (!b) return;
+    egGrade = b.dataset.g;
+    try { kyozaiStore.setItem('nazori-eigo-grade', egGrade); } catch (err) {}
+    renderEigo();
+  });
+  egCatsBox.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-c]');
+    if (!b) return;
+    egCats[egGrade] = b.dataset.c;
+    try { kyozaiStore.setItem('nazori-eigo-cat', JSON.stringify(egCats)); } catch (err) {}
+    renderEigo();
+  });
+  function setOrder(o) {
+    egOrder = o;
+    try { kyozaiStore.setItem('nazori-eigo-order', o); } catch (err) {}
+    egSeq.setAttribute('aria-pressed', String(o === 'seq'));
+    egRnd.setAttribute('aria-pressed', String(o === 'rnd'));
+  }
+  egSeq.addEventListener('click', function () { setOrder('seq'); });
+  egRnd.addEventListener('click', function () { setOrder('rnd'); });
+  egWordsBox.addEventListener('click', function (e) {
+    var b = e.target.closest('.eg-word');
+    if (!b) return;
+    unlockAudio();
+    startWordSet(b.getAttribute('data-w'));
+  });
+
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  // えらんだ たんごから 10ご（じゅんばんに：いちらんの ならび／ランダム：あとは ばらばら）
+  function startWordSet(first) {
+    var list = egList();
+    if (!list.length) return;
+    var i = -1;
+    list.forEach(function (x, k) { if (x.w === first) i = k; });
+    if (i < 0) i = 0;
+    var n = Math.min(SET_SIZE, list.length);
+    var words, seqNext = null;
+    if (egOrder === 'rnd') {
+      words = [list[i]].concat(shuffle(list.filter(function (x, k) { return k !== i; })).slice(0, n - 1));
+    } else {
+      words = [];
+      for (var k = 0; k < n; k++) words.push(list[(i + k) % list.length]);
+      seqNext = (i + n) % list.length;
+    }
+    wset = { words: words, idx: 0, seqNext: seqNext };
+    openWordAt(0);
+  }
+
+  function openWordAt(i) {
+    wset.idx = i;
+    var x = wset.words[i];
+    wordBar.hidden = false;
+    var chars = Array.from ? Array.from(x.w) : x.w.split('');
+    openUnit({ chars: chars, word: x.w });
+    renderWordBar();
+    var u = unit;
+    setTimeout(function () { if (unit === u && !traceView.hidden && cur === 0 && li === 0) sayWord(x.w); }, 350);
+  }
+
+  function renderWordBar() {
+    if (!wset) return;
+    var x = wset.words[wset.idx];
+    var pic = picSvg(x.w, 'wbar-svg');
+    wordPic.innerHTML = pic || '<span class="wbar-nopic" lang="en">' + esc(x.w) + '</span>';
+    wordPic.classList.toggle('is-text', !pic);
+    wordJa.textContent = x.ja;
+    // 横に ずらして 見せる ときは、つづり ぜんぶを 小さく 出す
+    wordSpell.textContent = pic && view.w < view.full - 0.5 ? x.w : '';
+    wordSpell.hidden = !wordSpell.textContent;
+    wordCount.textContent = (wset.idx + 1) + '/' + wset.words.length;
+    wordCount.setAttribute('aria-label', wset.words.length + 'ご の うち ' + (wset.idx + 1) + 'ごめ');
+  }
+  wordPic.addEventListener('click', function () { if (wset) { unlockAudio(); sayWord(wset.words[wset.idx].w); } });
+  wordListen.addEventListener('click', function () { if (wset) { unlockAudio(); sayWord(wset.words[wset.idx].w); } });
 
   // もくじに もどるとき・教材を とじるときも すぐ けす
   var homeBtn = document.querySelector('.home-btn');
@@ -1006,7 +1814,7 @@
 
   // なぞっている とちゅう・いれた もじで れんしゅう している 間は、新しい版への 切り替えで 再読み込みしない
   window.kyozaiBusy = function () {
-    return !!seq || isWaiting() || (!traceView.hidden && cur > 0 && !finished);
+    return !!seq || isWaiting() || !!wset || (!traceView.hidden && (cur > 0 || li > 0) && !finished);
   };
 
   // ほかの画面に切り替えたら、おてほんを止める
@@ -1018,7 +1826,7 @@
   setThick(thick);
   var savedSet = 'hira';
   try { savedSet = kyozaiStore.getItem('nazori-set') || 'hira'; } catch (e) {}
-  if (!SETS[savedSet]) savedSet = 'hira';
+  if (!SETS[savedSet] && savedSet !== 'eigo') savedSet = 'hira';
   var firstTab = tabs.filter(function (t) { return t.dataset.set === savedSet; })[0] || tabs[0];
   selectTab(firstTab);
 })();

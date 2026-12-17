@@ -17,6 +17,17 @@
   var HIRA = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん'.split('');
   var KATA = HIRA.map(function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); });
   var NUMS = '0123456789'.split('');
+  var UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  var LOWER = 'abcdefghijklmnopqrstuvwxyz'.split('');
+  var EG = window.NAZORI_EIGO || null;   // なぞりがき の えいたんご（学年ごとの たんご）
+  // 学年ごとの たんご（先生が 足した もの・出さない ものも ふくめて、いま つかう たんご）
+  function eigoGrades() {
+    if (!EG) return [];
+    var conf = EG.conf();
+    return EG.grades.map(function (g) {
+      return { id: g.id, name: g.name, short: g.short, words: EG.list(g.id, conf).map(function (x) { return x.w; }) };
+    });
+  }
   var GRADES = window.KANJI_GRADES || {};
   var STAGE_NAMES = ['なぞる', 'みて かく', 'おぼえて かく'];
   var STAGE_COLORS = ['#9cc3e4', '#6f9fcb', '#3f6fc6'];
@@ -50,7 +61,7 @@
   MATS.forEach(function (m) { MAT[m.id] = m; });
 
   // きろくの 保存の なまえ（「きろくを けす」で けす もの。せっていは けさない）
-  var RECORD_KEYS = [KU.rec.KEY, 'kyozai-scores-v1', 'nazori-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1'];
+  var RECORD_KEYS = [KU.rec.KEY, 'kyozai-scores-v1', 'nazori-done', 'nazori-eigo-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1'];
 
   // ---------- ひとりぶんの きろくを あつめる ----------
   function J(st, k, def) {
@@ -64,6 +75,7 @@
       id: id,
       rec: r,
       nazori: J(st, 'nazori-done', {}) || {},
+      eigo: J(st, 'nazori-eigo-done', {}) || {},
       kanji: J(st, 'kanji-done', {}) || {},
       keisan: J(st, 'keisan-progress', null),
       okane: J(st, 'okane-progress', null),
@@ -86,8 +98,12 @@
       return [
         { label: 'ひらがな', n: f(HIRA), total: HIRA.length, color: '#6fb26a' },
         { label: 'カタカナ', n: f(KATA), total: KATA.length, color: '#6fb26a' },
-        { label: 'すうじ', n: f(NUMS), total: NUMS.length, color: '#6fb26a' }
-      ];
+        { label: 'すうじ', n: f(NUMS), total: NUMS.length, color: '#6fb26a' },
+        { label: 'おおもじ', n: f(UPPER), total: UPPER.length, color: '#6f9fcb' },
+        { label: 'こもじ', n: f(LOWER), total: LOWER.length, color: '#6f9fcb' }
+      ].concat(eigoGrades().map(function (g) {
+        return { label: 'たんご ' + g.short, n: g.words.filter(function (w) { return info.eigo[w]; }).length, total: g.words.length, color: '#e3a43b' };
+      }));
     }
     if (m === 'kanji') {
       var all = kanjiAll();
@@ -246,7 +262,10 @@
       var h = '<button type="button" class="card" data-d="' + m.id + '">' +
         '<span class="card-head"><span class="card-name">' + esc(m.name) + '</span>' +
         '<span class="card-date">' + (t ? 'さいご ' + md(t) : '') + (days ? '（' + days + 'にち）' : '') + '</span></span>';
-      h += barsHtml(bars(info, m.id));
+      // なぞりがきは バーが おおいので、カードには やった もの だけ（なければ ひらがな・カタカナ・すうじ）
+      var cb = bars(info, m.id);
+      if (m.id === 'nazori') { var cbn = cb.filter(function (x) { return x.n; }); cb = cbn.length ? cbn : cb.slice(0, 3); }
+      h += barsHtml(cb);
       var lines = [];
       if (m.id === 'keisan' || m.id === 'okane') {
         var p = info[m.id];
@@ -317,6 +336,7 @@
     if (b.length) h += '<section class="sec"><h3>すすみぐあい</h3>' + barsHtml(b) + '</section>';
 
     if (m === 'kanji') h += kanjiTable(info);
+    if (m === 'nazori') h += eigoTable(info);
     if (m === 'keisan' || m === 'okane') h += levelTable(info, m);
 
     if (MAT[m].rounds) {
@@ -352,6 +372,21 @@
     }
     board.innerHTML = h;
     bindChart(board);
+  }
+
+  // なぞりがき：アルファベットと 学年ごとの えいたんご（できた もの）
+  function eigoTable(info) {
+    var d = info.nazori;
+    var rows = [['おおもじ', UPPER], ['こもじ', LOWER]].map(function (x) {
+      var ok = x[1].filter(function (c) { return d[c]; });
+      return '<tr><th>' + x[0] + '</th><td>' + ok.length + ' / ' + x[1].length + '</td><td class="eg-done">' + esc(ok.join(' ')) + '</td></tr>';
+    });
+    eigoGrades().forEach(function (g) {
+      var ok = g.words.filter(function (w) { return info.eigo[w]; });
+      rows.push('<tr><th>えいたんご ' + esc(g.name) + '</th><td>' + ok.length + ' / ' + g.words.length + '</td><td class="eg-done">' + esc(ok.join(', ')) + '</td></tr>');
+    });
+    return '<section class="sec"><h3>アルファベット・えいたんご（できた もの）</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>できた</th><th>もじ・たんご</th></tr></thead><tbody>' +
+      rows.join('') + '</tbody></table></div><p class="muted">えいたんごの 学年は めやすです（先生用の せっていで 足した たんごも 数えます）。</p></section>';
   }
 
   function kanjiTable(info) {
@@ -532,6 +567,14 @@
           }
         }
         if (m.id === 'nazori') {
+          [['おおもじ', UPPER], ['こもじ', LOWER]].forEach(function (x) {
+            var ok = x[1].filter(function (c) { return info.nazori[c]; });
+            if (ok.length) add(u, [m.name, 'がくねんごと', '', x[0], ok.join(' '), x[1].length, ok.length, pct(ok.length, x[1].length), '', '']);
+          });
+          eigoGrades().forEach(function (g) {
+            var ok = g.words.filter(function (w) { return info.eigo[w]; });
+            if (ok.length) add(u, [m.name, 'がくねんごと', '', 'えいたんご ' + g.name, ok.join(' / '), g.words.length, ok.length, pct(ok.length, g.words.length), '', '']);
+          });
           var free = (info.rec.cnt.nazori || {}).free | 0;
           if (free) add(u, [m.name, 'もじを いれる', '', 'れんしゅう した もじの かず', '', free, '', '', '', '']);
         }
