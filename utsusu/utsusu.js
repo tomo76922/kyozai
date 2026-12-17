@@ -16,7 +16,7 @@
   var QR_HEAD = 'KYU1';
   var CHUNK = 400;          // QRコード 1まいに いれる もじの かず
   // 「せってい だけ」の ときに いれない もの（きろく）
-  var RECORD_KEYS = [KU.rec.KEY, 'kyozai-scores-v1', 'nazori-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1'];
+  var RECORD_KEYS = [KU.rec.KEY, 'kyozai-scores-v1', 'nazori-done', 'nazori-eigo-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1'];
 
   // ---------- がめんの きりかえ ----------
   function setView(v) {

@@ -79,7 +79,12 @@ body {
   border: 3px solid var(--card-border);
   color: var(--muted);
 }
-.tab { flex: 1 1 0; }
+.tab { flex: 1 1 0; line-height: 1.1; }
+/* ABC・abc：うえに 大きく、したに「おおもじ」「こもじ」 */
+.tab small { display: block; font-size: 0.6em; letter-spacing: 0; }
+.tab-abc { font-size: clamp(24px, 3.2vw, 32px); letter-spacing: 0.04em; }
+.tabs { flex-wrap: wrap; }
+.tabs .tab { flex: 1 1 calc(25% - 12px); padding: 6px 10px; }
 .tab[aria-selected="true"], .seg-btn[aria-pressed="true"] {
   background: var(--tab-on);
   border-color: var(--tab-on-border);
@@ -171,6 +176,20 @@ main {
   opacity: 0.8;
 }
 
+/* アルファベット：4本線の 小さな 絵（たて向きは 6こずつ） */
+.chars.is-alpha { grid-template-columns: repeat(6, 1fr); }
+.chars.is-alpha .char {
+  grid-row: auto;
+  grid-column: auto;
+  height: clamp(96px, 12vh, 140px);
+  padding: 4px;
+}
+.glyph { display: block; width: 100%; height: 100%; overflow: visible; }
+.gl-line { stroke: #c8d2e2; stroke-width: 5; }
+.gl-line.is-base { stroke: #d98c86; stroke-width: 9; }
+.gl-ink { fill: none; stroke: var(--text); stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; }
+.gl-dot { fill: var(--text); }
+
 /* すうじ：5こずつ 2だん */
 .chars.is-num .char { height: clamp(110px, 16vh, 170px); font-size: clamp(56px, 8vw, 84px); }
 
@@ -187,8 +206,10 @@ main {
   container-type: size;
 }
 .board {
-  width: min(100cqw, 100cqh);
-  height: min(100cqw, 100cqh);
+  /* --ar：よこ÷たて（4本線の たんごは よこ長） */
+  width: min(100cqw, calc(100cqh * var(--ar, 1)));
+  height: auto;
+  aspect-ratio: var(--ar, 1);
   display: block;
   touch-action: none;
   -webkit-user-select: none;
@@ -262,6 +283,13 @@ main {
   opacity: 0.85;
 }
 
+/* 4本線（3本目の きじゅん線は ふとく） */
+.lines line { stroke: #b4c2da; stroke-width: 0.6; }
+.lines line.is-base { stroke: #d9776b; stroke-width: 1.4; }
+/* たんごで いま なぞる もじ */
+.hilite rect { fill: #fdf0d2; stroke: #efc879; stroke-width: 0.8; }
+.guide .lt.is-done path { stroke: var(--guide-done); }
+
 /* 右（たて向きでは 下）の ボタンと ことば */
 .panel {
   flex: none;
@@ -291,6 +319,8 @@ main {
   cursor: pointer;
 }
 .char-label:active { background: var(--active); }
+.char-label.is-alpha { padding: 6px; }
+.label-glyph .gl-ink { stroke-width: 18; }
 
 .stage-text {
   grid-area: msg;
@@ -506,6 +536,137 @@ main {
 .end-btn:active { background: var(--active); }
 
 .nz-set-h2 { margin-top: 18px; }
+.end-word.is-words { font-size: clamp(28px, 4.4vw, 44px); letter-spacing: 0.02em; word-break: normal; word-spacing: 0.4em; max-width: 100%; }
+
+/* ---------- えいたんご：いちらん ---------- */
+.eg-opts { display: flex; flex-wrap: wrap; gap: 10px var(--gap); justify-content: space-between; }
+.eg-grades, .eg-order { flex-wrap: wrap; }
+.eg-grades .seg-btn, .eg-order .seg-btn { min-height: 56px; font-size: clamp(19px, 2.4vw, 24px); padding: 6px 16px; }
+.eg-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+.eg-cat {
+  font: inherit;
+  font-size: clamp(17px, 2.1vw, 21px);
+  font-weight: 700;
+  min-height: 50px;
+  padding: 4px 16px;
+  color: var(--muted);
+  background: var(--tab);
+  border: 3px solid var(--card-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.eg-cat small { margin-left: 6px; font-size: 0.8em; opacity: 0.8; }
+.eg-cat[aria-pressed="true"] { background: var(--tab-on); border-color: var(--tab-on-border); color: var(--text); }
+.eg-cat:focus-visible, .eg-word:focus-visible, .wbar-pic:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+.eg-card { display: block; }
+.eg-words {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--gap);
+}
+.eg-word {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 150px;
+  padding: 10px 6px 8px;
+  font: inherit;
+  color: var(--text);
+  background: #fbf8f0;
+  border: 3px solid var(--card-border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.eg-word:active { transform: scale(0.96); background: var(--active); }
+.eg-pic { width: 64px; height: 64px; }
+.eg-svg { width: 100%; height: 100%; display: block; }
+.eg-w { font-size: clamp(22px, 2.6vw, 28px); font-weight: 700; line-height: 1.15; word-break: break-word; text-align: center; }
+.eg-ja { font-size: clamp(14px, 1.6vw, 17px); color: var(--muted); line-height: 1.2; text-align: center; }
+.eg-word.no-pic .eg-w { font-size: clamp(24px, 3vw, 32px); }
+.eg-word.is-done::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 3px solid var(--hana);
+  opacity: 0.8;
+}
+.eg-empty { margin: 0; font-size: 22px; color: var(--muted); }
+
+/* ---------- えいたんご：うえの え・いみ ---------- */
+.wbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 4px var(--side) 0;
+}
+.wbar-pic {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  padding: 4px;
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 18px;
+  cursor: pointer;
+}
+.wbar-pic.is-text { width: auto; min-width: 84px; padding: 4px 14px; }
+.wbar-svg { width: 100%; height: 100%; display: block; }
+.wbar-nopic { font-size: 30px; font-weight: 700; color: var(--text); }
+.wbar-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--gap); flex-wrap: wrap; }
+.wbar-ja { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 700; line-height: 1.15; }
+.wbar-spell { margin: 0; font-size: clamp(22px, 3vw, 30px); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
+.wbar-count {
+  margin: 0;
+  padding: 2px 16px;
+  font-size: clamp(20px, 2.6vw, 26px);
+  font-weight: 700;
+  background: var(--card);
+  border: 3px solid var(--card-border);
+  border-radius: 999px;
+}
+.wbar-listen { display: inline-flex; align-items: center; gap: 8px; padding: 6px 20px; }
+.wbar-listen svg { width: 30px; height: 30px; }
+
+/* ---------- せってい：えいたんご ---------- */
+.egs-h { margin: 14px 0 6px; font-size: 19px; font-weight: 700; }
+.egs-add { margin-top: 10px; padding: 10px 14px 14px; background: var(--bg, #f3efe6); border-radius: 16px; }
+.egs-add-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.egs-field { flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px; font-size: 16px; font-weight: 700; color: var(--muted); }
+.egs-input {
+  min-height: 56px;
+  padding: 4px 14px;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+  background: #fff;
+  border: 3px solid var(--card-border);
+  border-radius: 14px;
+}
+.egs-cats { margin-top: 10px; }
+.egs-err { margin: 8px 0 0; padding: 8px 12px; font-size: 17px; font-weight: 700; color: #9a3a33; background: #fbe9e7; border-radius: 12px; }
+.egs-add-btn { margin-top: 10px; min-width: 160px; }
+.egs-rows { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px; }
+.egs-row { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 12px; background: #fff; border: 2px solid var(--card-border); border-radius: 12px; }
+.egs-row.is-off { opacity: 0.55; background: #f1ede4; }
+.egs-w { font-size: 20px; font-weight: 700; }
+.egs-ja { flex: 1 1 auto; min-width: 0; font-size: 15px; color: var(--muted); }
+.egs-tag { font-size: 13px; font-weight: 700; color: #fff; background: #6f9fcb; border-radius: 999px; padding: 0 8px; }
+.egs-btn { min-height: 44px !important; min-width: 96px; font-size: 17px !important; padding: 2px 10px !important; }
+.egs-reset { margin-top: 14px; }
 .md-set-wait:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- 出典 ---------- */
@@ -579,6 +740,11 @@ main {
     font-size: clamp(32px, 6.4vh, 56px);
   }
   .chars.is-num { grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(2, 1fr); }
+  .chars.is-alpha { grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(3, 1fr); }
+  .chars.is-alpha .char { grid-row: auto; grid-column: auto; height: auto; padding: 4px; }
+  .eg-card { overflow: auto; }
+  .tabs { flex-wrap: nowrap; }
+  .tabs .tab { flex: 1 1 0; padding: 4px 10px; }
   .chars.is-num .char {
     grid-row: calc(var(--g) + 1);
     grid-column: calc(var(--d) + 1);
