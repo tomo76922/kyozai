@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v76';
+var CACHE_VERSION = 'v77';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -124,6 +124,15 @@ var ASSETS = [
   './sugoroku/map3d.js',
   './sugoroku/sound.js',
   './sugoroku/sugoroku.js',
+  // うんてんし（でんしゃの 絵は ./sugoroku/trains.js を つかう）
+  './unten/',
+  './unten/index.html',
+  './unten/unten.css',
+  './unten/routes.js',
+  './unten/buses.js',
+  './unten/sound.js',
+  './unten/scene.js',
+  './unten/unten.js',
   // リバーシ
   './reversi/',
   './reversi/index.html',
