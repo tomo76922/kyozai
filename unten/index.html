@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>うんてんし</title>
+  <meta name="description" content="でんしゃや バスを うんてんして、えきの きまった ところに とめる ゲーム">
+  <meta name="theme-color" content="#f3efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="きょうざい">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="./unten.css">
+  <script src="../shared/user.js" data-page="unten" data-who="one"></script>
+</head>
+<body>
+  <!-- ゲームの かぎ：メニューから パスワードを いれて ひらいて いなければ、ここで きく -->
+  <script src="../shared/game-lock.js" data-guard="unten"></script>
+
+  <header class="header" id="header">
+    <a class="home-btn" id="homeBtn" href="../" aria-label="もくじに もどる">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+      <span class="home-text">もくじ</span>
+    </a>
+    <h1 class="title" id="title">うんてんし</h1>
+    <button type="button" class="btn quit-btn" id="quitBtn" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6 9 12l6 6"/></svg>
+      <span>やめる</span>
+    </button>
+    <button type="button" class="btn sound-btn" id="soundBtn" aria-pressed="true"></button>
+  </header>
+
+  <!-- えらぶ がめん -->
+  <main class="pick" id="pick">
+    <!-- 1. のりもの -->
+    <section class="step" id="stepKind" aria-labelledby="hKind">
+      <h2 class="step-h" id="hKind">なにを うんてん する？</h2>
+      <div class="kinds">
+        <button type="button" class="kind-card" data-kind="train">
+          <span class="kind-pic" id="kindTrainPic"></span>
+          <b>でんしゃ</b>
+        </button>
+        <button type="button" class="kind-card" data-kind="bus" id="kindBus">
+          <span class="kind-pic" id="kindBusPic"></span>
+          <b>バス</b>
+          <span class="kind-soon" id="busSoon">もうすぐ あそべるよ</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. でんしゃ -->
+    <section class="step" id="stepTrain" hidden aria-labelledby="hTrain">
+      <div class="step-top">
+        <button type="button" class="btn back-btn" data-back="kind">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6 9 12l6 6"/></svg>
+          <span>もどる</span>
+        </button>
+        <h2 class="step-h" id="hTrain">どの でんしゃに する？</h2>
+      </div>
+      <div class="cards" id="trainCards"></div>
+      <h3 class="sub-h">しんかんせん</h3>
+      <div class="cards" id="shinCards"></div>
+    </section>
+
+    <!-- 3. コースと むずかしさ -->
+    <section class="step" id="stepCourse" hidden aria-labelledby="hCourse">
+      <div class="step-top">
+        <button type="button" class="btn back-btn" data-back="train">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6 9 12l6 6"/></svg>
+          <span>もどる</span>
+        </button>
+        <h2 class="step-h" id="hCourse">コースを えらんでね</h2>
+        <span class="chosen-pic" id="chosenPic"></span>
+      </div>
+      <p class="line-name" id="lineName"></p>
+      <div class="courses" id="courseList"></div>
+      <div class="opt-row" role="group" aria-label="むずかしさ">
+        <span class="opt-label">むずかしさ</span>
+        <button type="button" class="btn opt-btn" data-diff="easy" aria-pressed="true">やさしい</button>
+        <button type="button" class="btn opt-btn" data-diff="normal" aria-pressed="false">ふつう</button>
+        <button type="button" class="btn opt-btn" data-diff="hard" aria-pressed="false">むずかしい</button>
+      </div>
+      <p class="diff-help" id="diffHelp"></p>
+      <button type="button" class="btn go-btn" id="goBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
+        <span>しゅっぱつ！</span>
+      </button>
+    </section>
+  </main>
+
+  <!-- うんてんの がめん -->
+  <main class="play" id="play" hidden>
+    <canvas class="cv" id="cv" aria-label="のりものが みぎへ はしる がめん"></canvas>
+
+    <!-- 上：駅の じゅんばん -->
+    <ol class="route" id="route" aria-label="えきの じゅんばん"></ol>
+
+    <!-- つぎの 駅と のこりの きょり -->
+    <div class="next" id="nextBox" aria-live="polite">
+      <span class="next-k">つぎは</span>
+      <b class="next-name" id="nextName"></b>
+      <span class="next-dist" id="nextDist"></span>
+      <span class="next-bar"><i id="nextBar"></i></span>
+    </div>
+
+    <!-- スピード メーター -->
+    <div class="meter" id="meter" aria-hidden="true">
+      <svg viewBox="0 0 200 158">
+        <path d="M24 112 A80 80 0 0 1 176 112" fill="none" stroke="#e2dccf" stroke-width="18" stroke-linecap="round"/>
+        <path id="meterArc" d="M24 112 A80 80 0 0 1 176 112" fill="none" stroke="#6fb27a" stroke-width="18" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+        <path id="meterLimit" d="M0 0" fill="none" stroke="#e0524a" stroke-width="6" stroke-linecap="round"/>
+        <g id="meterNeedle"><path d="M100 112 L100 40" stroke="#3d3a35" stroke-width="6" stroke-linecap="round"/></g>
+        <circle cx="100" cy="112" r="10" fill="#3d3a35"/>
+      </svg>
+      <p class="meter-read"><b class="meter-num" id="meterNum">0</b><span class="meter-unit">キロ</span></p>
+    </div>
+
+    <!-- ボタン -->
+    <div class="ctrl" id="ctrl">
+      <button type="button" class="ctl ctl-go" id="goCtl" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
+        <span>すすむ</span>
+      </button>
+      <button type="button" class="ctl ctl-brake" id="brakeCtl">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+        <span id="brakeText">とまる</span>
+      </button>
+    </div>
+
+    <!-- まんなかの おしらせ -->
+    <p class="msg" id="msg" role="status" hidden></p>
+    <div class="judge" id="judge" hidden>
+      <b class="judge-word" id="judgeWord"></b>
+      <span class="judge-sub" id="judgeSub"></span>
+    </div>
+  </main>
+
+  <!-- けっか -->
+  <div class="result" id="result" hidden role="dialog" aria-modal="true" aria-labelledby="hResult">
+    <div class="result-card">
+      <h2 class="result-h" id="hResult">うんてん おつかれさま！</h2>
+      <p class="result-course" id="resultCourse"></p>
+      <ol class="result-list" id="resultList"></ol>
+      <p class="result-total" id="resultTotal"></p>
+      <div class="result-btns">
+        <button type="button" class="btn go-btn" id="againBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4.5h4.5"/></svg>
+          <span>もういちど</span>
+        </button>
+        <button type="button" class="btn" id="toPickBtn">
+          <span>ほかの コースに する</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../sugoroku/trains.js"></script>
+  <script src="./routes.js"></script>
+  <script src="./sound.js"></script>
+  <script src="./scene.js"></script>
+  <script src="./unten.js"></script>
+  <script src="../pwa.js"></script>
+</body>
+</html>

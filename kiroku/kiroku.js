@@ -53,6 +53,7 @@
     { id: 'shogi', name: 'しょうぎ' },
     { id: 'oumu', name: 'おうむがえし' },
     { id: 'sugoroku', name: 'とちぎ たび' },
+    { id: 'unten', name: 'うんてんし' },
     { id: 'nurie', name: 'ぬりえ' },
     { id: 'gakki', name: 'がっき' },
     { id: 'kazari', name: 'かざりつけ' }
