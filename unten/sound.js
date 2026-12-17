@@ -118,6 +118,24 @@
       osc.connect(mix); mix.connect(f); f.connect(g); g.connect(master);
       osc.start(t); am.start(t); osc.stop(t + len + 0.05); am.stop(t + len + 0.05);
     },
+    // バスの ドア：プシュー ＋ パタン
+    busDoor: function (t) {
+      hiss(t, 0.7, 'highpass', 2800, 1500, 0.13, 0.02);
+      tone(t + 0.55, 180, 0.1, 0.12, 'sine', 90); hiss(t + 0.55, 0.05, 'lowpass', 1200, 1200, 0.08, 0.005);
+    },
+    // ウインカー：カッチ カッチ
+    winker: function (t) {
+      for (var i = 0; i < 6; i++) {
+        var d = t + i * 0.36;
+        hiss(d, 0.03, 'bandpass', i % 2 ? 1800 : 2600, null, 0.12, 0.002);
+      }
+    },
+    // つぎ とまります：ピンポーン
+    chime: function (t) { bell(t, 988, 0.12, 0.6); bell(t + 0.38, 784, 0.12, 1.2); },
+    // しんごうが あおに なった：ピッ
+    sigGreen: function (t) { tone(t, 1318, 0.06, 0.12, 'triangle'); tone(t + 0.16, 1568, 0.06, 0.2, 'triangle'); },
+    // バスの クラクション：プップー（やさしく）
+    busHorn: function (t) { tone(t, 392, 0.06, 0.16, 'square'); tone(t, 494, 0.05, 0.16, 'square'); tone(t + 0.24, 392, 0.06, 0.45, 'square'); tone(t + 0.24, 494, 0.05, 0.45, 'square'); },
     // 路面電車の ベル：チンチン
     chin: function (t) { bell(t, 1568, 0.12); bell(t + 0.22, 1568, 0.12); },
     // SL の きてき：ポッポー

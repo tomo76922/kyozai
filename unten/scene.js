@@ -317,13 +317,13 @@
     function nameBoard(x, y, s) {
       var fs = Math.max(18, Math.min(30, W * 0.024));
       c.font = '700 ' + fs + 'px ' + FONT;
-      var w = Math.max(c.measureText(s.n).width + 36, 150), h = fs * 2.5;
+      var w = Math.max(c.measureText(s.n).width + 36, 150), h = fs * (s.k ? 2.5 : 1.9);
       c.fillStyle = '#9a958d'; c.fillRect(x - w / 2 + 12, y + h - 4, 6, 26); c.fillRect(x + w / 2 - 18, y + h - 4, 6, 26);
       rr(c, x - w / 2, y, w, h, 8); c.fillStyle = '#ffffff'; c.fill();
       c.strokeStyle = INK; c.lineWidth = 2.5; c.stroke();
-      c.fillStyle = '#3f9a5a'; c.fillRect(x - w / 2 + 3, y + h * 0.66, w - 6, 5);
+      c.fillStyle = '#3f9a5a'; c.fillRect(x - w / 2 + 3, y + h * (s.k ? 0.66 : 0.8), w - 6, 5);
       c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(s.n, x, y + h * 0.36);
+      c.fillText(s.n, x, y + h * (s.k ? 0.36 : 0.42));
       c.font = '500 ' + Math.round(fs * 0.5) + 'px ' + FONT;
       c.fillStyle = '#6b6762';
       c.fillText(s.k, x, y + h * 0.84);
@@ -353,7 +353,8 @@
     function brakeMark(st, x) {
       var X = sx(x, st.p);
       if (X < -100 || X > W + 100) return;
-      var y = L.railY, th = L.trainH, topY = y - th * 1.62;
+      var y = L.railY, th = L.trainH;
+      var fs0 = Math.max(15, Math.min(24, W * 0.019)), topY = y - th * 1.62 - fs0 * 1.6 - 10;
       c.save();
       c.strokeStyle = '#3f6fc6'; c.lineWidth = 3; c.setLineDash([6, 8]);
       c.beginPath(); c.moveTo(X, topY + 40); c.lineTo(X, y + 26); c.stroke();
@@ -375,6 +376,118 @@
       c.lineWidth = r * 0.22; c.strokeStyle = '#d9473f'; c.stroke();
       c.fillStyle = INK; c.font = '700 ' + Math.round(r * (v >= 100 ? 0.78 : 0.95)) + 'px ' + FONT;
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(v), X, cy + 1);
+    }
+
+
+    // ---------- バスの みち ----------
+    function hwAt(st, x) { return !!(st.hwAt && st.hwAt(x)); }
+    function road(st) {
+      var p = st.p, x0 = p - L.frontX / L.pxm - 5, x1 = p + (W - L.frontX) / L.pxm + 5;
+      var y = L.railY;
+      var rivers = riverSpans(st, x0, x1);
+      // 川の 上は はし（下の けた）
+      rivers.forEach(function (r) {
+        var a = sx(r.x0, p), b = sx(r.x1, p);
+        c.fillStyle = '#9aa3ad'; c.fillRect(a, y + 24, b - a, 14);
+        var n = Math.max(2, Math.round((r.x1 - r.x0) / 25));
+        for (var i = 0; i <= n; i++) { c.fillStyle = '#c9c4b8'; c.fillRect(a + (b - a) * i / n - 6, y + 38, 12, H - y); }
+      });
+      // むこうの ほどう
+      c.fillStyle = '#e4ded2'; c.fillRect(0, y - 30, W, 12);
+      c.fillStyle = '#c9c2b4'; c.fillRect(0, y - 19, W, 3);
+      // しゃどう
+      c.fillStyle = '#a7a49d'; c.fillRect(0, y - 16, W, 40);
+      // まんなかの せん（てんせん）と はしの せん
+      c.fillStyle = '#ffffff';
+      var ds = 10;
+      for (var dx = Math.floor(x0 / ds) * ds; dx < x1; dx += ds) c.fillRect(sx(dx, p), y - 12, 5 * L.pxm, 3);
+      c.fillRect(0, y + 19, W, 3);
+      // てまえ：ほどう（まち）・ガードレール（こうそくどうろ）・はしの らんかん（川）
+      var step = 4;
+      for (var x = Math.floor(x0 / step) * step; x < x1; x += step) {
+        var a2 = sx(x, p), b2 = sx(x + step, p) + 1, mid = x + step / 2;
+        var onR = false;
+        for (var k = 0; k < rivers.length; k++) if (mid > rivers[k].x0 && mid < rivers[k].x1) onR = true;
+        if (hwAt(st, mid)) {
+          c.fillStyle = '#b4d39c'; if (!onR) c.fillRect(a2, y + 24, b2 - a2, 12);
+          c.fillStyle = '#6b6762'; c.fillRect(a2 + (b2 - a2) / 2 - 2, y + 26, 5, 16);
+          c.fillStyle = '#8a857c'; c.fillRect(a2, y + 27, b2 - a2, 11);
+          c.fillStyle = '#fbfbf8'; c.fillRect(a2, y + 28, b2 - a2, 9);
+        } else if (onR) {
+          c.fillStyle = '#8a857c'; c.fillRect(a2, y + 22, 3, 16);
+          c.fillStyle = '#d6d2c8'; c.fillRect(a2, y + 22, b2 - a2, 4);
+        } else {
+          c.fillStyle = '#d8d3c8'; c.fillRect(a2, y + 24, b2 - a2, 14);
+          c.fillStyle = '#bdb6a8'; c.fillRect(a2, y + 24, b2 - a2, 3);
+        }
+      }
+    }
+    // バスてい（むこうの ほどうに ポールと やね）
+    function busStopBack(st, s) {
+      var p = st.p, X = sx(s.x - 4, p);
+      if (X < -200 || X > W + 200) return;
+      var y = L.railY, th = L.trainH;
+      // やね つきの まちあいじょ
+      var a = sx(s.x - 30, p), b = sx(s.x - 12, p);
+      c.fillStyle = '#9a958d';
+      c.fillRect(a + 4, y - th * 1.05, 5, th * 0.8); c.fillRect(b - 9, y - th * 1.05, 5, th * 0.8);
+      c.fillStyle = '#7fa8c9'; c.fillRect(a - 4, y - th * 1.12, b - a + 8, th * 0.1);
+      c.strokeStyle = 'rgba(61,58,53,0.5)'; c.lineWidth = 1.5; c.strokeRect(a - 4, y - th * 1.12, b - a + 8, th * 0.1);
+      c.fillStyle = '#b5482f'; c.fillRect(a + 10, y - th * 0.48, b - a - 20, 6);
+      // ポール
+      var py = y - th * 1.08, r = Math.max(14, th * 0.16);
+      c.fillStyle = '#8a857c'; c.fillRect(X - 3, py, 6, y - 20 - py);
+      c.fillStyle = '#c9c2b4'; c.fillRect(X - 10, y - 24, 20, 6);
+      c.beginPath(); c.arc(X, py, r, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+      c.lineWidth = r * 0.25; c.strokeStyle = '#3f9a5a'; c.stroke();
+      // バスの しるし（かんたんな かたち）
+      c.fillStyle = '#3f9a5a';
+      rr(c, X - r * 0.5, py - r * 0.42, r, r * 0.7, r * 0.15); c.fill();
+      c.fillStyle = '#ffffff'; c.fillRect(X - r * 0.38, py - r * 0.3, r * 0.76, r * 0.22);
+      c.fillStyle = '#3f9a5a'; c.beginPath(); c.arc(X - r * 0.28, py + r * 0.32, r * 0.12, 0, Math.PI * 2); c.arc(X + r * 0.28, py + r * 0.32, r * 0.12, 0, Math.PI * 2); c.fill();
+    }
+    function busStopFront(st, s) {
+      var X = sx(s.x - 18, st.p);
+      if (X < -200 || X > W + 200) return;
+      nameBoard(X, L.railY + 30, s);
+    }
+    // しんごうと おうだん ほどう
+    function signal(st, g) {
+      var p = st.p, X = sx(g.x, p);
+      if (X < -200 || X > W + 200) return;
+      var y = L.railY, th = L.trainH;
+      // とまる せん
+      c.fillStyle = '#ffffff'; c.fillRect(X - 2, y - 16, Math.max(4, 0.5 * L.pxm), 38);
+      // おうだん ほどう（しろい しま）
+      var a = sx(g.x + 1.5, p), b = sx(g.x + 6.5, p);
+      for (var yy = y - 15; yy < y + 22; yy += 8) { c.fillStyle = '#f4f4f0'; c.fillRect(a, yy, b - a, 5); }
+      // あるく ひと（あかの とき）
+      if (g.walk != null) person((a + b) / 2, y - 22 + g.walk * 52, g.walkKid);
+      // しんごう（はしらは わたった さき）
+      var PX = sx(g.x + 8, p), top = y - th * 2.0;
+      c.fillStyle = '#8a857c'; c.fillRect(PX - 3, top, 6, y - 18 - top);
+      var bw = Math.max(54, th * 0.62), bh = bw * 0.36, bx = PX - bw - 2, by = top - bh / 2;
+      c.fillRect(bx + bw - 6, top - 2, 10, 4);
+      rr(c, bx, by, bw, bh, bh * 0.3); c.fillStyle = '#4a4744'; c.fill();
+      c.strokeStyle = INK; c.lineWidth = 2; c.stroke();
+      var cols = [g.state === 'green' ? '#3fcf8e' : '#2e4a3c', '#5a5040', g.state === 'red' ? '#ff5a4a' : '#5a3330'];
+      for (var i = 0; i < 3; i++) {
+        var cx = bx + bw * (i + 0.5) / 3;
+        c.beginPath(); c.arc(cx, by + bh / 2, bh * 0.34, 0, Math.PI * 2); c.fillStyle = cols[i]; c.fill();
+        if ((i === 0 && g.state === 'green') || (i === 2 && g.state === 'red')) {
+          c.beginPath(); c.arc(cx, by + bh / 2, bh * 0.5, 0, Math.PI * 2); c.fillStyle = i === 0 ? 'rgba(63,207,142,0.25)' : 'rgba(255,90,74,0.25)'; c.fill();
+        }
+      }
+    }
+    // あるく ひと（かんたんな かたち）
+    function person(x, y, kid) {
+      var s = kid ? 0.75 : 1, step = Math.sin(y * 0.4) * 4 * s;
+      c.strokeStyle = INK; c.lineWidth = 3; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x, y - 14 * s); c.lineTo(x - step, y); c.moveTo(x, y - 14 * s); c.lineTo(x + step, y); c.stroke();
+      c.fillStyle = kid ? '#f3c93a' : '#58b8de';
+      rr(c, x - 7 * s, y - 34 * s, 14 * s, 22 * s, 5 * s); c.fill(); c.stroke();
+      c.beginPath(); c.arc(x, y - 41 * s, 7 * s, 0, Math.PI * 2); c.fillStyle = '#f6d7b8'; c.fill(); c.stroke();
+      if (kid) { c.fillStyle = '#e0524a'; c.fillRect(x - 8 * s, y - 33 * s, 4 * s, 14 * s); }
     }
 
     // ---------- のりもの ----------
@@ -420,12 +533,14 @@
       mountains(st);
       midLayer(st);
       nearGround(st);
-      (st.stations || []).forEach(function (s) { stationBack(st, s); });
+      var bus = st.line && st.line.bus;
+      (st.stations || []).forEach(function (s) { if (bus) busStopBack(st, s); else stationBack(st, s); });
       catenary(st);
       (st.limits || []).forEach(function (z) { limitSign(st, z.x0, z.v); });
-      track(st);
+      if (bus) road(st); else track(st);
+      if (bus) (st.signals || []).forEach(function (g) { signal(st, g); });
       train(st);
-      (st.stations || []).forEach(function (s) { stationFront(st, s); });
+      (st.stations || []).forEach(function (s) { if (bus) busStopFront(st, s); else stationFront(st, s); });
       if (st.mark != null) brakeMark(st, st.mark);
       if (st.stopX != null) stopMark(st, st.stopX);
       if (st.showFront) frontMark(st);

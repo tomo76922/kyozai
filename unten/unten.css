@@ -311,3 +311,13 @@ body.is-playing .home-btn { display: none; }
   .ctl { width: 112px; height: 112px; }
   .meter { width: 170px; }
 }
+
+/* ---------- バス：しんごう ---------- */
+.next.is-sig .next-name { color: #c9463d; }
+.result-list li.is-sig { background: #f7f5f0; font-size: clamp(17px, 2vw, 22px); padding: 4px 16px; }
+.sig-ico {
+  display: inline-block; vertical-align: middle;
+  width: 1.9em; height: 0.8em; margin-right: 8px;
+  border-radius: 0.4em; background: #4a4744;
+  background-image: radial-gradient(circle at 18% 50%, #3fcf8e 0 0.22em, transparent 0.24em), radial-gradient(circle at 50% 50%, #8a7a5a 0 0.22em, transparent 0.24em), radial-gradient(circle at 82% 50%, #ff5a4a 0 0.22em, transparent 0.24em);
+}

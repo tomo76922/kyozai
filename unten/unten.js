@@ -1,5 +1,6 @@
 // うんてんし：でんしゃを うんてんして、駅の きまった ところに とめる ゲーム
-// ・えらぶ：のりもの（でんしゃ／バス）→ でんしゃ → コースと むずかしさ
+// ・えらぶ：のりもの（でんしゃ／バス）→ でんしゃ・バス → コースと むずかしさ
+// ・バスは とちゅうに しんごうが ある。あかなら おうだん ほどうの まえで とまり、あおに なったら すすむ
 // ・やさしい：じどうで 走る。「とまる」を おすと、そこから ゆっくり とまる
 // ・ふつう：じどうで 走る。「ブレーキ」を おしている あいだだけ おそく なる。はなすと また 少し すすむ
 // ・むずかしい：「すすむ」と「ブレーキ」を じぶんで。スピード せいげんを こえると「スピードを おとしてね」
@@ -8,7 +9,7 @@
 (function () {
   'use strict';
 
-  var KU = window.KUser, TR = window.SugoTrains, RT = window.UntenRoutes, SND = window.UntenSound;
+  var KU = window.KUser, TR = window.SugoTrains, VB = window.UntenBuses, RT = window.UntenRoutes, SND = window.UntenSound;
   var store = (KU && KU.store) || window.kyozaiStore || window.localStorage;
   var SAVE = 'unten-v1';
   function $(id) { return document.getElementById(id); }
@@ -17,13 +18,16 @@
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   // ---------- せってい（ユーザーごと） ----------
-  var conf = { kind: 'train', train: 'tohoku', course: {}, diff: 'easy', sound: true };
+  var conf = { kind: 'train', train: 'tohoku', bus: 'machibus', course: {}, diff: 'easy', sound: true };
   try {
     var saved = JSON.parse(store.getItem(SAVE) || 'null');
     if (saved && typeof saved === 'object') Object.keys(conf).forEach(function (k) { if (saved[k] != null) conf[k] = saved[k]; });
   } catch (e) {}
   if (!TR || !TR.get(conf.train) || (TR.get(conf.train).id !== conf.train)) conf.train = 'tohoku';
   if (['easy', 'normal', 'hard'].indexOf(conf.diff) < 0) conf.diff = 'easy';
+  if (!VB.has(conf.bus)) conf.bus = 'machibus';
+  if (conf.kind !== 'bus') conf.kind = 'train';
+  if (!conf.course || typeof conf.course !== 'object') conf.course = {};
   function saveConf() { try { store.setItem(SAVE, JSON.stringify(conf)); } catch (e) {} }
 
   // ---------- 運転士（いまの ユーザーの どうぶつ） ----------
@@ -38,11 +42,29 @@
     return u && KU.COLORS[u.c] && !u.guest && !u.sensei ? KU.COLORS[u.c].fill : '#3d3a35';
   }
   function trainSvg(id, cls) { return TR.side(id, driverArt(), ringColor(), cls); }
+  function busSvg(id, cls) { return VB.side(id, driverArt(), ringColor(), cls); }
+  // いま えらんで いる のりもの・路線
+  function isBus() { return conf.kind === 'bus'; }
+  function veh() { return isBus() ? VB.get(conf.bus) : TR.get(conf.train); }
+  function vehSvg() { return isBus() ? busSvg(conf.bus) : trainSvg(conf.train); }
+  function curLineId() { return isBus() ? 'bus-' + conf.bus : RT.lineIdOf(conf.train); }
+  function curLine() { return isBus() ? RT.busLineOf(conf.bus) : RT.lineOf(conf.train); }
 
   // ---------- のりものの はやさ（m/びょう）と 長さ ----------
   // cruise：じどうで 走る はやさ／app：駅の ちかくの はやさ（やさしい）／max：いちばん はやい／mul：メーターの 数字の かけざん
   function paramsOf(t) {
     var k = t.kind, P;
+    if (VB.has(t.id)) {
+      // バス（こうそく バスは こうそくどうろで はやく 走れる）
+      var small = k === 'mini' || k === 'retro';
+      P = { bus: true, cruise: small ? 10 : 11, app: 4.5, max: k === 'highway' ? 27 : small ? 13 : 14, creep: 3, mul: 1, acc: 1.1, brake: 2.6,
+        hcruise: 22, len: function (km) { return clamp(km * 1000, 300, 1000); } };
+      P.easyDist = 10; P.okNear = 20; P.over = 8;
+      P.zoneOf = function (cr) { return (cr * cr - P.app * P.app) / (2 * 1.1) + P.easyDist + 25; };
+      P.zone = P.zoneOf(P.cruise);
+      P.easyA = P.app * P.app / (2 * P.easyDist);
+      return P;
+    }
     if (k === 'shin') P = { cruise: 30, app: 11, max: 36, creep: 6, mul: 2.5, acc: 1.3, brake: 2.8, len: function (km) { return clamp(700 + km * 10, 900, 1250); } };
     else if (k === 'tram') P = { cruise: 11, app: 5, max: 14, creep: 3, mul: 1, acc: 1.0, brake: 2.0, len: function (km) { return clamp(260 + km * 240, 320, 680); } };
     else if (k === 'sl') P = { cruise: 13, app: 6, max: 16, creep: 3.5, mul: 1, acc: 0.8, brake: 2.0, len: function (km) { return clamp(330 + km * 45, 380, 720); } };
@@ -51,7 +73,8 @@
     else P = { cruise: 19, app: 7, max: 23, creep: 4, mul: 1, acc: 1.0, brake: 2.2, len: function (km) { return clamp(330 + km * 45, 380, 760); } };
     P.easyDist = k === 'tram' ? 10 : 18;      // やさしい：とまるを おしてから とまるまでの きょり
     P.easyA = P.app * P.app / (2 * P.easyDist);
-    P.zone = (P.cruise * P.cruise - P.app * P.app) / (2 * 1.1) + P.easyDist + (k === 'tram' ? 25 : 50);   // 駅に ちかい ところ
+    P.zoneOf = function (cr) { return (cr * cr - P.app * P.app) / (2 * 1.1) + P.easyDist + (k === 'tram' ? 25 : 50); };
+    P.zone = P.zoneOf(P.cruise);   // 駅に ちかい ところ
     P.okNear = k === 'tram' ? 18 : 40;        // とまった ことに する はんい（とまる せんの てまえ）
     P.over = k === 'tram' ? 8 : 18;           // いきすぎ（これより さきは じどうで とまる）
     return P;
@@ -62,9 +85,10 @@
   // むずかしさ：ぴったり・いいね の はば（m）
   var JUDGE = { easy: [4, 10], normal: [2.5, 7], hard: [2, 6] };
   var POINT = { pitta: 100, iine: 70, oshii: 40 };
+  var SIG_POINT = { pitta: 50, iine: 35, oshii: 20 };   // しんごうで とまった とき
   var WORD = { pitta: 'ぴったり！', iine: 'いいね！', oshii: 'おしい！' };
   var DIFF_HELP = {
-    easy: 'じどうで はしるよ。えきが ちかく なったら「とまる」を おしてね',
+    easy: 'じどうで はしるよ。とまる ところが ちかく なったら「とまる」を おしてね',
     normal: 'じどうで はしるよ。「ブレーキ」を おして いる あいだ、おそく なるよ',
     hard: '「すすむ」と「ブレーキ」を じぶんで おそう。スピード せいげんに きを つけてね'
   };
@@ -131,29 +155,20 @@
   paintSound();
 
   // ---------- えらぶ がめん ----------
-  var steps = { kind: $('stepKind'), train: $('stepTrain'), course: $('stepCourse') };
+  var steps = { kind: $('stepKind'), train: $('stepTrain'), bus: $('stepBus'), course: $('stepCourse') };
   function showStep(name) {
     Object.keys(steps).forEach(function (k) { steps[k].hidden = k !== name; });
     $('pick').scrollTop = 0;
     if (name === 'course') paintCourse();
   }
   $('kindTrainPic').innerHTML = trainSvg('tohoku');
-  $('kindBusPic').innerHTML = busPreview();
-  $('kindBus').setAttribute('aria-disabled', 'true');
-  function busPreview() {
-    // バスは つぎの こうしんで（いまは かたちだけ）
-    return '<svg viewBox="0 0 200 100" aria-hidden="true"><rect x="10" y="22" width="180" height="56" rx="12" fill="#f7f3e8" stroke="#3d3a35" stroke-width="3"/>' +
-      '<rect x="10" y="58" width="180" height="8" fill="#4f9d5d"/><rect x="22" y="32" width="120" height="20" rx="4" fill="#cfe7f2" stroke="#3d3a35" stroke-width="2"/>' +
-      '<rect x="152" y="32" width="30" height="40" rx="4" fill="#cfe7f2" stroke="#3d3a35" stroke-width="2"/>' +
-      '<circle cx="50" cy="80" r="12" fill="#4a4744" stroke="#3d3a35" stroke-width="2"/><circle cx="154" cy="80" r="12" fill="#4a4744" stroke="#3d3a35" stroke-width="2"/></svg>';
-  }
+  $('kindBusPic').innerHTML = busSvg('machibus');
   document.querySelectorAll('.kind-card').forEach(function (b) {
     b.addEventListener('click', function () {
       SND.unlock(); unlockSpeech();
-      if (b.getAttribute('aria-disabled') === 'true') { SND.fx('press'); say('バスは もうすぐ あそべるよ'); return; }
       SND.fx('press');
-      conf.kind = b.getAttribute('data-kind'); saveConf();
-      showStep('train');
+      conf.kind = b.getAttribute('data-kind') === 'bus' ? 'bus' : 'train'; saveConf();
+      showStep(conf.kind);
     });
   });
   document.querySelectorAll('[data-back]').forEach(function (b) {
@@ -179,19 +194,35 @@
       showStep('course');
     });
   });
+  // バス
+  $('busCards').innerHTML = VB.LIST.map(function (t) {
+    return '<button type="button" class="card" data-bus="' + t.id + '" aria-pressed="' + (t.id === conf.bus) + '">' +
+      busSvg(t.id) + '<b>' + esc(t.name) + '</b></button>';
+  }).join('');
+  document.querySelectorAll('[data-bus]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      SND.unlock(); unlockSpeech();
+      conf.bus = b.getAttribute('data-bus'); saveConf();
+      SND.fx('busHorn');
+      say(VB.get(conf.bus).say);
+      document.querySelectorAll('[data-bus]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      showStep('course');
+    });
+  });
 
   function courseIdx() {
-    var lid = RT.lineIdOf(conf.train), L = RT.lineOf(conf.train);
+    var lid = curLineId(), L = curLine();
     var i = conf.course[lid] | 0;
     return i >= 0 && i < L.courses.length ? i : 0;
   }
   function paintCourse() {
-    var t = TR.get(conf.train), L = RT.lineOf(conf.train), lid = RT.lineIdOf(conf.train), cur = courseIdx();
-    $('chosenPic').innerHTML = trainSvg(t.id);
-    $('lineName').textContent = (t.kind === 'shin' ? t.name + '・' : '') + L.name;
+    var t = veh(), L = curLine(), lid = curLineId(), cur = courseIdx(), bus = isBus();
+    $('chosenPic').innerHTML = vehSvg();
+    $('lineName').textContent = (t.kind === 'shin' ? t.name + '・' : '') + L.name + (bus ? '（しんごうが あるよ）' : '');
+    $('courseBack').setAttribute('data-back', bus ? 'bus' : 'train');
     $('courseList').innerHTML = L.courses.map(function (c, i) {
       return '<button type="button" class="course" data-course="' + i + '" aria-pressed="' + (i === cur) + '">' +
-        '<span class="course-title">' + esc(RT.courseName(c)) + '<span class="n">（' + c.st.length + 'えき）</span></span>' +
+        '<span class="course-title">' + esc(RT.courseName(c)) + '<span class="n">（' + (bus ? 'バスてい ' + c.st.length + 'つ' : c.st.length + 'えき') + '）</span></span>' +
         '<span class="course-st">' + c.st.map(function (s, k) {
           return (k ? '<span class="ar" aria-hidden="true">→</span>' : '') + '<span class="st">' + esc(s.n) + '</span>';
         }).join('') + '</span></button>';
@@ -223,9 +254,10 @@
   var trainImg = null;
   var raf = 0, lastT = 0;
 
-  function makeImg(id) {
+  function makeImg(t) {
     var img = new Image();
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">' + TR.sideBody(id, driverArt(), ringColor()) + '</svg>';
+    var body = VB.has(t.id) ? VB.sideBody(t.id, driverArt(), ringColor()) : TR.sideBody(t.id, driverArt(), ringColor());
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">' + body + '</svg>';
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     return img;
   }
@@ -234,26 +266,28 @@
     var X = [0];
     for (var i = 0; i < course.km.length; i++) X.push(X[i] + Math.round(P.len(course.km[i])));
     var stations = course.st.map(function (s, k) { return { x: X[k], n: s.n, k: s.k }; });
-    var platBack = line.tram ? 24 : line.shin ? 110 : 80;
+    var platBack = line.bus ? 30 : line.tram ? 24 : line.shin ? 110 : 80;
     function inStation(x) {
       for (var k = 0; k < X.length; k++) if (x > X[k] - platBack && x < X[k] + 16) return true;
       return false;
     }
+    function segAt(x) {
+      for (var j = 0; j < X.length - 1; j++) if (x < X[j + 1]) return j;
+      return X.length - 2;
+    }
     function themeAt(x) {
-      if (line.tram) {
-        // LRT も 川を わたる ところ だけは 川
-        if (x < X[0] || x > X[X.length - 1]) return 'machi';
-      }
+      if (line.tram && (x < X[0] || x > X[X.length - 1])) return 'machi';
       for (var k = 0; k < X.length; k++) if (x > X[k] - platBack - 30 && x < X[k] + 30) return 'machi';
       if (x <= X[0]) return course.sc[0][0];
       if (x >= X[X.length - 1]) { var l = course.sc[course.sc.length - 1]; return l[l.length - 1]; }
-      for (var j = 0; j < course.sc.length; j++) {
-        if (x < X[j + 1]) {
-          var arr = course.sc[j], f = (x - X[j]) / (X[j + 1] - X[j]);
-          return arr[Math.min(arr.length - 1, Math.floor(f * arr.length))];
-        }
-      }
-      return 'ta';
+      var j = segAt(x), arr = course.sc[j], f = (x - X[j]) / (X[j + 1] - X[j]);
+      return arr[Math.min(arr.length - 1, Math.floor(f * arr.length))];
+    }
+    // こうそくどうろ（バス）：その あいだの 駅（バスてい）の ちかく いがい
+    function hwAt(x) {
+      if (!course.hw) return false;
+      var j = segAt(x);
+      return !!course.hw[j] && x > X[j] + 40 && x < X[j + 1] - 60;
     }
     // 川の ところ
     var kawa = [];
@@ -265,20 +299,37 @@
         kawa.push({ x0: c - w / 2, x1: c + w / 2 });
       });
     });
-    return { X: X, stations: stations, themeAt: themeAt, inStation: inStation, kawa: kawa };
+    // しんごう（バス）：その あいだを 等分した ところ。川の 上には おかない
+    var signals = [];
+    (course.sig || []).forEach(function (arr, j) {
+      arr.forEach(function (s, q) {
+        var x = Math.round(X[j] + (X[j + 1] - X[j]) * (q + 1) / (arr.length + 1));
+        kawa.forEach(function (r) { if (x > r.x0 - 12 && x < r.x1 + 12) x = Math.round(r.x0 - 14); });
+        signals.push({ x: x, seg: j, red: s === 'r', state: s === 'r' ? 'red' : 'green', walk: null, walkKid: q % 2 === 0 });
+      });
+    });
+    // とまる ところ（じゅんばん）：あかしんごうと 駅（バスてい）
+    var targets = [];
+    for (var s2 = 1; s2 < X.length; s2++) {
+      signals.forEach(function (g) { if (g.seg === s2 - 1 && g.red) targets.push({ x: g.x, sig: g }); });
+      targets.push({ x: X[s2], st: s2 });
+    }
+    return { X: X, stations: stations, themeAt: themeAt, inStation: inStation, kawa: kawa, hwAt: hwAt, segAt: segAt, signals: signals, targets: targets };
   }
 
   function startGame() {
-    var t = TR.get(conf.train), L = RT.lineOf(conf.train), course = L.courses[courseIdx()];
+    var t = veh(), L = curLine(), course = L.courses[courseIdx()];
+    var bus = isBus();
     var P = paramsOf(t);
-    var W = buildWorld(L, course, P);
-    var electric = !(t.kind === 'sl' || t.kind === 'dc' || t.kind === 'trolley' || t.battery);
-    if (t.battery) electric = false;
+    var line = { bus: bus, tram: !!L.tram, shin: t.kind === 'shin', mtn: L.mtn || 'far', electric: false };
+    line.electric = !bus && !(t.kind === 'sl' || t.kind === 'dc' || t.kind === 'trolley' || t.battery);
+    var W = buildWorld(line, course, P);
     G = {
       id: Date.now(),
-      t: t, L: L, course: course, P: P, W: W, diff: conf.diff,
-      line: { tram: !!L.tram, shin: t.kind === 'shin', mtn: L.mtn, electric: electric },
-      p: W.X[0], v: 0, seg: 0,       // seg：つぎに とまる 駅は seg+1
+      t: t, L: L, course: course, P: P, W: W, diff: conf.diff, bus: bus,
+      line: line,
+      p: W.X[0], v: 0, seg: 0,       // seg：さいごに 出た 駅（つぎに とまる 駅は seg+1）
+      ti: 0,                         // つぎの とまる ところ（W.targets）
       phase: 'dwell',                // run・stopping・dwell・end
       brake: false, go: false, easyBraking: false, forced: false,
       results: [], overSeg: false, overNow: false, stoppedFar: false,
@@ -286,17 +337,21 @@
     };
     // スピード せいげん（むずかしい）：ぜんたいの せいげんと、駅の ちかくの せいげん（メーターの 数字）
     G.limGen = round5(kmh(P.cruise, P) * 1.12);
-    G.limSt = round5(kmh(P.app, P) * 1.7);
+    G.limHw = P.hcruise ? round5(kmh(P.hcruise, P) * 1.12) : G.limGen;
+    G.limSt = round5(kmh(P.app, P) * (bus ? 2.4 : 1.7));
     G.limits = [];
     if (G.diff === 'hard') {
-      for (var i = 1; i < W.X.length; i++) G.limits.push({ x0: W.X[i] - P.zone * 0.75, x1: W.X[i] + 20, v: G.limSt });
+      for (var i = 1; i < W.X.length; i++) {
+        var hw = course.hw && course.hw[i - 1];
+        G.limits.push({ x0: W.X[i] - P.zoneOf(hw ? P.hcruise : P.cruise) * 0.75, x1: W.X[i] + 20, v: G.limSt });
+      }
     }
-    trainImg = makeImg(t.id);
+    trainImg = makeImg(t);
     $('pick').hidden = true;
     $('play').hidden = false;
     $('result').hidden = true;
     $('quitBtn').hidden = false;
-    $('title').textContent = t.kind === 'shin' ? t.name : t.name;
+    $('title').textContent = t.name;
     document.body.classList.add('is-playing');
     if (!scene) scene = UntenScene.create(cv);
     scene.resize();
@@ -343,13 +398,11 @@
     for (var k = 0; k < X.length; k++) {
       var el = $('rs' + k);
       if (!el) continue;
-      var done = k <= G.seg && !(k === G.seg + 1);
       el.className = 'rs' + (k === G.seg + 1 && G.phase !== 'end' ? ' now' : k <= G.seg ? ' done' : '');
       if (k) {
         var f = k <= G.seg ? 1 : k === G.seg + 1 ? clamp((G.p - X[k - 1]) / (X[k] - X[k - 1]), 0, 1) : 0;
         $('gap' + k).style.width = (f * 100).toFixed(1) + '%';
       }
-      void done;
     }
   }
 
@@ -364,7 +417,7 @@
     if (!G) return;
     var running = G.phase === 'run';
     if (G.diff === 'easy') {
-      var ready = running && G.near && !G.easyBraking && G.v <= G.P.app + 0.5;
+      var ready = running && G.near && !G.easyBraking && !G.forced && G.v <= G.P.app + 0.5;
       brakeCtl.disabled = !ready;
       brakeCtl.classList.toggle('is-ready', ready);
     } else {
@@ -452,34 +505,43 @@
     render();
   }
 
-  function stopX() { return G.W.X[G.seg + 1]; }
+  function tgt() { return G.W.targets[G.ti]; }
+  function stopX() { var t = tgt(); return t ? t.x : null; }
+  function hwNow() { return !!(G.course.hw && G.course.hw[G.W.segAt(G.p + 1)]); }
+  function cruiseNow() { return hwNow() ? G.P.hcruise : G.P.cruise; }
 
   function step(dt) {
     var P = G.P;
     G.time += dt;
+    // おうだん ほどうを わたる ひと
+    G.W.signals.forEach(function (g) {
+      if (g.walk != null) { g.walk += dt / 3; if (g.walk > 1) g.walk = null; }
+    });
     if (G.phase === 'run') {
-      var sx = stopX(), dist = sx - G.p;
+      var T = tgt(), sx = T.x, dist = sx - G.p, sig = !!T.sig;
+      var cr = cruiseNow(), zone = P.zoneOf(Math.max(cr, Math.min(P.max, G.v)));
       var wasNear = G.near;
-      G.near = dist < P.zone;
+      G.near = dist < zone;
       if (G.near && !wasNear) {
         SND.fx('near');
-        if (G.diff === 'easy') showMsg('えきが ちかいよ。あおい かんばんで「とまる」を おしてね', false, 3500);
-        else if (G.diff === 'normal') showMsg('えきが ちかいよ。ブレーキで とめよう', false, 3000);
-        else showMsg('えきが ちかいよ', false, 2200);
+        var what = sig ? 'しんごうが あかだよ' : G.bus ? 'バスていが ちかいよ' : 'えきが ちかいよ';
+        if (G.diff === 'easy') showMsg(what + '。あおい かんばんで「とまる」を おしてね', false, 3500);
+        else if (G.diff === 'normal') showMsg(what + '。ブレーキで とめよう', false, 3000);
+        else showMsg(what, false, 2200);
       }
-      var a = 0;
-      if (G.forced) a = -2.6;
+      var a = 0, over = sig ? 1.5 : P.over;
+      if (G.forced) a = sig ? -5 : -2.6;
       else if (G.diff === 'easy') {
         if (G.easyBraking) a = -P.easyA;
         else {
-          var target = G.near ? P.app : P.cruise;
+          var target = G.near ? P.app : cr;
           a = G.v < target ? Math.min(P.acc * 0.9, (target - G.v) * 2) : -Math.min(1.1, (G.v - target) * 2);
         }
       } else if (G.diff === 'normal') {
         if (G.brake) a = -P.brake;
         else {
-          var tg = dist < P.zone * 0.55 ? P.creep : P.cruise;
-          if (dist < -P.over) tg = 0;
+          var tg = dist < zone * 0.55 ? P.creep : cr;
+          if (dist < -over) tg = 0;
           a = G.v < tg ? Math.min(0.7, (tg - G.v) * 2) : -Math.min(0.6, (G.v - tg) * 2);
         }
       } else {
@@ -491,28 +553,31 @@
       G.p += G.v * dt;
       dist = sx - G.p;
 
-      // いきすぎた ときは じどうで とまる
-      if (!G.forced && dist < -P.over && G.v > 0) { G.forced = true; G.brake = false; G.go = false; showMsg('いきすぎちゃった。とまるよ', false, 2500); }
+      // いきすぎた ときは じどうで とまる（あかしんごうは おうだん ほどうに はいる まえに）
+      if (!G.forced && dist < -over && G.v > 0) {
+        G.forced = true; G.brake = false; G.go = false; G.easyBraking = false;
+        showMsg(sig ? 'あかしんごう だよ。とまるよ' : 'いきすぎちゃった。とまるよ', false, 2500);
+      }
 
       // スピード せいげん（むずかしい）
       if (G.diff === 'hard') {
-        var lim = limitAt(G.p), over = kmh(G.v, P) > lim + 2;
-        if (over && !G.overNow) { G.overNow = true; G.overSeg = true; SND.fx('warn'); showMsg('スピードを おとしてね', true, 0, 'over'); }
-        if (!over && G.overNow) { G.overNow = false; if (G.msgKind === 'over') hideMsg(); }
+        var lim = limitAt(G.p), isOver = kmh(G.v, P) > lim + 2;
+        if (isOver && !G.overNow) { G.overNow = true; G.overSeg = true; SND.fx('warn'); showMsg('スピードを おとしてね', true, 0, 'over'); }
+        if (!isOver && G.overNow) { G.overNow = false; if (G.msgKind === 'over') hideMsg(); }
       }
 
       // とまった？
       if (G.v > 1) G.moved = true;
       if (G.v <= 0 && G.moved) {
-        if (G.forced || G.easyBraking || dist < P.okNear) arrive(dist);
+        if (G.forced || G.easyBraking || dist < (sig ? P.okNear : P.okNear)) arrive(dist);
         else if (!G.stoppedFar) {
           G.stoppedFar = true;
           showMsg('もう すこし さきだよ。' + (G.diff === 'hard' ? '「すすむ」を おしてね' : 'ブレーキを はなしてね'), false, 0, 'far');
         }
       } else if (G.stoppedFar && G.v > 0.5) { G.stoppedFar = false; if (G.msgKind === 'far') hideMsg(); }
 
-      // レールの つなぎめの 音（25m ごと）
-      if (G.p >= G.nextJoint) {
+      // レールの つなぎめの 音（25m ごと。バスは なし）
+      if (!G.bus && G.p >= G.nextJoint) {
         var spd = G.v / P.max;
         if (G.t.kind === 'sl') SND.fx('chuff', 0.5 + spd);
         if (!G.line.tram || G.p % 50 < 25) SND.fx('joint', 0.4 + spd * 0.8);
@@ -521,11 +586,12 @@
       paintCtl();
     }
     var brk = (G.brake || G.easyBraking || G.forced) ? 1 : 0;
-    SND.run(G.phase === 'run' ? G.v / G.P.max : 0, brk, G.t.kind === 'dc' ? 'dc' : G.t.kind === 'sl' ? 'sl' : G.line.shin ? 'shin' : 'emu');
+    SND.run(G.phase === 'run' ? G.v / G.P.max : 0, brk,
+      G.bus ? 'bus' : G.t.kind === 'dc' ? 'dc' : G.t.kind === 'sl' ? 'sl' : G.line.shin ? 'shin' : 'emu');
   }
   function limitAt(x) {
     for (var i = 0; i < G.limits.length; i++) if (x >= G.limits[i].x0 && x <= G.limits[i].x1) return G.limits[i].v;
-    return G.limGen;
+    return G.W.hwAt(x) ? G.limHw : G.limGen;
   }
 
   // ---------- 画面 ----------
@@ -537,9 +603,10 @@
     scene.draw({
       p: G.p, v: G.v, t: G.time,
       stations: G.W.stations, themeAt: G.W.themeAt, inStation: G.W.inStation, kawa: G.W.kawa,
+      hwAt: G.W.hwAt, signals: G.W.signals,
       line: G.line, img: trainImg,
       stopX: showStop ? sx : null,
-      mark: G.phase === 'run' && G.diff === 'easy' && !G.easyBraking ? sx - P.easyDist : null,
+      mark: G.phase === 'run' && G.diff === 'easy' && !G.easyBraking && !G.forced ? sx - P.easyDist : null,
       limits: G.diff === 'hard' ? G.limits : null,
       showFront: showStop && sx - G.p < 120
     });
@@ -560,47 +627,76 @@
     }
     meterEl.classList.toggle('is-over', !!G.overNow);
     meterArc.setAttribute('stroke', G.overNow ? '#e0524a' : '#6fb27a');
-    // つぎの 駅
+    // つぎの 駅（あかしんごうの ときは しんごう）
     var nb = $('nextBox');
     if (sx != null) {
-      var dist = sx - G.p, X = G.W.X;
-      $('nextName').textContent = G.course.st[G.seg + 1].n;
+      var T = tgt(), dist = sx - G.p, X = G.W.X;
+      $('nextName').textContent = T.sig ? 'あかしんごう' : G.course.st[G.seg + 1].n;
+      nb.classList.toggle('is-sig', !!T.sig);
       var dd = Math.abs(dist);
       var txt = G.phase !== 'run' ? 'とまって いるよ'
         : dist >= 0 ? 'あと ' + (dd >= 100 ? Math.round(dd / 10) * 10 : Math.round(dd)) + ' メートル'
         : Math.round(dd) + ' メートル すぎたよ';
       $('nextDist').textContent = txt;
-      $('nextBar').style.width = (clamp((G.p - X[G.seg]) / (sx - X[G.seg]), 0, 1) * 100).toFixed(1) + '%';
+      var from = G.ti > 0 && G.W.targets[G.ti - 1].x > X[G.seg] ? G.W.targets[G.ti - 1].x : X[G.seg];
+      $('nextBar').style.width = (clamp((G.p - from) / (sx - from), 0, 1) * 100).toFixed(1) + '%';
       nb.classList.toggle('is-near', G.near && G.phase === 'run');
       nb.hidden = false;
     } else nb.hidden = true;
     updateRoute();
   }
 
-  // ---------- 駅に ついた ----------
+  // ---------- とまった ----------
   function arrive(dist) {
-    var g0 = G;
+    var g0 = G, T = tgt();
     G.phase = 'stopping';
     G.v = 0; G.brake = false; G.go = false; G.easyBraking = false;
     var err = Math.abs(dist), J = JUDGE[G.diff];
     var grade = err <= J[0] ? 'pitta' : err <= J[1] ? 'iine' : 'oshii';
-    var shown = Math.round(err * 10) / 10;
-    var sub = grade === 'pitta' ? 'とまる せんに ぴったり！'
-      : dist > 0 ? 'とまる せんの ' + (shown < 10 ? shown : Math.round(err)) + ' メートル てまえ'
-      : 'とまる せんを ' + (shown < 10 ? shown : Math.round(err)) + ' メートル すぎたよ';
-    var pts = POINT[grade];
-    var bonus = G.diff === 'hard' && !G.overSeg ? 20 : 0;
-    G.results.push({ n: G.course.st[G.seg + 1].n, grade: grade, pts: pts, bonus: bonus, err: err });
+    var shown = Math.round(err * 10) / 10, num = shown < 10 ? shown : Math.round(err);
+    var line = T.sig ? 'とまる せん' : 'とまる せん';
+    var sub = grade === 'pitta' ? (T.sig ? 'おうだん ほどうの まえで ぴったり！' : 'とまる せんに ぴったり！')
+      : dist > 0 ? line + 'の ' + num + ' メートル てまえ'
+      : line + 'を ' + num + ' メートル すぎたよ';
+    G.ti++;
     hideMsg();
     paintCtl();
-    showJudge(grade, sub + (bonus ? '（スピードを まもれた ＋20）' : ''));
     SND.fx(grade);
     SND.quiet();
-    G.forced = false; G.stoppedFar = false; G.moved = false; G.overNow = false; G.overSeg = false; G.near = false;
+    G.forced = false; G.stoppedFar = false; G.moved = false; G.overNow = false; G.near = false;
+    if (T.sig) {
+      G.results.push({ n: 'しんごう', sig: true, grade: grade, pts: SIG_POINT[grade], bonus: 0, err: err });
+      showJudge(grade, sub);
+      sigWait(g0, T.sig);
+      return;
+    }
+    var bonus = G.diff === 'hard' && !G.overSeg ? 20 : 0;
+    G.overSeg = false;
+    G.results.push({ n: G.course.st[G.seg + 1].n, grade: grade, pts: POINT[grade], bonus: bonus, err: err });
+    showJudge(grade, sub + (bonus ? '（スピードを まもれた ＋20）' : ''));
     dwell(g0);
   }
 
   function alive(g) { return G === g; }
+
+  // あかしんごう：ひとが わたって、あおに なったら しゅっぱつ
+  function sigWait(g, s) {
+    wait(1500).then(function () {
+      if (!alive(g)) return;
+      hideJudge();
+      s.walk = 0;
+      showMsg('ひとが わたって いるよ。まってね', false, 2600);
+      return wait(3200);
+    }).then(function () {
+      if (!alive(g)) return;
+      s.state = 'green';
+      SND.fx('sigGreen');
+      showMsg(g.diff === 'hard' ? 'あおに なったよ。「すすむ」を おしてね' : 'あおに なったよ。しゅっぱつ！', false, g.diff === 'hard' ? 0 : 2200, g.diff === 'hard' ? 'start' : '');
+      g.phase = 'run';
+      paintCtl();
+      return say('あおに なったよ');
+    });
+  }
 
   // 駅で：ドアが ひらく →「〇〇です」→ すこし まって しゅっぱつ（さいごの 駅なら おわり）
   function dwell(g) {
@@ -614,7 +710,7 @@
       return wait(600);
     }).then(function () {
       if (!alive(g)) return;
-      SND.fx('doorOpen');
+      SND.fx(g.bus ? 'busDoor' : 'doorOpen');
       showMsg('ドアが ひらきます', false, 1800);
       return wait(1700);
     }).then(function () {
@@ -631,7 +727,8 @@
     });
   }
 
-  // しゅっぱつ：発車ベル → ドアが しまる →「つぎは 〇〇」
+  // しゅっぱつ：（でんしゃ）発車ベル → ドアが しまる →「つぎは 〇〇」
+  //             （バス）ドアが しまる → ウインカー →「つぎは 〇〇」→ ピンポン「つぎ とまります」
   function depart(g, first) {
     g.phase = 'dwell';
     paintCtl();
@@ -640,6 +737,32 @@
     var p = first
       ? (showMsg(here + ' から しゅっぱつ！', false, 2600), say(here + 'から しゅっぱつ します')).then(function () { return wait(300); })
       : Promise.resolve();
+    if (g.bus) {
+      p.then(function () {
+        if (!alive(g)) return;
+        SND.fx('busDoor');
+        showMsg('ドアが しまります', false, 1800);
+        return wait(1900);
+      }).then(function () {
+        if (!alive(g)) return;
+        SND.fx('winker');
+        showMsg('はっしゃ します', false, 1800);
+        return wait(1700);
+      }).then(function () {
+        if (!alive(g)) return;
+        startRun(g);
+        return say('つぎは ' + next + 'です');
+      }).then(function () {
+        return wait(2500);
+      }).then(function () {
+        // おきゃくさんが ボタンを おした
+        if (!alive(g) || g.seg + 1 >= g.W.X.length || g.course.st[g.seg + 1].n !== next || g.phase === 'dwell') return;
+        SND.fx('chime');
+        if (!g.near && msgEl.hidden) showMsg('つぎ とまります', false, 2600);
+        return wait(900).then(function () { if (alive(g)) return say('つぎ とまります'); });
+      });
+      return;
+    }
     p.then(function () {
       if (!alive(g)) return;
       showMsg('しゅっぱつ します', false, 2600);
@@ -654,13 +777,16 @@
       if (!alive(g)) return;
       if (k === 'sl') SND.fx('poppo');
       else if (k === 'tram') SND.fx('chin');
-      g.phase = 'run';
-      g.nextJoint = g.p + 6;
-      if (g.diff === 'hard') showMsg('「すすむ」を おして しゅっぱつ！', false, 0, 'start');
-      else hideMsg();
-      paintCtl();
+      startRun(g);
       return say('つぎは ' + next);
     });
+  }
+  function startRun(g) {
+    g.phase = 'run';
+    g.nextJoint = g.p + 6;
+    if (g.diff === 'hard') showMsg('「すすむ」を おして しゅっぱつ！', false, 0, 'start');
+    else hideMsg();
+    paintCtl();
   }
 
   // ---------- おわり ----------
@@ -672,7 +798,8 @@
     var total = 0;
     $('resultList').innerHTML = g.results.map(function (r) {
       total += r.pts + r.bonus;
-      return '<li><span class="rn">' + esc(r.n) + '</span><span class="rg g-' + r.grade + '">' + WORD[r.grade] + '</span>' +
+      return '<li' + (r.sig ? ' class="is-sig"' : '') + '><span class="rn">' + (r.sig ? '<span class="sig-ico" aria-hidden="true"></span>' : '') + esc(r.n) + '</span>' +
+        '<span class="rg g-' + r.grade + '">' + WORD[r.grade] + '</span>' +
         '<span class="rp">' + r.pts + '<span class="bonus">' + (r.bonus ? ' ＋' + r.bonus : '') + '</span></span></li>';
     }).join('');
     var dl = { easy: 'やさしい', normal: 'ふつう', hard: 'むずかしい' }[g.diff];

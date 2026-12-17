@@ -99,5 +99,51 @@
   // コースの 名前（はじめ → おわり）
   function courseName(c) { return c.st[0].n + ' → ' + c.st[c.st.length - 1].n; }
 
-  global.UntenRoutes = { LINES: LINES, lineOf: lineOf, lineIdOf: lineIdOf, courseName: courseName };
+
+  // ---------- バス（宇都宮の まちを もとに した オリジナルの コース） ----------
+  // ・バスていの 名前は わかりやすい「〇〇まえ」。実際の バスていでは ない
+  // ・km：バスていの あいだの 長さ（ゲームの 長さを きめる）
+  // ・sig：その あいだの しんごう（r：あか／g：あお）。いつも 同じ（ランキングで くらべられる ように）
+  // ・hw：こうそくどうろ を 走る あいだ（しんごう なし・はやい）
+  function B(n) { return { n: n, k: '' }; }
+  var BUS_LINES = {
+    machibus: {
+      name: 'まちの バス',
+      courses: [
+        { st: [B('えきまえ'), B('しやくしょまえ'), B('こうえんまえ'), B('がっこうまえ')],
+          km: [0.45, 0.42, 0.5], sc: [['machi'], ['machi', 'kawa', 'machi'], ['machi', 'ta']], sig: [['r'], ['g'], ['r']] },
+        { st: [B('えきまえ'), B('びょういんまえ'), B('としょかんまえ'), B('どうぶつえんまえ'), B('タワーまえ')],
+          km: [0.4, 0.45, 0.5, 0.45], sc: [['machi'], ['machi'], ['machi', 'ta'], ['mori', 'machi']], sig: [['g'], ['r'], ['r'], ['g']] }
+      ]
+    },
+    community: {
+      name: 'コミュニティ バス',
+      courses: [
+        { st: [B('しやくしょまえ'), B('こうみんかんまえ'), B('スーパーまえ'), B('ほいくえんまえ')],
+          km: [0.35, 0.38, 0.35], sc: [['machi'], ['machi'], ['machi', 'ta', 'machi']], sig: [['r'], ['r'], ['g']] },
+        { st: [B('ゆうびんきょくまえ'), B('じんじゃまえ'), B('おまつり ひろばまえ')],
+          km: [0.5, 0.45], sc: [['machi', 'kawa', 'machi'], ['mori', 'machi']], sig: [['g', 'r'], ['r']] }
+      ]
+    },
+    kosoku: {
+      name: 'こうそく バス',
+      courses: [
+        { st: [B('バスターミナルまえ'), B('インターまえ'), B('サービスエリアまえ'), B('おんせんまえ')],
+          km: [0.5, 0.95, 0.9], sc: [['machi'], ['ta', 'kawa', 'ta'], ['mori', 'yama', 'machi']], sig: [['r'], [], []], hw: [false, true, true] },
+        { st: [B('バスターミナルまえ'), B('インターまえ'), B('ゆうえんちまえ')],
+          km: [0.5, 1.0], sc: [['machi'], ['ta', 'mori', 'ta']], sig: [['g', 'r'], []], hw: [false, true] }
+      ]
+    },
+    retro: {
+      name: 'ボンネット バス（かんこう）',
+      courses: [
+        { st: [B('えきまえ'), B('ぎょうざ ひろばまえ'), B('タワーまえ'), B('いしの くらまえ')],
+          km: [0.4, 0.45, 0.55], sc: [['machi'], ['machi', 'mori'], ['ta', 'mori', 'yama']], sig: [['g'], ['r'], ['r']] }
+      ]
+    }
+  };
+  function busLineOf(busId) { return BUS_LINES[busId] || BUS_LINES.machibus; }
+
+  global.UntenRoutes = { LINES: LINES, lineOf: lineOf, lineIdOf: lineIdOf, courseName: courseName,
+    BUS_LINES: BUS_LINES, busLineOf: busLineOf };
 })(window);

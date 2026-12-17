@@ -48,7 +48,6 @@
         <button type="button" class="kind-card" data-kind="bus" id="kindBus">
           <span class="kind-pic" id="kindBusPic"></span>
           <b>バス</b>
-          <span class="kind-soon" id="busSoon">もうすぐ あそべるよ</span>
         </button>
       </div>
     </section>
@@ -67,10 +66,22 @@
       <div class="cards" id="shinCards"></div>
     </section>
 
+    <!-- 2. バス -->
+    <section class="step" id="stepBus" hidden aria-labelledby="hBus">
+      <div class="step-top">
+        <button type="button" class="btn back-btn" data-back="kind">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6 9 12l6 6"/></svg>
+          <span>もどる</span>
+        </button>
+        <h2 class="step-h" id="hBus">どの バスに する？</h2>
+      </div>
+      <div class="cards" id="busCards"></div>
+    </section>
+
     <!-- 3. コースと むずかしさ -->
     <section class="step" id="stepCourse" hidden aria-labelledby="hCourse">
       <div class="step-top">
-        <button type="button" class="btn back-btn" data-back="train">
+        <button type="button" class="btn back-btn" data-back="train" id="courseBack">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6 9 12l6 6"/></svg>
           <span>もどる</span>
         </button>
@@ -160,6 +171,7 @@
   </div>
 
   <script src="../sugoroku/trains.js"></script>
+  <script src="./buses.js"></script>
   <script src="./routes.js"></script>
   <script src="./sound.js"></script>
   <script src="./scene.js"></script>
