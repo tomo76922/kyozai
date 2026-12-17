@@ -1,0 +1,186 @@
+/* ごほうびの たからばこ と カード（shared/takara.js） */
+
+/* ---------- カード ---------- */
+.tk-card {
+  position: relative;
+  box-sizing: border-box;
+  padding: 0.55em;
+  border-radius: 1.1em;
+  color: #3a2f25;
+  font-family: inherit;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 0.5em 1.4em rgba(40, 25, 10, 0.35), inset 0 0 0 0.12em rgba(255, 255, 255, 0.55);
+  background: linear-gradient(140deg, #d8efc6, #9fd08a 45%, #e6f5d9 70%, #8cc477);
+}
+.tk-card.r2 { background: linear-gradient(140deg, #f7f9fc, #b9c4d2 30%, #eef2f7 52%, #8f9cad 78%, #e9eef4); }
+.tk-card.r3 { background: linear-gradient(140deg, #fff6c4, #e9b52c 28%, #fff1b0 48%, #b98516 72%, #ffe38a); }
+.tk-card.r4 {
+  background: linear-gradient(115deg, #ff7b9c, #ffb86b, #ffe66b, #7ee08a, #6bc8ff, #a58bff, #ff7bd5, #ff7b9c);
+  background-size: 300% 300%;
+  animation: tk-rainbow 4s linear infinite;
+}
+@keyframes tk-rainbow { from { background-position: 0% 50%; } to { background-position: 300% 50%; } }
+
+.tk-in {
+  position: relative;
+  border-radius: 0.75em;
+  padding: 0.5em 0.6em 0.65em;
+  background: linear-gradient(180deg, #fffdf6, #fbf4e2);
+  box-shadow: inset 0 0.08em 0.25em rgba(80, 50, 20, 0.25);
+}
+.tk-top { display: flex; align-items: center; justify-content: space-between; gap: 0.4em; margin: 0 0.1em 0.35em; }
+.tk-name { font-size: 1.45em; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; }
+.tk-stars { font-size: 1.05em; letter-spacing: -0.05em; white-space: nowrap; }
+.tk-stars .on { color: #f2b21c; text-shadow: 0 0.05em 0 #a86f0c, 0 0 0.3em rgba(255, 210, 80, 0.8); }
+.tk-stars .off { color: #e4dccb; }
+.tk-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.55em;
+  line-height: 0;
+  box-shadow: 0 0 0 0.12em rgba(120, 90, 40, 0.35), 0 0.15em 0.35em rgba(60, 40, 15, 0.3);
+}
+.tk-art-svg { display: block; width: 100%; height: auto; }
+.r3 .tk-art { box-shadow: 0 0 0 0.16em #d9a227, 0 0.15em 0.4em rgba(120, 80, 10, 0.4); }
+.r4 .tk-art { box-shadow: 0 0 0 0.16em rgba(255, 255, 255, 0.9), 0 0 0.6em rgba(160, 120, 255, 0.6); }
+/* ★★★★：絵の 上を 光が ながれる */
+.tk-sheen { display: none; }
+.r4 .tk-sheen {
+  display: block;
+  position: absolute; inset: -20% -60%;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.0) 42%, rgba(255, 255, 255, 0.55) 49%, rgba(255, 240, 200, 0.35) 52%, rgba(255, 255, 255, 0) 58%, transparent 62%);
+  animation: tk-sheen 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes tk-sheen { 0% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
+.tk-tags { display: flex; align-items: center; gap: 0.5em; margin: 0.55em 0.1em 0.25em; }
+.tk-type { color: #fff; font-weight: 800; font-size: 0.92em; padding: 0.12em 0.7em; border-radius: 999px; box-shadow: inset 0 -0.12em 0 rgba(0, 0, 0, 0.15); }
+.tk-area { display: inline-flex; align-items: center; gap: 0.25em; font-weight: 700; font-size: 0.95em; color: #6a5a48; }
+.tk-pin { width: 0.75em; height: 1em; }
+.tk-desc { margin: 0.2em 0.15em 0; font-size: 1.05em; font-weight: 600; min-height: 4.05em; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* カードの うら */
+.tk-cback {
+  box-sizing: border-box;
+  aspect-ratio: 300 / 430;
+  border-radius: 1.1em;
+  padding: 0.55em;
+  background: linear-gradient(140deg, #fff3b0, #d9a227 40%, #fff1b0 60%, #b98516);
+  box-shadow: 0 0.5em 1.4em rgba(40, 25, 10, 0.35);
+}
+.tk-cback svg {
+  display: block; width: 100%; height: 100%;
+  border-radius: 0.75em;
+  background: radial-gradient(circle at 50% 45%, #3f5fb8, #233a7c 60%, #16264f);
+}
+
+/* ---------- たからばこの 画面 ---------- */
+.tk-ov {
+  position: fixed; inset: 0; z-index: 9000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 55%, rgba(60, 40, 90, 0.82), rgba(15, 10, 30, 0.92));
+  overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+  --ray: rgba(255, 246, 210, 0.75);
+  animation: tk-fade 0.35s ease-out;
+}
+.tk-ov.r2 { --ray: rgba(170, 220, 255, 0.8); }
+.tk-ov.r3 { --ray: rgba(255, 210, 90, 0.9); }
+@keyframes tk-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.tk-say { transition: opacity 0.3s ease; position: absolute; top: 4vh; left: 0; right: 0; margin: 0; text-align: center; color: #fff; font-size: clamp(22px, 3.6vw, 34px); line-height: 1.45; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); z-index: 3; }
+
+.tk-box {
+  position: relative; z-index: 2;
+  width: min(62vw, 46vh, 420px);
+  padding: 0; border: 0; background: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.6s ease, opacity 0.6s ease;
+}
+.tk-box:focus { outline: none; }
+.tk-chest { display: block; width: 100%; height: auto; overflow: visible; }
+.is-wait .tk-box { animation: tk-bob 1.6s ease-in-out infinite; }
+@keyframes tk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+.is-shake .tk-box { animation: tk-shake 0.8s linear; }
+@keyframes tk-shake {
+  0%, 100% { transform: rotate(0); }
+  10% { transform: rotate(-7deg) translateX(-6px); } 22% { transform: rotate(6deg) translateX(6px); }
+  34% { transform: rotate(-6deg) translateX(-5px) translateY(-4px); } 46% { transform: rotate(7deg) translateX(6px); }
+  58% { transform: rotate(-5deg) translateY(-6px); } 70% { transform: rotate(5deg); }
+  82% { transform: rotate(-3deg) translateY(-3px); } 92% { transform: rotate(2deg); }
+}
+.tk-lid { transform-box: fill-box; transform-origin: 0% 100%; transition: transform 0.55s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.is-shake .tk-lid { animation: tk-lid 0.2s linear infinite; }
+@keyframes tk-lid { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px) rotate(-1.5deg); } }
+.is-open .tk-lid { transform: translate(-8px, -62px) rotate(-30deg); }
+.tk-glow { opacity: 0; transition: opacity 0.4s ease; }
+.is-open .tk-glow { opacity: 1; }
+.is-card .tk-box { transform: translateY(28vh) scale(0.8); opacity: 0; }
+
+/* ひかりの すじ */
+.tk-rays {
+  position: absolute; left: 50%; top: 52%;
+  width: 180vmax; height: 180vmax; margin: -90vmax 0 0 -90vmax;
+  background: repeating-conic-gradient(from 0deg, var(--ray) 0deg 7deg, transparent 7deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 0%, rgba(0, 0, 0, 0.6) 25%, transparent 55%);
+  mask: radial-gradient(circle, #000 0%, rgba(0, 0, 0, 0.6) 25%, transparent 55%);
+  opacity: 0; transform: scale(0.3);
+  transition: opacity 0.5s ease, transform 0.8s ease;
+  z-index: 1; pointer-events: none;
+}
+.r4 .tk-rays { background: repeating-conic-gradient(from 0deg, #ff8aa8 0deg 6deg, transparent 6deg 15deg, #ffd56b 15deg 21deg, transparent 21deg 30deg, #7fe0a0 30deg 36deg, transparent 36deg 45deg, #7cc8ff 45deg 51deg, transparent 51deg 60deg, #b79bff 60deg 66deg, transparent 66deg 75deg); }
+.is-open .tk-rays { opacity: 1; transform: scale(1); animation: tk-spin 14s linear infinite; }
+@keyframes tk-spin { to { rotate: 360deg; } }
+.tk-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
+.r4.is-card .tk-flash, .r3.is-card .tk-flash { animation: tk-flash 0.7s ease-out; }
+@keyframes tk-flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+
+/* カードが くるっと まわって 出る */
+.tk-stage { position: absolute; left: 50%; top: 50%; z-index: 3; perspective: 1400px; visibility: hidden; transform: translate(-50%, -46%); }
+.tk-flip { position: relative; transform-style: preserve-3d; }
+.tk-face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.tk-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+.tk-back .tk-cback { height: 100%; aspect-ratio: auto; }
+.is-card .tk-stage { visibility: visible; }
+.is-card .tk-flip { animation: tk-out 1.4s cubic-bezier(0.2, 0.7, 0.25, 1) both; }
+@keyframes tk-out {
+  0% { transform: translateY(22vh) scale(0.12) rotateY(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translateY(0) scale(1) rotateY(1080deg); opacity: 1; }
+}
+.is-done .tk-stage { cursor: pointer; }
+
+.tk-rare {
+  position: absolute; z-index: 5; left: 0; right: 0; top: 2.5vh; margin: 0; text-align: center;
+  font-size: clamp(36px, 6vw, 62px); font-weight: 900; letter-spacing: 0.06em;
+  color: #fff4b8;
+  text-shadow: 2px 2px 0 #a8700c, -2px 2px 0 #a8700c, 2px -2px 0 #a8700c, -2px -2px 0 #a8700c, 0 5px 0 #7a4f06, 0 0 26px rgba(255, 210, 80, 0.95);
+  opacity: 0; transform: scale(0.3) rotate(-6deg); pointer-events: none;
+}
+.r4 .tk-rare { color: #ffffff; text-shadow: 2px 2px 0 #b04a9a, -2px 2px 0 #b04a9a, 2px -2px 0 #b04a9a, -2px -2px 0 #b04a9a, 0 5px 0 #6e2a7c, 0 0 26px rgba(255, 150, 230, 0.95), 0 0 50px rgba(120, 200, 255, 0.85); }
+.r3.is-card .tk-rare, .r4.is-card .tk-rare { animation: tk-rare 0.6s cubic-bezier(0.3, 1.8, 0.5, 1) 0.9s forwards; }
+/* レアの ときは 上の 文の かわりに「レア！」を 出す */
+.r3.is-card .tk-say, .r4.is-card .tk-say { opacity: 0; }
+@keyframes tk-rare { to { opacity: 1; transform: scale(1) rotate(-3deg); } }
+
+.tk-foot { position: absolute; left: 0; right: 0; bottom: 2.5vh; z-index: 5; text-align: center; opacity: 0; transform: translateY(20px); transition: opacity 0.4s ease, transform 0.4s ease; pointer-events: none; }
+.is-done .tk-foot { opacity: 1; transform: none; pointer-events: auto; }
+.tk-count { margin: 0 0 10px; color: #fff; font-size: clamp(22px, 3.2vw, 30px); font-weight: 800; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.tk-btns { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.tk-btn {
+  min-height: 64px; min-width: 180px; padding: 8px 26px;
+  font: inherit; font-size: 24px; font-weight: 800; color: #4a3412;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(180deg, #fff6d2, #f4cf6a);
+  box-shadow: 0 5px 0 #b98516, 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+.tk-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b98516, 0 4px 10px rgba(0, 0, 0, 0.35); }
+.tk-again { background: linear-gradient(180deg, #ffffff, #e5eef8); box-shadow: 0 5px 0 #9aabbf, 0 8px 18px rgba(0, 0, 0, 0.35); color: #2f4058; }
+.is-done .tk-rays { opacity: 0.55; }
+
+/* うごきを へらす 設定の とき */
+.is-calm .tk-rays, .is-calm .tk-box, .is-calm .tk-flip { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tk-card.r4, .r4 .tk-sheen { animation: none; }
+}
