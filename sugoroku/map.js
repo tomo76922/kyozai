@@ -437,7 +437,7 @@
     });
     return { start: S, goal: G, squares: squares, lines: lines, used: used, paths: paths };
   }
-  // しんかんせん マス：線路が 分かれた ところごとに、分かれた 先の「ふつう」の マスから 1つ えらぶ
+  // しんかんせん マス：線路が 分かれた ところごとに、右の 道と 左の 道に 1マスずつ、「ふつう」の マスから えらぶ
   // （ゲームを はじめる たびに かわる。ゴールに 近すぎる マスには しない）
   function addShin(board, rand) {
     rand = rand || Math.random;
@@ -447,21 +447,23 @@
     while (q.length) { var c = q.shift(); (back[c] || []).forEach(function (b) { if (toGoal[b] === undefined) { toGoal[b] = toGoal[c] + 1; q.push(b); } }); }
     var far = Math.max(6, Math.round((toGoal[board.start] || 20) * 0.3));
     var picked = [];
+    // 線路が 分かれる ところごとに、分かれた 道の それぞれに 1マスずつ（どちらを えらんでも しんかんせん マスが ある）
     Object.keys(sq).forEach(function (id) {
       var f = sq[id];
       if (f.next.length < 2) return;
-      var cand = [];
       f.next.forEach(function (n) {
-        var k = 0;
-        while (n && sq[n].kind !== 'station' && k < 12) {
-          if (sq[n].kind === 'normal' && toGoal[n] >= far) cand.push(n);
-          n = sq[n].next[0]; k++;
-        }
+        var all = [], k = 0;
+        while (n && sq[n] && sq[n].kind !== 'station' && k < 12) { all.push(n); n = sq[n].next[0]; k++; }
+        // できれば「ふつう」の マスで、ゴールに 近すぎない ところ。なければ 少しずつ ゆるめる
+        var cand = all.filter(function (x) { return sq[x].kind === 'normal' && toGoal[x] >= far; });
+        if (!cand.length) cand = all.filter(function (x) { return sq[x].kind === 'normal' && toGoal[x] >= 3; });
+        if (!cand.length) cand = all.filter(function (x) { return sq[x].kind === 'normal'; });
+        if (!cand.length) cand = all.filter(function (x) { return sq[x].kind !== 'shin'; });
+        if (!cand.length) return;
+        var c = cand[Math.floor(rand() * cand.length)];
+        sq[c].kind = 'shin';
+        picked.push(c);
       });
-      if (!cand.length) return;
-      var c = cand[Math.floor(rand() * cand.length)];
-      sq[c].kind = 'shin';
-      picked.push(c);
     });
     return picked;
   }

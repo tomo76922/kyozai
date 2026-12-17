@@ -22,10 +22,21 @@
         bgmGain = ctx.createGain();
         bgmGain.gain.value = 0;
         bgmGain.connect(ctx.destination);
+        // iPad の Safari では、読み上げの あとなどに "interrupted"・"suspended" に なって、そのまま とまる ことが ある
+        ctx.onstatechange = function () { if (bgmOn && ctx.state !== 'running') setTimeout(wake, 300); };
       }
-      if (ctx.state !== 'running' && ctx.resume) ctx.resume();
+      wake(true);
       return true;
     } catch (e) { return false; }
+  }
+  // とまって いたら うごかす（タップの 中でも、タップの そとでも よぶ。そとでは うまく いかない ことも あるので 何回も ためす）
+  var wakeAt = 0;
+  function wake(force) {
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed' || !ctx.resume) return;
+    var now = Date.now();
+    if (!force && now - wakeAt < 500) return;
+    wakeAt = now;
+    try { var pr = ctx.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
   }
   // iPad では、さいしょの 音を タップの 中で 鳴らしておく
   function unlock() {
@@ -192,9 +203,13 @@
       if (k % 2 === 1) { tone(t0 + (k * 2 + 1) * e, 1800, 0.008, 0.03, 'square', bgmGain); }
     }
   }
+  var AHEAD = 1.5;   // 何秒 さきまで 予約するか（3D で 画面の しごとが おもい ときも とぎれない ように 長め）
   function bgmTick() {
     if (!ctx) return;
-    while (nextBarAt < ctx.currentTime + 0.6) {
+    if (ctx.state !== 'running') { wake(); return; }
+    // おくれて しまった ときは、すぎた ぶんを とばして 今から ならす（音が 一度に かさならない ように）
+    if (nextBarAt < ctx.currentTime + 0.05) nextBarAt = ctx.currentTime + 0.1;
+    while (nextBarAt < ctx.currentTime + AHEAD) {
       scheduleBar(nextBarAt, bar);
       nextBarAt += 60 / BPM * 4;
       bar = (bar + 1) % MEL.length;
@@ -227,7 +242,10 @@
     unlock: unlock,
     fx: fx,
     bgm: bgm,
+    wake: function () { wake(true); },
     duck: function (on) { ducked = !!on; applyBgmGain(); },
-    setSound: function (on) { soundOn = !!on; }
+    setSound: function (on) { soundOn = !!on; },
+    // しらべる ため（いまの 音の ようす）
+    info: function () { return { state: ctx ? ctx.state : 'none', bgmOn: bgmOn, playing: !!bgmTimer, ducked: ducked, gain: bgmGain ? bgmGain.gain.value : 0, ahead: ctx ? nextBarAt - ctx.currentTime : 0 }; }
   };
 })(window);
