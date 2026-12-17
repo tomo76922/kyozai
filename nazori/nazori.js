@@ -498,6 +498,17 @@
     if (wset) renderWordBar();
   }
 
+  // おなじ 線を もどって 書く ところが あるか（b・h・m・n・r の 1画 など）
+  function hasBack(pts) {
+    for (var i = 2; i < pts.length; i++) {
+      var ax = pts[i - 1].x - pts[i - 2].x, ay = pts[i - 1].y - pts[i - 2].y;
+      var bx = pts[i].x - pts[i - 1].x, by = pts[i].y - pts[i - 1].y;
+      var la = Math.sqrt(ax * ax + ay * ay), lb = Math.sqrt(bx * bx + by * by);
+      if (la > 0 && lb > 0 && (ax * bx + ay * by) / (la * lb) < -0.99) return true;
+    }
+    return false;
+  }
+
   // 1画を 作る（d：線、np：番号の 位置）
   function makeStroke(dStr, np, num, dot, ptsIn) {
     var p = el('path', { d: dStr, 'stroke-width': guideWidth() });
@@ -516,7 +527,8 @@
     var t = el('text', { x: np[0], y: np[1] });
     t.textContent = String(num);
     g.appendChild(t);
-    var s = { el: p, len: len, pts: pts, mark: g, d: dStr, dot: !!dot, loop: !dot && isSmallLoop(len, pts) };
+    var s = { el: p, len: len, pts: pts, mark: g, d: dStr, dot: !!dot, loop: !dot && isSmallLoop(len, pts),
+      back: !dot && !!ptsIn && hasBack(ptsIn) };
     p.setAttribute('stroke-width', guideWidthFor(s));
     return s;
   }
@@ -883,18 +895,25 @@
       return { ok: uLen < 16 * tol && dd < 11 * tol, why: 'off', score: dd + uLen };
     }
     var t0 = tp[0], t1 = tp[tp.length - 1];
-    var slack = thick ? 3 : 0;              // ふとい線のときは すこし ゆるく
+    // ふとい線のときは すこし ゆるく。もどって 書く 画は、ゆびが ずれやすいので もっと ゆるく
+    var slack = (thick ? 3 : 0) + (s.back ? 5 : 0);
     var dS = dist(u0, t0), dE = dist(u1, t1);
     var us = resample(user, 40);
     var uToT = mean(us.map(function (p) { return distToPoly(p, tp); }));
     var tToU = mean(tp.map(function (p) { return distToPoly(p, us); }));
-    var r = { ok: false, why: 'off', score: dS + dE + uToT + tToU };
+    var r = { ok: false, why: 'off', score: dS + dE + uToT + tToU, uToT: uToT };
 
-    if (uLen < Math.min(s.len * 0.35, s.len - 6 * tol)) { r.why = 'short'; return r; }
+    if (uLen < Math.min(s.len * (s.back ? 0.3 : 0.35), s.len - 6 * tol)) { r.why = 'short'; return r; }
     // 反対むきに かいた
     if (s.len > 12 * tol && dist(u0, t1) + dist(u1, t0) < dS + dE - 8 * tol) { r.why = 'reverse'; return r; }
     if (dS > (22 + slack) * tol || dE > (26 + slack) * tol) return r;
     if (uToT > (11 + slack) * tol || tToU > (13 + slack) * tol) return r;
+    // もどって 書く 画：ゆるくした かわりに、かいていない ところ（まるや 山の ぬけ）が ないかを 見る
+    if (s.back) {
+      var far = 0;
+      tp.forEach(function (p) { far = Math.max(far, distToPoly(p, us)); });
+      if (far > (15 + (thick ? 3 : 0)) * tol) { r.why = 'part'; return r; }
+    }
     r.ok = true;
     return r;
   }
@@ -961,10 +980,13 @@
     }
 
     var sub;
-    var oc = !wrongOrder && cur === 0 ? looksOtherCase(user) : '';
+    // うすい 線の 上を かいて いるのに たりない ときは、おおもじ・こもじの まちがいとは しない
+    var onLine = !strokes[cur].dot && r.uToT < 6 * tol;
+    var oc = !wrongOrder && cur === 0 && !onLine ? looksOtherCase(user) : '';
     if (oc) sub = (oc === oc.toUpperCase() ? 'こもじ' : 'おおもじ') + 'で かこうね（' + (oc === oc.toUpperCase() ? 'おおもじ' : 'こもじ') + 'に なって いるよ）';
     else if (wrongOrder) sub = (cur + 1) + 'ばんから かこうね';
     else if (r.why === 'reverse') sub = '●の ほうから かこうね';
+    else if (strokes[cur].back && onLine) sub = 'ゆびを はなさずに さいごまで かこうね';
     else sub = strokes[cur].dot ? '●を さわってね' : 'うすい せんを なぞってね';
 
     // その画を そっと けす
