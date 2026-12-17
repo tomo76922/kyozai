@@ -3,7 +3,7 @@
 // ・BGM は この ファイルの 中で 作曲した オリジナルの 曲（でんしゃに ゆられる ような のんびりした 曲）
 //
 // つかいかた：SugoSound.unlock()（タップの 中で よぶ）／SugoSound.fx('dice') など／
-//   SugoSound.bgm(true/false)／SugoSound.setSound(true/false)／SugoSound.duck(true/false)（よみあげ中は BGM を 小さく）
+//   SugoSound.bgm(true/false)／SugoSound.song('normal'|'shin')（いつもの 曲／しんかんせんの 曲。少しずつ かえる）／SugoSound.setSound(true/false)／SugoSound.duck(true/false)（よみあげ中は BGM を 小さく）
 (function (global) {
   'use strict';
 
@@ -179,29 +179,63 @@
     'A4:2 C5:2 F5:2 A5:2', 'G5:3 E5:1 C5:4', 'D5:2 F5:2 A5:2 F5:2', 'G5:4 D5:2 B4:2',
     'C5:2 E5:2 G5:2 C6:2', 'A5:2 G5:1 E5:1 C5:4', 'D5:2 F5:2 B4:2 D5:2', 'C5:6 r:2'
   ];
-  var bgmTimer = 0, nextBarAt = 0, bar = 0;
-  function scheduleBar(t0, i) {
-    var e = 60 / BPM / 2;   // 8分音符
-    // メロディ
+  // しんかんせんの 曲：テンポが はやく、わくわく する 曲（この ファイルの 中で 作曲した オリジナル）
+  var SHIN_CHORDS = ['C', 'Am', 'F', 'G', 'C', 'Am', 'Dm G', 'C'];
+  var SHIN_MEL = [
+    'G5:1 E5:1 G5:1 C6:2 B5:1 A5:1 G5:1', 'A5:1 G5:1 E5:1 C5:1 E5:2 G5:2', 'F5:1 A5:1 C6:1 A5:1 G5:1 F5:1 E5:1 D5:1', 'D5:2 G5:2 B5:3 r:1',
+    'G5:1 E5:1 G5:1 C6:2 D6:1 E6:2', 'C6:1 B5:1 A5:1 E5:1 A5:2 C6:2', 'D6:1 C6:1 A5:1 F5:1 G5:1 A5:1 B5:2', 'C6:3 G5:1 C6:2 r:2'
+  ];
+  function melody(line, t0, e, vol) {
     var pos = 0;
-    MEL[i].split(' ').forEach(function (tok) {
+    line.split(' ').forEach(function (tok) {
       var p = tok.split(':'), len = Number(p[1]);
       if (p[0] !== 'r') {
         var t = t0 + pos * e;
-        tone(t, hzOf(p[0]), 0.09, len * e * 0.95 + 0.25, 'triangle', bgmGain);
-        tone(t, hzOf(p[0]) * 2, 0.012, len * e * 0.6, 'sine', bgmGain);
+        tone(t, hzOf(p[0]), vol, len * e * 0.95 + 0.2, 'triangle', songGain);
+        tone(t, hzOf(p[0]) * 2, vol * 0.13, len * e * 0.6, 'sine', songGain);
       }
       pos += len;
     });
-    // ベース（ガタン・ゴトン と ゆれる ように 根音と 5度）
-    var chs = CHORDS[i].split(' ');
-    for (var k = 0; k < 4; k++) {
-      var ch = chs[chs.length === 2 ? (k < 2 ? 0 : 1) : 0];
-      var r = ROOT[ch];
-      tone(t0 + k * 2 * e, hzOf(r[k % 2]), 0.11, e * 1.6, 'sine', bgmGain);
-      // レールの 音（小さく）
-      if (k % 2 === 1) { tone(t0 + (k * 2 + 1) * e, 1800, 0.008, 0.03, 'square', bgmGain); }
+  }
+  function chordAt(chords, i, k, n) { var chs = chords[i].split(' '); return ROOT[chs[chs.length === 2 ? (k < n / 2 ? 0 : 1) : 0]]; }
+  var SONGS = {
+    // いつもの 曲：でんしゃに ゆられる ような のんびりした 曲
+    normal: {
+      bpm: BPM, bars: MEL.length,
+      play: function (t0, i, e) {
+        melody(MEL[i], t0, e, 0.09);
+        // ベース（ガタン・ゴトン と ゆれる ように 根音と 5度）
+        for (var k = 0; k < 4; k++) {
+          var r = chordAt(CHORDS, i, k, 4);
+          tone(t0 + k * 2 * e, hzOf(r[k % 2]), 0.11, e * 1.6, 'sine', songGain);
+          // レールの 音（小さく）
+          if (k % 2 === 1) tone(t0 + (k * 2 + 1) * e, 1800, 0.008, 0.03, 'square', songGain);
+        }
+      }
+    },
+    // しんかんせんの 曲：はやい テンポで、ベースが はずみ、かるい リズムが きざむ
+    shin: {
+      bpm: 152, bars: SHIN_MEL.length,
+      play: function (t0, i, e) {
+        melody(SHIN_MEL[i], t0, e, 0.075);
+        for (var k = 0; k < 8; k++) {
+          var r = chordAt(SHIN_CHORDS, i, k, 8);
+          var f = hzOf(r[0]) * (k % 2 ? 2 : 1);   // 根音と オクターブで はずむ
+          tone(t0 + k * e, f, 0.085, e * 0.8, 'sine', songGain);
+          if (k % 4 === 0) tone(t0 + k * e, 140, 0.12, 0.14, 'sine', songGain, 50);   // ドン
+          if (k % 2 === 1) tone(t0 + k * e, 5200, 0.006, 0.025, 'square', songGain);   // チッ
+        }
+      }
     }
+  };
+  var bgmTimer = 0, nextBarAt = 0, bar = 0;
+  var song = 'normal', songGain = null;
+  function newSongGain(at, fade) {
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(fade ? 0 : 1, ctx.currentTime);
+    if (fade) g.gain.setTargetAtTime(1, at, 0.25);
+    g.connect(bgmGain);
+    return g;
   }
   var AHEAD = 1.5;   // 何秒 さきまで 予約するか（3D で 画面の しごとが おもい ときも とぎれない ように 長め）
   function bgmTick() {
@@ -209,11 +243,27 @@
     if (ctx.state !== 'running') { wake(); return; }
     // おくれて しまった ときは、すぎた ぶんを とばして 今から ならす（音が 一度に かさならない ように）
     if (nextBarAt < ctx.currentTime + 0.05) nextBarAt = ctx.currentTime + 0.1;
+    var S = SONGS[song];
     while (nextBarAt < ctx.currentTime + AHEAD) {
-      scheduleBar(nextBarAt, bar);
-      nextBarAt += 60 / BPM * 4;
-      bar = (bar + 1) % MEL.length;
+      S.play(nextBarAt, bar % S.bars, 60 / S.bpm / 2);
+      nextBarAt += 60 / S.bpm * 4;
+      bar = (bar + 1) % S.bars;
     }
+  }
+  // 曲を かえる：いまの 曲を 少しずつ 小さく してから、つぎの 曲を 少しずつ 大きく する
+  function setSong(name) {
+    if (!SONGS[name] || name === song) return;
+    song = name;
+    if (!ctx || !bgmTimer || !songGain) return;   // 鳴って いない ときは、つぎに 鳴らす ときから
+    var old = songGain, now = ctx.currentTime, start = now + 0.9;
+    old.gain.cancelScheduledValues(now);
+    old.gain.setValueAtTime(old.gain.value, now);
+    old.gain.linearRampToValueAtTime(0, now + 0.8);
+    setTimeout(function () { try { old.disconnect(); } catch (e) {} }, 2600);   // 予約ずみの 音も もう 聞こえない
+    songGain = newSongGain(start, true);
+    bar = 0;
+    nextBarAt = start;
+    bgmTick();
   }
   function applyBgmGain() {
     if (!ctx) return;
@@ -226,12 +276,14 @@
     if (!bgmOn) {
       clearInterval(bgmTimer); bgmTimer = 0;
       applyBgmGain();
+      if (songGain) { var old = songGain; songGain = null; setTimeout(function () { try { old.disconnect(); } catch (e) {} }, 600); }
       return;
     }
     if (!ensure()) return;
     applyBgmGain();
     if (!bgmTimer) {
       bar = 0;
+      songGain = newSongGain(0, false);
       nextBarAt = ctx.currentTime + 0.1;
       bgmTick();
       bgmTimer = setInterval(bgmTick, 200);
@@ -242,10 +294,11 @@
     unlock: unlock,
     fx: fx,
     bgm: bgm,
+    song: setSong,
     wake: function () { wake(true); },
     duck: function (on) { ducked = !!on; applyBgmGain(); },
     setSound: function (on) { soundOn = !!on; },
     // しらべる ため（いまの 音の ようす）
-    info: function () { return { state: ctx ? ctx.state : 'none', bgmOn: bgmOn, playing: !!bgmTimer, ducked: ducked, gain: bgmGain ? bgmGain.gain.value : 0, ahead: ctx ? nextBarAt - ctx.currentTime : 0 }; }
+    info: function () { return { state: ctx ? ctx.state : 'none', bgmOn: bgmOn, playing: !!bgmTimer, song: song, ducked: ducked, gain: bgmGain ? bgmGain.gain.value : 0, ahead: ctx ? nextBarAt - ctx.currentTime : 0 }; }
   };
 })(window);
