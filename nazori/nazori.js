@@ -1224,6 +1224,11 @@
   var takaraOn = true;
   var takaraRun = 0;
   try { takaraOn = kyozaiStore.getItem('nazori-takara') !== '0'; } catch (e) {}
+  var zukanBtn = document.getElementById('zukanBtn');
+  if (zukanBtn) {
+    if (!window.Takara || !Takara.zukan) zukanBtn.hidden = true;
+    else zukanBtn.addEventListener('click', function () { Takara.zukan(); });
+  }
   try {
     autoNext = kyozaiStore.getItem('nazori-auto') !== '0';
     var w = Math.round(Number(kyozaiStore.getItem('nazori-wait')) || WAIT_DEFAULT);

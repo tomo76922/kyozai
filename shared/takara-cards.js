@@ -164,6 +164,7 @@
 
     // ---- いきもの ----
     b += shadow(u, 150, 197, 50, 7, '#2a5a20', 0.4);
+    b += '<!--C-->';
     // みみ（いちご）
     function ear(tr) {
       var h = '<g transform="' + tr + '">' +
@@ -197,6 +198,7 @@
     b += berry(u, 150, 178, 0.95, 0);
     b += '<ellipse cx="137" cy="180" rx="8" ry="6.5" fill="url(#' + u + 'fur)" stroke="#d48c9b" stroke-width="2.2"/>';
     b += '<ellipse cx="163" cy="180" rx="8" ry="6.5" fill="url(#' + u + 'fur)" stroke="#d48c9b" stroke-width="2.2"/>';
+    b += '<!--/C-->';
     // きらきら
     b += sparkle(94, 96, 7) + sparkle(208, 104, 5.5) + sparkle(216, 78, 3.5) + sparkle(88, 120, 3);
     return { defs: d, body: b };
@@ -273,6 +275,7 @@
 
     // ---- いきもの：ぎょうざごん ----
     b += shadow(u, 132, 191, 46, 6.5, '#3b1d0c', 0.45);
+    b += '<!--C-->';
     // はね（はねつき ぎょうざの こげめ）
     function wing() {
       var h = '<path d="M112 150 C90 140 72 118 66 96 C78 104 86 102 92 94 C96 106 104 108 112 100 C114 114 118 128 122 146 Z" fill="url(#' + u + 'hane)" stroke="#8f5317" stroke-width="2" stroke-linejoin="round"/>';
@@ -323,7 +326,7 @@
     b += cheek(u, 113, 138, 9, 6, '#ff6f8e', 0.8) + cheek(u, 187, 138, 9, 6, '#ff6f8e', 0.8);
     b += '<path d="M141 146 Q150 154 159 146" fill="none" stroke="#2f6a2b" stroke-width="2" stroke-linecap="round"/>' +
       '<path d="M144.5 148.6 L146.5 152 L148.4 149.6 Z" fill="#ffffff"/>';
-    b += '</g>';
+    b += '</g><!--/C-->';
     // きらきら（金）
     b += sparkle(70, 70, 6, '#fff2b0') + sparkle(196, 64, 7, '#fff2b0') + sparkle(186, 92, 3.5, '#ffffff') + sparkle(58, 132, 4, '#ffe9a0');
     return { defs: d, body: b };
@@ -401,8 +404,8 @@
     b += momiji(40, 110, 0.8, 30, '#f07a2a') + momiji(160, 120, 0.7, -50, '#e0412f') + momiji(70, 150, 0.75, 70, '#f2a53a', '#9a5a14');
 
     // ---- いきもの：けごんの しずく ----
-    b += '<g transform="translate(202 128) scale(0.9) translate(-150 -128)">';
-    b += '<circle cx="150" cy="122" r="56" fill="url(#' + u + 'aura)"/>';
+    b += '<!--C--><g transform="translate(202 128) scale(0.9) translate(-150 -128)">';
+    b += '<circle class="ns" cx="150" cy="122" r="56" fill="url(#' + u + 'aura)"/>';
     // みずの しっぽ
     b += '<path d="M150 166 C138 174 162 182 150 194" fill="none" stroke="#2a86b8" stroke-width="10" stroke-linecap="round"/>' +
       '<path d="M150 166 C138 174 162 182 150 194" fill="none" stroke="#a9e6f7" stroke-width="6" stroke-linecap="round"/>';
@@ -428,7 +431,7 @@
     b += '<path d="M144.5 145 Q150 151 155.5 145" fill="none" stroke="#1f5f8a" stroke-width="2" stroke-linecap="round"/>';
     // もみじの かみかざり
     b += momiji(174, 96, 0.9, 20, '#e0412f');
-    b += '</g>';
+    b += '</g><!--/C-->';
     // きらきら・あわ
     b += sparkle(160, 60, 6) + sparkle(258, 92, 7) + sparkle(252, 160, 4.5) + sparkle(156, 168, 3.5) + sparkle(62, 92, 4) + sparkle(244, 70, 3);
     [[152, 132, 2.8], [262, 128, 2.6], [176, 194, 2.2], [234, 196, 2.6]].forEach(function (c) {
@@ -437,25 +440,131 @@
     return { defs: d, body: b };
   }
 
+  // ---------- ほかの ファイルの カードでも つかう 部品 ----------
+  function stops(list) {
+    return list.map(function (x) { return '<stop offset="' + x[0] + '" stop-color="' + x[1] + '"' + (x[2] != null ? ' stop-opacity="' + x[2] + '"' : '') + '/>'; }).join('');
+  }
+  function lin(id, list, x1, y1, x2, y2) {
+    return '<linearGradient id="' + id + '" x1="' + (x1 || 0) + '" y1="' + (y1 || 0) + '" x2="' + (x2 == null ? 0 : x2) + '" y2="' + (y2 == null ? 1 : y2) + '">' + stops(list) + '</linearGradient>';
+  }
+  function rad(id, list, cx, cy, r) {
+    return '<radialGradient id="' + id + '" cx="' + (cx == null ? 0.5 : cx) + '" cy="' + (cy == null ? 0.5 : cy) + '" r="' + (r || 0.5) + '">' + stops(list) + '</radialGradient>';
+  }
+  // 点を なめらかに つなぐ（Catmull-Rom）
+  function smooth(pts) {
+    var d = 'M' + f1(pts[0][0]) + ' ' + f1(pts[0][1]);
+    for (var i = 0; i < pts.length - 1; i++) {
+      var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ' C' + f1(p1[0] + (p2[0] - p0[0]) / 6) + ' ' + f1(p1[1] + (p2[1] - p0[1]) / 6) + ' ' +
+        f1(p2[0] - (p3[0] - p1[0]) / 6) + ' ' + f1(p2[1] - (p3[1] - p1[1]) / 6) + ' ' + f1(p2[0]) + ' ' + f1(p2[1]);
+    }
+    return d;
+  }
+  // 山なみ（下まで ぬる）
+  function ridge(pts, yb, fill, extra) {
+    return '<path d="' + smooth(pts) + ' L' + pts[pts.length - 1][0] + ' ' + yb + ' L' + pts[0][0] + ' ' + yb + ' Z" fill="' + fill + '"' + (extra || '') + '/>';
+  }
+  // ハイライト（左上の 白い 光）
+  function hl(u, x, y, rx, ry, rot, op) {
+    return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="#ffffff" opacity="' + (op || 0.8) + '"' +
+      (rot ? ' transform="rotate(' + rot + ' ' + x + ' ' + y + ')"' : '') + ' filter="url(#' + u + 'fC)"/>';
+  }
+  // かお：目・ほっぺ・口。o = { gap, r, y, grad, cheek, cheekOp, cdx, cdy, mouth: 'w'|'smile'|'open'|'none', mc, my }
+  function face(u, cx, cy, o) {
+    o = o || {};
+    var gap = o.gap || 17, r = o.r || 7, h = '';
+    h += eye(u, cx - gap, cy, r, o.grad) + eye(u, cx + gap, cy, r, o.grad);
+    var cdx = o.cdx || gap + 14, cdy = o.cdy == null ? 13 : o.cdy;
+    if (o.cheek !== false) h += cheek(u, cx - cdx, cy + cdy, 9, 6, o.cheek || '#ff8fa3', o.cheekOp) + cheek(u, cx + cdx, cy + cdy, 9, 6, o.cheek || '#ff8fa3', o.cheekOp);
+    var my = cy + (o.my || 14), mc = o.mc || '#7a4a3a';
+    if (o.mouth === 'w') h += '<path d="M' + (cx - 6.5) + ' ' + my + ' Q' + (cx - 3.2) + ' ' + (my + 4.5) + ' ' + cx + ' ' + my + ' Q' + (cx + 3.2) + ' ' + (my + 4.5) + ' ' + (cx + 6.5) + ' ' + my + '" fill="none" stroke="' + mc + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    else if (o.mouth === 'open') h += '<path d="M' + (cx - 6) + ' ' + my + ' Q' + cx + ' ' + (my + 10) + ' ' + (cx + 6) + ' ' + my + ' Z" fill="#c8505e" stroke="' + mc + '" stroke-width="1.8" stroke-linejoin="round"/><ellipse cx="' + cx + '" cy="' + (my + 4.5) + '" rx="2.6" ry="1.6" fill="#ff9aa8"/>';
+    else if (o.mouth !== 'none') h += '<path d="M' + (cx - 5.5) + ' ' + my + ' Q' + cx + ' ' + (my + 5.5) + ' ' + (cx + 5.5) + ' ' + my + '" fill="none" stroke="' + mc + '" stroke-width="2" stroke-linecap="round"/>';
+    return h;
+  }
+  // とじた 目（ねむって いる・にっこり）
+  function sleepEyes(cx, cy, gap, col) {
+    return '<path d="M' + (cx - gap - 6) + ' ' + cy + ' Q' + (cx - gap) + ' ' + (cy + 5) + ' ' + (cx - gap + 6) + ' ' + cy + ' M' + (cx + gap - 6) + ' ' + cy + ' Q' + (cx + gap) + ' ' + (cy + 5) + ' ' + (cx + gap + 6) + ' ' + cy + '" fill="none" stroke="' + col + '" stroke-width="2.4" stroke-linecap="round"/>';
+  }
+  function cloud(x, y, s, fill, op) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')" opacity="' + (op || 1) + '"><path d="M-30 6 C-34 -4 -22 -12 -14 -8 C-12 -20 6 -22 10 -10 C16 -16 30 -12 28 -2 C36 0 36 10 28 12 L-26 12 C-34 12 -36 8 -30 6 Z" fill="' + (fill || '#ffffff') + '"/></g>';
+  }
+  // すぎの 木（たて長の 三角を かさねる）
+  function cedar(x, y, h, c1, c2) {
+    var w = h * 0.36, t = '<rect x="' + f1(x - h * 0.03) + '" y="' + f1(y - h * 0.15) + '" width="' + f1(h * 0.06) + '" height="' + f1(h * 0.15) + '" fill="' + (c2 || '#5a3b22') + '"/>';
+    for (var i = 0; i < 4; i++) {
+      var yy = y - h * 0.12 - i * h * 0.21, ww = w * (1 - i * 0.2);
+      t += '<path d="M' + f1(x - ww) + ' ' + f1(yy) + ' L' + x + ' ' + f1(yy - h * 0.36) + ' L' + f1(x + ww) + ' ' + f1(yy) + ' Z" fill="' + c1 + '"/>';
+    }
+    return t;
+  }
+  // まるい 木・しげみ
+  function bush(x, y, r, c1, c2) {
+    return '<circle cx="' + x + '" cy="' + f1(y + r * 0.35) + '" r="' + f1(r * 0.8) + '" fill="' + (c2 || c1) + '"/>' +
+      '<circle cx="' + f1(x - r * 0.7) + '" cy="' + f1(y + r * 0.25) + '" r="' + f1(r * 0.65) + '" fill="' + c1 + '"/>' +
+      '<circle cx="' + f1(x + r * 0.7) + '" cy="' + f1(y + r * 0.3) + '" r="' + f1(r * 0.6) + '" fill="' + c1 + '"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="' + f1(r * 0.78) + '" fill="' + c1 + '"/>' +
+      '<circle cx="' + f1(x - r * 0.3) + '" cy="' + f1(y - r * 0.3) + '" r="' + f1(r * 0.32) + '" fill="#ffffff" opacity="0.22"/>';
+  }
+  // くさ
+  function tufts(list, col) {
+    return list.map(function (g) {
+      var x = g[0], y = g[1], k = g[2] || 1;
+      return '<path d="M' + f1(x - 5 * k) + ' ' + y + ' Q' + f1(x - 4 * k) + ' ' + f1(y - 6 * k) + ' ' + f1(x - 7 * k) + ' ' + f1(y - 10 * k) +
+        ' M' + x + ' ' + y + ' Q' + x + ' ' + f1(y - 8 * k) + ' ' + f1(x + 1 * k) + ' ' + f1(y - 13 * k) +
+        ' M' + f1(x + 5 * k) + ' ' + y + ' Q' + f1(x + 5 * k) + ' ' + f1(y - 6 * k) + ' ' + f1(x + 8 * k) + ' ' + f1(y - 9 * k) + '" fill="none" stroke="' + (col || '#4f9a3a') + '" stroke-width="1.6" stroke-linecap="round"/>';
+    }).join('');
+  }
+  // 5まいの 花
+  function flower(x, y, s, petal, center, line) {
+    var h = '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')">';
+    for (var k = 0; k < 5; k++) h += '<ellipse cx="0" cy="-3.6" rx="2.8" ry="3.4" fill="' + petal + '"' + (line ? ' stroke="' + line + '" stroke-width="0.5"' : '') + ' transform="rotate(' + (k * 72) + ')"/>';
+    return h + '<circle r="1.8" fill="' + (center || '#f5c542') + '"/></g>';
+  }
+  // 空・遠く（ぼかし＋もや）・中ほど（ぼかし）
+  function sky(u, list) { return lin(u + 'sky', list); }
+  function far(u, inner, y, h) { return '<g filter="url(#' + u + 'fF)">' + inner + '<rect y="' + (y || 80) + '" width="300" height="' + (h || 70) + '" fill="url(#' + u + 'haze)"/></g>'; }
+  function mid(u, inner) { return '<g filter="url(#' + u + 'fM)">' + inner + '</g>'; }
+
   // ---------- カードの いちらん ----------
-  // star：★の かず。type：タイプ。area：ゆかりの 地いき（ひらがな）。areaKanji：先生むけの 漢字。desc：みじかい せつめい
+  // no：ずかんの ばんごう。star：★の かず。type：タイプ。area：ゆかりの 地いき（ひらがな）。areaKanji：先生むけの 漢字。desc：みじかい せつめい
   var CARDS = [
-    { id: 'ichigousa', name: 'いちごうさ', star: 1, type: 'たべもの', area: 'もおか', areaKanji: '真岡',
+    { no: 1, id: 'ichigousa', name: 'いちごうさ', star: 1, type: 'たべもの', area: 'もおか', areaKanji: '真岡',
       desc: 'もおかの いちごばたけで うまれた。あまい いちごの みみが じまん。', art: artIchigousa },
-    { id: 'gyozagon', name: 'ぎょうざごん', star: 3, type: 'たべもの', area: 'うつのみや', areaKanji: '宇都宮',
+    { no: 24, id: 'gyozagon', name: 'ぎょうざごん', star: 3, type: 'たべもの', area: 'うつのみや', areaKanji: '宇都宮',
       desc: 'うつのみやで うまれた。ほかほかの ぎょうざが だいすき。', art: artGyozagon },
-    { id: 'kegon', name: 'けごんの しずく', star: 4, type: 'かわ', area: 'にっこう', areaKanji: '日光',
+    { no: 29, id: 'kegon', name: 'けごんの しずく', star: 4, type: 'かわ', area: 'にっこう', areaKanji: '日光',
       desc: 'けごんの たきの しぶきから うまれた。にじを つくるのが とくい。', art: artKegon }
   ];
 
   var seq = 0;
-  // 絵の SVG（u は かぶらない 接頭辞）
-  function artSvg(card, cls) {
+  // 絵の SVG（u は かぶらない 接頭辞）。sil が true なら、いきものの かげ（シルエット）だけ
+  function artSvg(card, cls, sil) {
     var u = 'tk' + (++seq) + card.id.slice(0, 3);
-    var a = card.art(u);
+    var a = card.art(u), body = a.body;
+    if (sil) {
+      var i0 = body.indexOf('<!--C-->'), i1 = body.indexOf('<!--/C-->');
+      body = '<rect width="300" height="210" fill="url(#' + u + 'silbg)"/>' +
+        '<g class="tk-silg">' + (i0 >= 0 && i1 > i0 ? body.slice(i0 + 8, i1) : '') + '</g>';
+      a.defs += rad(u + 'silbg', [[0, '#f4f0fb'], [1, '#d9d2ea']], 0.5, 0.55, 0.7);
+    }
     return '<svg class="' + (cls || 'tk-art-svg') + '" viewBox="0 0 300 210" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
-      '<defs>' + a.defs + '</defs>' + a.body + '</svg>';
+      '<defs>' + a.defs + '</defs>' + body + '</svg>';
   }
 
-  window.TAKARA_CARDS = { list: CARDS, artSvg: artSvg };
+  window.TAKARA_CARDS = {
+    list: CARDS,
+    artSvg: artSvg,
+    // ほかの ファイルから カードを たす（ばんごうの じゅんに ならべる）
+    add: function (cards) {
+      cards.forEach(function (c) { CARDS.push(c); });
+      CARDS.sort(function (a, b) { return a.no - b.no; });
+    },
+    h: {
+      f1: f1, baseDefs: baseDefs, eye: eye, cheek: cheek, sparkle: sparkle, shadow: shadow, poly: poly,
+      berry: berry, leaf3: leaf3, gyoza: gyoza, momiji: momiji,
+      lin: lin, rad: rad, smooth: smooth, ridge: ridge, hl: hl, face: face, sleepEyes: sleepEyes, cloud: cloud,
+      cedar: cedar, bush: bush, tufts: tufts, flower: flower, sky: sky, far: far, mid: mid
+    }
+  };
 })();

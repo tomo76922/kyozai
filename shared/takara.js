@@ -46,7 +46,7 @@
     w = w || 300;
     return '<div class="tk-card r' + card.star + '" style="font-size:' + (w / 300 * 16).toFixed(2) + 'px;width:' + w + 'px">' +
       '<div class="tk-in">' +
-      '<div class="tk-top"><span class="tk-name">' + esc(card.name) + '</span><span class="tk-stars" aria-label="ほし ' + card.star + '">' + stars(card.star) + '</span></div>' +
+      '<div class="tk-top"><span class="tk-name' + (card.name.length >= 8 ? ' is-long' : '') + '">' + esc(card.name) + '</span><span class="tk-stars" aria-label="ほし ' + card.star + '">' + stars(card.star) + '</span></div>' +
       '<div class="tk-art">' + DATA.artSvg(card) + '<span class="tk-sheen" aria-hidden="true"></span></div>' +
       '<div class="tk-tags"><span class="tk-type" style="background:' + (TYPE_COLOR[card.type] || '#8a8070') + '">' + esc(card.type) + '</span>' +
       '<span class="tk-area">' + PIN + esc(card.area) + '</span></div>' +
@@ -248,6 +248,153 @@
     }
   }
 
+  // ---------- カードずかん ----------
+  // Takara.zukan()            … 画面の 上に ひらく（「とじる」で もどる）
+  // Takara.zukan({ mount: el }) … el の 中に そのまま 出す（ずかんの ページ用）
+  var TYPE_ORDER = ['たべもの', 'やま', 'かわ', 'まち', 'はな', 'どうぶつ'];
+  var zk = null;
+  function zukan(opts) {
+    opts = opts || {};
+    if (zk && !opts.mount) return;
+    var have = owned();
+    var total = CARDS.length, got = CARDS.filter(function (c) { return have[c.id]; }).length;
+    var root = document.createElement('div');
+    root.className = 'tz' + (opts.mount ? ' tz-page' : ' tz-ov');
+    if (!opts.mount) { root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); }
+    root.setAttribute('aria-label', 'カードずかん');
+    root.innerHTML =
+      '<div class="tz-head">' +
+      '<h2 class="tz-title">カードずかん</h2>' +
+      '<p class="tz-count"><b>' + got + '</b>しゅるい / ' + total + 'しゅるい</p>' +
+      '<div class="tz-sort" role="group" aria-label="ならべかた">' +
+      '<button type="button" class="tz-sb is-on" data-sort="no">ばんごう</button>' +
+      '<button type="button" class="tz-sb" data-sort="type">タイプ</button>' +
+      '<button type="button" class="tz-sb" data-sort="star">★の かず</button></div>' +
+      (opts.mount ? '' : '<button type="button" class="tz-close">とじる</button>') +
+      '</div>' +
+      '<div class="tz-bar" aria-hidden="true"><span style="width:' + (total ? got / total * 100 : 0).toFixed(1) + '%"></span></div>' +
+      '<div class="tz-grid"></div>' +
+      '<div class="tz-big" hidden><div class="tz-bigin"></div></div>';
+    (opts.mount || document.body).appendChild(root);
+    if (!opts.mount) zk = root;
+    var grid = root.querySelector('.tz-grid'), big = root.querySelector('.tz-big'), bigIn = root.querySelector('.tz-bigin');
+
+    // マスを 作る（絵は すこしずつ 入れて 画面が かたまらないように する）
+    var cells = {};
+    CARDS.forEach(function (c) {
+      var n = have[c.id] || 0, b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tz-cell r' + c.star + (n ? ' is-have' : ' is-none');
+      b.setAttribute('data-id', c.id);
+      b.setAttribute('aria-label', n ? c.name + '、ほし ' + c.star + '、' + n + 'まい' : 'ばんごう ' + c.no + '、まだ でて いない カード');
+      b.innerHTML = '<span class="tz-art"></span>' +
+        '<span class="tz-no">' + (c.no < 10 ? '0' : '') + c.no + '</span>' +
+        (n ? '' : '<span class="tz-q" aria-hidden="true">？</span>') +
+        '<span class="tz-name">' + (n ? esc(c.name) : '？？？') + '</span>' +
+        '<span class="tz-st" aria-hidden="true">' + stars(c.star) + '</span>' +
+        (n > 1 ? '<span class="tz-n">×' + n + '</span>' : '');
+      cells[c.id] = b;
+    });
+    var queue = CARDS.slice(), alive = true;
+    function fill() {
+      if (!alive) return;
+      var t0 = Date.now();
+      while (queue.length && Date.now() - t0 < 24) {
+        var c = queue.shift();
+        cells[c.id].querySelector('.tz-art').innerHTML = DATA.artSvg(c, 'tz-svg', !have[c.id]);
+      }
+      if (queue.length) requestAnimationFrame(fill);
+    }
+    function order(kind) {
+      var list = CARDS.slice(), head = null;
+      if (kind === 'type') list.sort(function (a, b) { return (TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type)) || a.no - b.no; });
+      if (kind === 'star') list.sort(function (a, b) { return (b.star - a.star) || a.no - b.no; });
+      grid.innerHTML = '';
+      list.forEach(function (c) {
+        var key = kind === 'type' ? c.type : kind === 'star' ? c.star : null;
+        if (key !== null && key !== head) {
+          head = key;
+          var h = document.createElement('h3');
+          h.className = 'tz-group';
+          if (kind === 'type') { h.innerHTML = '<span style="background:' + (TYPE_COLOR[key] || '#8a8070') + '">' + esc(key) + '</span>'; }
+          else h.innerHTML = '<span class="tz-gst">' + stars(key) + '</span>';
+          grid.appendChild(h);
+        }
+        grid.appendChild(cells[c.id]);
+      });
+    }
+    order('no');
+    requestAnimationFrame(fill);
+
+    function bigWidth() {
+      var w = Math.min(window.innerWidth * 0.86, (window.innerHeight - 200) * 300 / 435, 520);
+      return Math.max(220, Math.round(w));
+    }
+    var cur = null;
+    function sayHave(c) {
+      var n = owned()[c.id] || 0;
+      speak(c.name + '。' + c.desc.replace(/。$/, '') + '。' + n + 'まい もって いるよ');
+    }
+    function showBig(c) {
+      var n = have[c.id] || 0;
+      cur = c;
+      if (n) {
+        bigIn.innerHTML = '<div class="tz-bcard">' + cardHtml(c, bigWidth()) + '</div>' +
+          '<p class="tz-bmsg"><b>' + n + 'まい</b> もって いるよ</p>' +
+          '<div class="tk-btns"><button type="button" class="tk-btn tk-again tz-say">よみあげ</button><button type="button" class="tk-btn tz-back">もどる</button></div>';
+        sayHave(c);
+      } else {
+        var w = Math.min(bigWidth(), 420);
+        bigIn.innerHTML = '<div class="tz-bsil" style="width:' + w + 'px">' + DATA.artSvg(c, 'tz-svg', true) + '<span class="tz-q">？</span></div>' +
+          '<p class="tz-bmsg">まだ でて いないよ。<br>たからばこで さがそう！</p>' +
+          '<div class="tk-btns"><button type="button" class="tk-btn tz-back">もどる</button></div>';
+        speak('まだ でて いないよ。たからばこで さがそう');
+      }
+      big.hidden = false;
+      var bk = bigIn.querySelector('.tz-back'); if (bk) bk.focus({ preventScroll: true });
+    }
+    function hideBig() {
+      big.hidden = true; bigIn.innerHTML = '';
+      if (window.speechSynthesis) try { window.speechSynthesis.cancel(); } catch (e) {}
+      if (cur && cells[cur.id]) cells[cur.id].focus({ preventScroll: true });
+      cur = null;
+    }
+    root.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.closest('.tz-close')) { close(); return; }
+      var sb = t.closest('.tz-sb');
+      if (sb) {
+        root.querySelectorAll('.tz-sb').forEach(function (x) { x.classList.toggle('is-on', x === sb); });
+        order(sb.getAttribute('data-sort'));
+        return;
+      }
+      if (t.closest('.tz-say')) { if (cur) sayHave(cur); return; }
+      if (t.closest('.tz-back')) { hideBig(); return; }
+      if (!big.hidden) {
+        if (t.closest('.tz-bcard')) { if (cur) sayHave(cur); return; }
+        if (!t.closest('.tz-bigin')) hideBig();
+        return;
+      }
+      var cell = t.closest('.tz-cell');
+      if (cell) { audio(); showBig(CARDS.filter(function (c) { return c.id === cell.getAttribute('data-id'); })[0]); }
+    });
+    function onKey(e) {
+      if (e.key !== 'Escape') return;
+      if (!big.hidden) hideBig(); else if (!opts.mount) close();
+    }
+    document.addEventListener('keydown', onKey);
+    if (!opts.mount) setTimeout(function () { var c = root.querySelector('.tz-close'); if (c) c.focus({ preventScroll: true }); }, 50);
+    function close() {
+      alive = false;
+      document.removeEventListener('keydown', onKey);
+      if (window.speechSynthesis) try { window.speechSynthesis.cancel(); } catch (e) {}
+      if (root.parentNode) root.parentNode.removeChild(root);
+      if (zk === root) zk = null;
+      if (opts.onClose) opts.onClose();
+    }
+    return { close: close };
+  }
+
   window.Takara = {
     KEY: KEY,
     cards: CARDS,
@@ -255,6 +402,7 @@
     isOpen: function () { return !!ov; },
     owned: owned,
     cardHtml: cardHtml,
+    zukan: zukan,
     rate: RATE
   };
 })();
