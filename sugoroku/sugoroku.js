@@ -109,6 +109,7 @@
         if (done) return;
         done = true;
         if (my === sayId) SND.duck(false);
+        SND.wake();   // iPad：読み上げの あとに 音が とまって いたら うごかす
         res();
       }
       var guess = 900 + text.replace(/\s/g, '').length * 210;
@@ -1753,6 +1754,7 @@
     while (true) {
       live(g);
       saveGame();   // ばんの はじめに 保存（とちゅうで やめても ここから つづけられる）
+      keepBgm();
       var p = G.players[G.turn];
       renderSide();
       drawPieces();
@@ -1825,6 +1827,7 @@
     var g0 = G;
     begin3d(g0).then(function () {
       if (G !== g0) return;
+      keepBgm();   // 3D の 読みこみの あとも BGM を つづける
       turnLoop().catch(function (e) { if (e !== STOP) console.error(e); });
     });
   }
@@ -1965,10 +1968,19 @@
     }
   }
 
+  // BGM を ゲームの さいごまで 鳴らしつづける：止まって いたら また うごかす
+  function keepBgm() {
+    if (G && pref.bgm) SND.bgm(true);
+    SND.wake();
+  }
+  // iPad では、タップの 中で うごかすのが いちばん たしか
+  ['pointerdown', 'touchend', 'click'].forEach(function (ev) {
+    document.addEventListener(ev, function () { if (G) keepBgm(); }, true);
+  });
   // ほかの 画面に 切りかえたら BGM を とめる
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') SND.bgm(false);
-    else if (G && pref.bgm) SND.bgm(true);
+    else keepBgm();
     if (V3) V3.pause(document.visibilityState === 'hidden');
   });
 
