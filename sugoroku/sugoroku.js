@@ -329,7 +329,7 @@
     var d = {
       v: 1, start: G.board.start, goal: G.board.goal, turn: G.turn, finished: G.finished, koe: G.koe, me: G.me,
       players: G.players.map(function (p) {
-        return { animal: p.animal, train: baseTrainOf(p).id, shin: p.shin || null, shinLog: (p.shinLog || []).slice(), cpu: !!p.cpu, uid: p.uid || null, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
+        return { animal: p.animal, train: baseTrainOf(p).id, shin: p.shin || null, shinLeft: p.shin ? p.shinLeft | 0 : 0, shinLog: (p.shinLog || []).slice(), cpu: !!p.cpu, uid: p.uid || null, trail: p.trail.slice(), rest: p.rest, done: p.done, rank: p.rank, stamps: p.stamps.slice() };
       }),
       shin: Object.keys(G.board.squares).filter(function (id) { return G.board.squares[id].kind === 'shin'; })
     };
@@ -356,7 +356,8 @@
       if (KP.length && humans !== KP.slice(0, 4).map(function (u) { return u.id; }).join(',')) return null;
       if (!ok || !(d.turn >= 0 && d.turn < d.players.length) || d.players.every(function (p) { return p.done; })) return null;
       // しんかんせん マスを もどす
-      (Array.isArray(d.shin) ? d.shin : []).forEach(function (id) { var q = board.squares[id]; if (q && q.kind === 'normal') q.kind = 'shin'; });
+      // （分かれ道の 道が みじかい ときは「ふつう」いがいの マスも しんかんせん マスに なるので、駅いがいなら もどす）
+      (Array.isArray(d.shin) ? d.shin : []).forEach(function (id) { var q = board.squares[id]; if (q && q.kind !== 'station') q.kind = 'shin'; });
       d.board = board;
       return d;
     } catch (e) { return null; }
@@ -1058,7 +1059,8 @@
       return '<li class="pl' + (i === G.turn && !G.over ? ' is-turn' : '') + (q.done ? ' is-done' : '') + '" style="--pc:' + who(q).fill + ';--pl:' + who(q).light + '">' +
         token(q) +
         '<span class="pl-main"><b class="pl-name">' + umark(q) + esc(whoText(q)) + cpuTag(q) + '</b>' +
-        '<span class="pl-where">' + esc(placeText(q)) + '</span></span>' +
+        '<span class="pl-where">' + esc(placeText(q)) + '</span>' +
+        (q.shin && !q.done ? '<span class="pl-shin">しんかんせん あと ' + (q.shinLeft | 0) + 'かい</span>' : '') + '</span>' +
         (q.rest ? '<span class="pl-tag">やすみ</span>' : '') +
         '<span class="pl-stamp" aria-label="スタンプ ' + q.stamps.length + 'こ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>' + q.stamps.length + '</span>' +
         '</li>';
@@ -1666,31 +1668,38 @@
     d[id] = (d[id] | 0) + 1;
     try { st.setItem(SHIN_KEY, JSON.stringify(d)); } catch (e) {}
   }
-  // しんかんせん マスに とまった：でんしゃが しんかんせんに かわる
+  var SHIN_TURNS = 3;   // しんかんせんで いられる 自分の ばんの 数
+  // しんかんせん マスに とまった：でんしゃが しんかんせんに かわる（つぎの 自分の ばんから 3かい、サイコロ 2こ）
+  // しんかんせんの ときに また とまったら、のこりを 3かいに もどして、しんかんせんを えらびなおす
   async function becomeShin(p) {
+    var again = !!p.shin;
     var id = TR.pickShin();
     var t = TR.get(id);
     p.shin = id;
+    p.shinLeft = SHIN_TURNS;
+    p.shinFresh = true;   // この ばんは かぞえない
     p.shinLog = p.shinLog || [];
     p.shinLog.push(id);
     addShinRecord(p, id);
     drawPieces();
     renderSide();
+    SND.song('shin');
     SND.fx('shinUp');
     if (t.rare) setTimeout(function () { SND.fx('fanfare'); sparkle(); }, 700);
     await showMsg({
       pics: [trainSvg(p, 'tr-side msg-shin')],
       sub: (t.rare ? '<span class="rare-badge">レア！</span>' : '') + '<span class="shin-name">' + esc(t.name) + '</span>',
-      text: '<b>しんかんせんに なった！</b><br>つぎは サイコロ 2こで すすむよ',
-      say: (t.rare ? 'レア！ ' : '') + 'しんかんせんに なった！ ' + t.yomi + '。' + t.say + '。つぎは サイコロを 2こ ふれるよ',
+      text: '<b>' + (again ? 'あたらしい しんかんせんに なった！' : 'しんかんせんに なった！') + '</b><br>つぎから ' + SHIN_TURNS + 'かい、サイコロ 2こで すすむよ',
+      say: (t.rare ? 'レア！ ' : '') + (again ? 'あたらしい しんかんせんに なった！ ' : 'しんかんせんに なった！ ') + t.yomi + '。' + t.say + '。つぎから ' + SHIN_TURNS + 'かい、サイコロを 2こ ふれるよ',
       tone: t.rare ? 'shin is-rare' : 'shin',
       min: t.rare ? 3600 : 2600
     });
   }
-  // 1かい つかったら もとの でんしゃに もどる
+  // 3かい つかったら もとの でんしゃに もどる
   async function endShin(p, quiet) {
     if (!p.shin) return;
     p.shin = null;
+    p.shinLeft = 0;
     drawPieces();
     renderSide();
     if (quiet) return;
@@ -1713,21 +1722,25 @@
     if (K.move > 0) {
       await moveForward(p, K.move);
       if (p.pos === G.board.goal) return 'goal';
-      var s2 = G.board.squares[p.pos];
-      if (s2.kind === 'station') await atStation(p, s2.station);   // すすんだ 先が 駅なら 名産品（マスの しじは つづけない）
-      return null;
+      return landedAfterMove(p, false);
     }
     if (K.move < 0) {
       await moveBack(p, -K.move);
-      var s3 = G.board.squares[p.pos];
-      if (s3.kind === 'station' && p.pos !== G.board.start) await atStation(p, s3.station);
-      return null;
+      return landedAfterMove(p, true);
     }
     if (sq.kind === 'again') return 'again';
     if (sq.kind === 'rest') { p.rest = true; renderSide(); return null; }
     return null;
   }
 
+  // 「すすむ」「もどる」で 着いた 先：駅なら 名産品、しんかんせん マスなら しんかんせんに なる
+  // （ほかの すすむ・もどる マスの しじは つづけない。ぐるぐる まわらない ように）
+  async function landedAfterMove(p, back) {
+    var s2 = G.board.squares[p.pos];
+    if (s2.kind === 'station') { if (!(back && p.pos === G.board.start)) await atStation(p, s2.station); return null; }
+    if (s2.kind === 'shin') await becomeShin(p);
+    return null;
+  }
   async function reachGoal(p) {
     var st = M.STATIONS[G.board.goal];
     await atStation(p, G.board.goal);
@@ -1756,6 +1769,9 @@
       saveGame();   // ばんの はじめに 保存（とちゅうで やめても ここから つづけられる）
       keepBgm();
       var p = G.players[G.turn];
+      p.shinFresh = false;
+      var shinAtStart = !!p.shin;
+      SND.song(p.shin ? 'shin' : 'normal');   // しんかんせんの 人の ばんは はやい 曲
       renderSide();
       drawPieces();
       if (p.rest) {
@@ -1776,7 +1792,6 @@
           var useShin = !!p.shin;
           var n = await spinAndRoll(p, useShin ? 2 : 1);
           await moveForward(p, n);
-          if (useShin) await endShin(p, p.pos === G.board.goal);
           var res = null;
           if (p.pos === G.board.goal) res = 'goal';
           else res = await doSquare(p);
@@ -1784,6 +1799,13 @@
           if (res === 'again') again = true;
           renderSide();
         }
+        // しんかんせん：ばんの はじめから しんかんせん だった ときだけ 1かい へらす（この ばんに なった・のりかえた ときは へらさない）
+        if (p.shin && shinAtStart && !p.shinFresh && !p.done) {
+          p.shinLeft = (p.shinLeft | 0) - 1;
+          renderSide();
+          if (p.shinLeft <= 0) await endShin(p);
+        }
+        if (p.done) await endShin(p, true);
       }
       live(g);
       if (G.players.every(function (q) { return q.done; })) { finish(); return; }
@@ -1800,7 +1822,7 @@
     if (sv) {
       board = sv.board;
       players = sv.players.map(function (q) {
-        return { animal: q.animal, train: baseTrainOf(q).id, shin: q.shin && TR.get(q.shin).kind === 'shin' ? q.shin : null, shinLog: (q.shinLog || []).filter(function (id) { return TR.get(id).kind === 'shin'; }), cpu: !!q.cpu, uid: q.uid || null, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
+        return { animal: q.animal, train: baseTrainOf(q).id, shin: q.shin && TR.get(q.shin).kind === 'shin' ? q.shin : null, shinLeft: Math.max(1, Math.min(SHIN_TURNS, (q.shinLeft | 0) || 1)), shinLog: (q.shinLog || []).filter(function (id) { return TR.get(id).kind === 'shin'; }), cpu: !!q.cpu, uid: q.uid || null, pos: q.trail[q.trail.length - 1], trail: q.trail.slice(), rest: !!q.rest, done: !!q.done, rank: q.rank | 0, stamps: q.stamps.slice() };
       });
       turn = sv.turn; finished = sv.finished | 0;
     } else {
@@ -1809,7 +1831,7 @@
       players = [];
       for (var i = 0; i < pref.players + pref.cpus; i++) {
         var human = i < pref.players;
-        players.push({ animal: i, train: human ? (chosenTrains[i] || savedTrain(i)) : cpuTrain(i), shin: null, shinLog: [], cpu: !human, uid: human && KP[i] ? KP[i].id : null, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [] });
+        players.push({ animal: i, train: human ? (chosenTrains[i] || savedTrain(i)) : cpuTrain(i), shin: null, shinLog: [], cpu: !human, uid: human && KP[i] ? KP[i].id : null, pos: board.start, trail: [board.start], rest: false, done: false, rank: 0, stamps: [], shinLeft: 0 });
       }
     }
     G = { board: board, players: players, turn: turn, finished: finished, over: false, koe: pref.koe && !!koe && koe.isRunning(), me: pref.me && !!eye && eye.isRunning() };
@@ -1846,6 +1868,7 @@
     $('rollSide').hidden = true;
     ['bannerLayer', 'choiceLayer', 'msgLayer', 'bookLayer', 'resultLayer', 'quitLayer'].forEach(function (id) { $(id).hidden = true; });
     SND.bgm(false);
+    SND.song('normal');
   }
   function toStart() {
     stopGame();
@@ -1870,6 +1893,7 @@
   }
   function finish() {
     G.over = true;
+    SND.song('normal');
     clearSave();
     stopEye();
     stopInputs();
