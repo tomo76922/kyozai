@@ -5,6 +5,9 @@
   var P = K.P, C = K.C, E = K.E, R = K.R, L = K.L, O = K.O, G = K.G, T = K.T;
   var INK = K.INK, n = K.n, dk = K.dk, lt = K.lt, hl = K.hl, sh = K.sh;
 
+  var fourPetal = K.fourPetal, antenna = K.antenna, legs6 = K.legs6, sky = K.sky, below = K.below, rim = K.rim, notes = K.notes,
+    bird = K.bird, house = K.house, garment = K.garment, butterflyMini = K.butterflyMini;
+
   var GREEN = '#7cbf63';
   var STEM = '#6aa955';
 
@@ -29,18 +32,11 @@
       P('M-12 -4 L0 -26 L12 -4 Q6 14 0 16 Q-6 14 -12 -4Z', dk(col, 0.12), 2.5) +
       hl(-14, -2, 4, 9, 10));
   }
-  function fourPetal(cx, cy, r, col, mid) {
-    return K.ring(cx, cy, 4, function () { return E(0, -r * 0.55, r * 0.42, r * 0.55, col, 2); }) + C(cx, cy, r * 0.24, mid || '#e5a52a', 0);
-  }
   function grass(x, y, s) {
     return G(T(x, y, s), P('M-14 0 Q-12 -14 -18 -24 Q-6 -16 -4 -4 Q-2 -20 4 -30 Q4 -14 2 -2 Q8 -14 18 -18 Q8 -8 10 0Z', '#9cd17f', 2.5));
   }
 
   // ---------- 虫の 部品 ----------
-  function antenna(x, y, dx, dy) {
-    return L('M' + x + ' ' + y + ' Q' + n(x + dx * 0.3) + ' ' + n(y + dy * 0.8) + ' ' + n(x + dx) + ' ' + n(y + dy), INK, 2.5) +
-      C(x + dx, y + dy, 3, INK, 0);
-  }
   // ちょう（上から 見た 形）
   function butterfly(cx, cy, s, wingCol, deco, body) {
     var out = '';
@@ -52,15 +48,6 @@
     out += C(-3, -27, 1.6, '#ffffff', 0) + C(3, -27, 1.6, '#ffffff', 0);
     out += hl(-30, -32, 7, 4, -30) + hl(30, -32, 7, 4, 30);
     return G(T(cx, cy, s), out);
-  }
-  function legs6(spread, y0, len, col) {
-    var out = '';
-    [-1, 1].forEach(function (d) {
-      out += L('M' + d * 8 + ' ' + (y0 - 10) + ' l' + d * spread + ' ' + (-len * 0.6), col || INK, 3);
-      out += L('M' + d * 9 + ' ' + y0 + ' l' + d * (spread + 4) + ' 2', col || INK, 3);
-      out += L('M' + d * 8 + ' ' + (y0 + 10) + ' l' + d * spread + ' ' + (len * 0.6), col || INK, 3);
-    });
-    return out;
   }
 
   K.add({
@@ -759,27 +746,7 @@
   });
 
   // ---------- 歌の 場面（丸い まどの 中に 描く） ----------
-  var RR = 80;
-  function sky(col) { return C(100, 100, RR, col, 0); }
   // 丸の 中で、y より 下を ぬる
-  function below(y, col) {
-    var dx = Math.sqrt(RR * RR - (y - 100) * (y - 100));
-    return '<path d="M' + n(100 - dx) + ' ' + y + ' A' + RR + ' ' + RR + ' 0 ' + (y < 100 ? 1 : 0) + ' 0 ' + n(100 + dx) + ' ' + y + 'Z" fill="' + col + '"/>';
-  }
-  function rim() { return C(100, 100, RR, 'none', 4); }
-  function notes() { return K.note(36, 54, 1.3) + K.note(168, 60, 1.1, '#8cb8e0'); }
-  function bird(x, y, s, col, rot) {
-    return G(T(x, y, s, rot),
-      P('M-14 4 L-30 -4 L-28 8Z', dk(col, 0.1), 2.5) +
-      E(-2, 6, 18, 13, col) + E(2, 12, 11, 6, '#f6ead2', 0) +
-      C(12, -6, 11, col) + P('M21 -8 L30 -5 L21 -2Z', '#f0b04a', 2) +
-      P('M-12 2 Q-2 -6 8 4 Q-2 12 -12 2Z', dk(col, 0.15), 2.2) +
-      C(15, -8, 2, INK, 0) + E(12, -1, 2.6, 1.6, '#f29aa3', 0) +
-      L('M-4 18 V24 M4 18 V24', INK, 2.2));
-  }
-  function house(x, y, s, roof) {
-    return G(T(x, y, s), R(-20, -18, 40, 26, 2, '#f4ead3') + P('M-26 -16 L0 -36 L26 -16Z', roof || '#c96a52') + R(-6, -6, 12, 14, 1, '#c9a06a', 2.5));
-  }
   function hillTree(x, y, s, col) {
     return G(T(x, y, s), O('M0 0 V-14', '#9b6b4b', 4) + C(0, -24, 14, col || '#f8c6d2'));
   }
@@ -891,25 +858,12 @@
     }
   });
 
-  function butterflyMini(col) {
-    return L('M-3 -18 Q-8 -30 -14 -32 M3 -18 Q8 -30 14 -32', INK, 2.5) +
-      P('M-3 -8 Q-34 -36 -40 -12 Q-40 4 -3 0Z', col) + P('M3 -8 Q34 -36 40 -12 Q40 4 3 0Z', col) +
-      P('M-3 2 Q-30 8 -24 26 Q-14 32 -3 8Z', col) + P('M3 2 Q30 8 24 26 Q14 32 3 8Z', col) +
-      E(0, 0, 4, 16, '#5a4a40') + C(-26, -14, 3.5, '#5a4a40', 0) + C(26, -14, 3.5, '#5a4a40', 0);
-  }
 
   // ---------- 服の 部品 ----------
   function shirtShape(col, longSleeve) {
     var sl = longSleeve ? 'L-58 36 L-44 42 L-30 -2' : 'L-50 -6 L-38 4 L-30 -2';
     var sr = longSleeve ? 'L58 36 L44 42 L30 -2' : 'L50 -6 L38 4 L30 -2';
     return 'M-18 -40 Q0 -32 18 -40 L36 -32 ' + sr.replace('L30 -2', 'L30 -2') + ' L30 46 H-30 L-30 -2 ' + sl.split(' ').reverse().join(' ').replace(/^/, '') + 'Z';
-  }
-  function garment(col, o) {
-    o = o || {};
-    // 体と そで（そでは 長い）
-    var out = P('M-30 -34 L-56 34 L-40 40 L-28 6Z', o.sleeve || col) + P('M30 -34 L56 34 L40 40 L28 6Z', o.sleeve || col);
-    out += P('M-18 -42 Q0 -34 18 -42 L32 -34 V46 H-32 V-34Z', col);
-    return out;
   }
 
   K.add({

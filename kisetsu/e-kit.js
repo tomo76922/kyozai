@@ -223,3 +223,65 @@
     frame: frame, add: add, get: get, has: has, ids: ids
   };
 })();
+
+// ---------- 場面と よく 使う 部品（春・夏・秋・冬で 共通） ----------
+(function () {
+  'use strict';
+  var K = window.KE;
+  var P = K.P, C = K.C, E = K.E, R = K.R, L = K.L, O = K.O, G = K.G, T = K.T;
+  var INK = K.INK, n = K.n, dk = K.dk, lt = K.lt, hl = K.hl, sh = K.sh;
+  var RR = 80;   // 歌の 場面の 丸い まどの 大きさ
+
+  function fourPetal(cx, cy, r, col, mid) {
+    return K.ring(cx, cy, 4, function () { return E(0, -r * 0.55, r * 0.42, r * 0.55, col, 2); }) + C(cx, cy, r * 0.24, mid || '#e5a52a', 0);
+  }
+  function antenna(x, y, dx, dy) {
+    return L('M' + x + ' ' + y + ' Q' + n(x + dx * 0.3) + ' ' + n(y + dy * 0.8) + ' ' + n(x + dx) + ' ' + n(y + dy), INK, 2.5) +
+      C(x + dx, y + dy, 3, INK, 0);
+  }
+  function legs6(spread, y0, len, col) {
+    var out = '';
+    [-1, 1].forEach(function (d) {
+      out += L('M' + d * 8 + ' ' + (y0 - 10) + ' l' + d * spread + ' ' + (-len * 0.6), col || INK, 3);
+      out += L('M' + d * 9 + ' ' + y0 + ' l' + d * (spread + 4) + ' 2', col || INK, 3);
+      out += L('M' + d * 8 + ' ' + (y0 + 10) + ' l' + d * spread + ' ' + (len * 0.6), col || INK, 3);
+    });
+    return out;
+  }
+  function sky(col) { return C(100, 100, RR, col, 0); }
+  function below(y, col) {
+    var dx = Math.sqrt(RR * RR - (y - 100) * (y - 100));
+    return '<path d="M' + n(100 - dx) + ' ' + y + ' A' + RR + ' ' + RR + ' 0 ' + (y < 100 ? 1 : 0) + ' 0 ' + n(100 + dx) + ' ' + y + 'Z" fill="' + col + '"/>';
+  }
+  function rim() { return C(100, 100, RR, 'none', 4); }
+  function notes() { return K.note(36, 54, 1.3) + K.note(168, 60, 1.1, '#8cb8e0'); }
+  function bird(x, y, s, col, rot) {
+    return G(T(x, y, s, rot),
+      P('M-14 4 L-30 -4 L-28 8Z', dk(col, 0.1), 2.5) +
+      E(-2, 6, 18, 13, col) + E(2, 12, 11, 6, '#f6ead2', 0) +
+      C(12, -6, 11, col) + P('M21 -8 L30 -5 L21 -2Z', '#f0b04a', 2) +
+      P('M-12 2 Q-2 -6 8 4 Q-2 12 -12 2Z', dk(col, 0.15), 2.2) +
+      C(15, -8, 2, INK, 0) + E(12, -1, 2.6, 1.6, '#f29aa3', 0) +
+      L('M-4 18 V24 M4 18 V24', INK, 2.2));
+  }
+  function house(x, y, s, roof) {
+    return G(T(x, y, s), R(-20, -18, 40, 26, 2, '#f4ead3') + P('M-26 -16 L0 -36 L26 -16Z', roof || '#c96a52') + R(-6, -6, 12, 14, 1, '#c9a06a', 2.5));
+  }
+  function garment(col, o) {
+    o = o || {};
+    // 体と そで（そでは 長い）
+    var out = P('M-30 -34 L-56 34 L-40 40 L-28 6Z', o.sleeve || col) + P('M30 -34 L56 34 L40 40 L28 6Z', o.sleeve || col);
+    out += P('M-18 -42 Q0 -34 18 -42 L32 -34 V46 H-32 V-34Z', col);
+    return out;
+  }
+  function butterflyMini(col) {
+    return L('M-3 -18 Q-8 -30 -14 -32 M3 -18 Q8 -30 14 -32', INK, 2.5) +
+      P('M-3 -8 Q-34 -36 -40 -12 Q-40 4 -3 0Z', col) + P('M3 -8 Q34 -36 40 -12 Q40 4 3 0Z', col) +
+      P('M-3 2 Q-30 8 -24 26 Q-14 32 -3 8Z', col) + P('M3 2 Q30 8 24 26 Q14 32 3 8Z', col) +
+      E(0, 0, 4, 16, '#5a4a40') + C(-26, -14, 3.5, '#5a4a40', 0) + C(26, -14, 3.5, '#5a4a40', 0);
+  }
+
+  var parts = { fourPetal: fourPetal, antenna: antenna, legs6: legs6, sky: sky, below: below, rim: rim, notes: notes,
+    bird: bird, house: house, garment: garment, butterflyMini: butterflyMini };
+  Object.keys(parts).forEach(function (k) { K[k] = parts[k]; });
+})();
