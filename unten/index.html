@@ -32,6 +32,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6 9 12l6 6"/></svg>
       <span>やめる</span>
     </button>
+    <button type="button" class="btn sound-btn bgm-btn" id="bgmBtn" aria-pressed="false"></button>
     <button type="button" class="btn sound-btn" id="soundBtn" aria-pressed="true"></button>
   </header>
 
@@ -90,6 +91,11 @@
       </div>
       <p class="line-name" id="lineName"></p>
       <div class="courses" id="courseList"></div>
+      <div class="opt-row" role="group" aria-label="あそびかた">
+        <span class="opt-label">あそびかた</span>
+        <button type="button" class="btn opt-btn" data-mode="yubi" aria-pressed="true">ゆびで</button>
+        <button type="button" class="btn opt-btn" data-mode="koe" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>こえで</span></button>
+      </div>
       <div class="opt-row" role="group" aria-label="むずかしさ">
         <span class="opt-label">むずかしさ</span>
         <button type="button" class="btn opt-btn" data-diff="easy" aria-pressed="true">やさしい</button>
@@ -97,10 +103,21 @@
         <button type="button" class="btn opt-btn" data-diff="hard" aria-pressed="false">むずかしい</button>
       </div>
       <p class="diff-help" id="diffHelp"></p>
-      <button type="button" class="btn go-btn" id="goBtn">
+      <div class="opt-row opt-small" role="group" aria-label="おんがくの おおきさ">
+        <span class="opt-label"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>おんがく</span>
+        <button type="button" class="btn opt-btn" data-bgm="0" aria-pressed="false">なし</button>
+        <button type="button" class="btn opt-btn" data-bgm="1" aria-pressed="false">ちいさい</button>
+        <button type="button" class="btn opt-btn" data-bgm="2" aria-pressed="true">ふつう</button>
+        <button type="button" class="btn opt-btn" data-bgm="3" aria-pressed="false">おおきい</button>
+      </div>
+      <p class="diff-help" id="bgmHelp" hidden>こえで あそぶ ときは、マイクが おんがくに はんのう しないように、はじめは「なし」だよ</p>
+      <div class="go-row">
+        <div class="name-chip" id="nameChip"></div>
+        <button type="button" class="btn go-btn" id="goBtn">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
         <span>しゅっぱつ！</span>
       </button>
+      </div>
     </section>
   </main>
 
@@ -141,6 +158,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
         <span id="brakeText">とまる</span>
       </button>
+      <!-- こえの おおきさ（こえで あそぶ とき） -->
+      <div class="koe-meter" id="koeMeter" hidden aria-hidden="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        <span class="koe-bar"><i class="koe-fill" id="koeFill"></i><i class="koe-line" id="koeLine"></i></span>
+      </div>
     </div>
 
     <!-- まんなかの おしらせ -->
@@ -158,6 +180,7 @@
       <p class="result-course" id="resultCourse"></p>
       <ol class="result-list" id="resultList"></ol>
       <p class="result-total" id="resultTotal"></p>
+      <button type="button" class="btn send-btn" id="sendBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 20.5h1M20.5 14v1"/></svg><span>きろくを おくる</span></button>
       <div class="result-btns">
         <button type="button" class="btn go-btn" id="againBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4.5h4.5"/></svg>
@@ -170,6 +193,25 @@
     </div>
   </div>
 
+  <!-- マイクの おねがい（こえで あそぶ とき。はじめに いちどだけ） -->
+  <div class="result" id="micAsk" hidden role="dialog" aria-modal="true" aria-labelledby="micTitle">
+    <div class="result-card mic-card">
+      <span class="mic-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span>
+      <h2 class="result-h" id="micTitle">マイクを つかうね</h2>
+      <p class="mic-text">こえの おおきさで ブレーキを かけるために、マイクを つかいます。<br>
+        ことばは ききとりません。こえは ろくおんしないし、どこにも おくりません。</p>
+      <p class="mic-sub">このあと「マイクを つかっても いいですか」と きかれたら、「きょか」を おしてね。</p>
+      <p class="mic-err" id="micErr" role="alert" hidden></p>
+      <div class="result-btns">
+        <button type="button" class="btn go-btn" id="micOkBtn"><span>マイクを つかう</span></button>
+        <button type="button" class="btn" id="micNoBtn"><span>ゆびで あそぶ</span></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../shared/qr/qrcode.js"></script>
+  <script src="../shared/kiroku.js"></script>
+  <script src="../shared/koe-switch.js"></script>
   <script src="../sugoroku/trains.js"></script>
   <script src="./buses.js"></script>
   <script src="./routes.js"></script>

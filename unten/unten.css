@@ -321,3 +321,40 @@ body.is-playing .home-btn { display: none; }
   border-radius: 0.4em; background: #4a4744;
   background-image: radial-gradient(circle at 18% 50%, #3fcf8e 0 0.22em, transparent 0.24em), radial-gradient(circle at 50% 50%, #8a7a5a 0 0.22em, transparent 0.24em), radial-gradient(circle at 82% 50%, #ff5a4a 0 0.22em, transparent 0.24em);
 }
+
+/* ---------- 3かいめ：こえ・おんがく・きろく ---------- */
+.opt-btn svg, .opt-label svg { width: 1.1em; height: 1.1em; vertical-align: -0.15em; margin-right: 4px; }
+.opt-btn:disabled { opacity: 0.4; cursor: default; }
+.opt-small .opt-btn { min-height: 52px; padding: 4px 16px; font-size: clamp(18px, 2vw, 22px); }
+.opt-small .opt-label { font-size: clamp(18px, 2vw, 22px); }
+.go-row { display: flex; align-items: center; justify-content: center; gap: 14px 22px; flex-wrap: wrap; }
+.name-chip:empty { display: none; }
+.bgm-btn svg { width: 26px; height: 26px; }
+
+/* こえの おおきさ（ブレーキの ボタンの 上） */
+.koe-meter {
+  position: absolute; right: 0; bottom: calc(100% + 12px);
+  display: flex; align-items: center; gap: 8px;
+  width: clamp(150px, 17vw, 200px);
+  padding: 8px 12px;
+  background: rgba(255, 253, 247, 0.92);
+  border: 3px solid var(--card-border);
+  border-radius: 999px;
+}
+.koe-meter svg { width: 26px; height: 26px; flex: none; color: var(--text); }
+.koe-bar { position: relative; flex: 1 1 auto; height: 18px; border-radius: 999px; background: #e2dccf; overflow: hidden; }
+.koe-fill { position: absolute; inset: 0; background: #6fb27a; transform-origin: left center; transform: scaleX(0); }
+.koe-line { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #3d3a35; left: 50%; }
+.koe-meter.is-over { border-color: #e0524a; }
+.koe-meter.is-over .koe-fill { background: #e0524a; }
+
+/* マイクの おねがい */
+.mic-card { gap: 14px; text-align: center; }
+.mic-icon svg { width: 64px; height: 64px; color: var(--text); }
+.mic-text, .mic-sub { word-break: keep-all; overflow-wrap: anywhere; margin: 0; font-size: clamp(18px, 2.1vw, 22px); line-height: 1.6; }
+.mic-sub { color: var(--muted); }
+.mic-err { margin: 0; padding: 10px 16px; border-radius: 16px; background: #fde8e4; color: #a33a32; font-weight: 700; font-size: clamp(17px, 2vw, 21px); }
+
+/* けっか：きろくを おくる */
+.send-btn { background: var(--card); border-color: var(--card-border); }
+.send-btn svg { width: 28px; height: 28px; }

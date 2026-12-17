@@ -4,11 +4,13 @@
 // つかいかた：UntenSound.unlock()（タップの 中で よぶ）／UntenSound.fx('door') など／
 //   UntenSound.run(はやさ 0〜1, ブレーキ 0〜1, しゅるい)（毎こま。走る音と ブレーキの 音の 大きさ）／
 //   UntenSound.setSound(true/false)／UntenSound.duck(true/false)
+//   UntenSound.bgm(大きさ 0〜3)（0：なし・1：ちいさい・2：ふつう・3：おおきい）／UntenSound.runVol(0〜1)（走る音の 大きさ）
+// ・BGM は この ファイルの 中で 作曲した オリジナルの 曲（のんびり ドライブする ような 曲）
 (function (global) {
   'use strict';
 
   var AC = global.AudioContext || global.webkitAudioContext;
-  var ctx = null, master = null;
+  var ctx = null, master = null, bgmGain = null;
   var soundOn = true;
 
   function ensure() {
@@ -19,6 +21,10 @@
         master = ctx.createGain();
         master.gain.value = soundOn ? 1 : 0;
         master.connect(ctx.destination);
+        bgmGain = ctx.createGain();
+        bgmGain.gain.value = 0;
+        bgmGain.connect(master);
+        ctx.onstatechange = function () { if (bgmLevel && ctx.state !== 'running') setTimeout(function () { wake(); }, 300); };
       }
       wake(true);
       return true;
@@ -192,22 +198,96 @@
     runN = { rf: rf, rg: rg, mo: mo, mg: mg, bf: bf, bg: bg };
   }
   // sp：はやさ（0〜1）／brake：ブレーキ（0〜1）／kind：でんしゃの しゅるい（sl・dc・shin・bus など）
+  var runK = 1;   // 走る音の 大きさ（こえで あそぶ ときは 小さく）
+  function runVol(v) { runK = Math.max(0, Math.min(1, v)); }
   function run(sp, brake, kind) {
     if (!ctx) return;
     if (!runN) { if (!soundOn) return; try { makeRun(); } catch (e) { return; } }
     var t = ctx.currentTime;
     sp = Math.max(0, Math.min(1, sp || 0));
-    var motor = kind === 'sl' ? 0 : kind === 'dc' || kind === 'bus' ? 0.035 : 0.022;
-    runN.rg.gain.setTargetAtTime(sp > 0.01 ? 0.05 + sp * 0.09 : 0, t, 0.1);
+    var motor = (kind === 'sl' ? 0 : kind === 'dc' || kind === 'bus' ? 0.035 : 0.022) * runK;
+    runN.rg.gain.setTargetAtTime(sp > 0.01 ? (0.05 + sp * 0.09) * runK : 0, t, 0.1);
     runN.rf.frequency.setTargetAtTime(250 + sp * 900, t, 0.1);
     runN.mg.gain.setTargetAtTime(sp > 0.01 ? motor : 0, t, 0.1);
     var base = kind === 'dc' || kind === 'bus' ? 55 : kind === 'shin' ? 300 : 120;
     runN.mo.frequency.setTargetAtTime(base + sp * (kind === 'dc' || kind === 'bus' ? 70 : 520), t, 0.1);
-    var b = brake > 0 && sp > 0.02 ? Math.min(1, brake) * (0.012 + (1 - sp) * 0.03) : 0;
+    var b = brake > 0 && sp > 0.02 ? Math.min(1, brake) * (0.012 + (1 - sp) * 0.03) * runK : 0;
     runN.bg.gain.setTargetAtTime(b, t, 0.08);
     runN.bf.frequency.setTargetAtTime(2600 + (1 - sp) * 1400, t, 0.1);
   }
   function quiet() { run(0, 0); }
+
+
+  // ---------- BGM（オリジナルの 曲。ヘ長調・のんびり） ----------
+  var PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function hzOf(name) {
+    var m = /^([A-G])(#?)(\d)$/.exec(name);
+    var midi = PC[m[1]] + (m[2] ? 1 : 0) + (Number(m[3]) + 1) * 12;
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+  // 1小節は 8分音符 8こ。「音:長さ」（長さは 8分音符の 数）、r は 休み。A# は シの フラット
+  var BPM = 88;
+  var CHORDS = ['F', 'C', 'Dm', 'Bb', 'F', 'Bb', 'C', 'F', 'Bb', 'F', 'Gm', 'C', 'F', 'Dm', 'Gm C', 'F'];
+  var ROOT = { F: ['F2', 'C3'], C: ['C3', 'G2'], Dm: ['D3', 'A2'], Bb: ['A#2', 'F3'], Gm: ['G2', 'D3'] };
+  var MEL = [
+    'A4:2 C5:2 F5:3 E5:1', 'D5:2 C5:2 G4:4', 'F4:1 A4:1 D5:2 C5:2 A4:2', 'A#4:3 A4:1 G4:4',
+    'A4:2 C5:1 D5:1 C5:2 A4:2', 'A#4:2 D5:2 F5:2 D5:2', 'E5:2 D5:1 C5:1 A#4:2 G4:2', 'F4:6 r:2',
+    'D5:2 F5:2 F5:2 D5:2', 'C5:2 A4:2 F4:2 A4:2', 'A#4:2 D5:2 G5:3 F5:1', 'E5:2 G5:2 C5:4',
+    'F5:2 E5:1 D5:1 C5:2 A4:2', 'D5:2 F5:2 A5:2 F5:2', 'G5:2 F5:2 E5:2 G5:2', 'F5:6 r:2'
+  ];
+  function playBar(t0, i, e) {
+    var pos = 0;
+    MEL[i].split(' ').forEach(function (tok) {
+      var p = tok.split(':'), len = Number(p[1]);
+      if (p[0] !== 'r') {
+        var tt = t0 + pos * e;
+        tone(tt, hzOf(p[0]), 0.085, len * e * 0.95 + 0.2, 'triangle', null, songGain);
+        tone(tt, hzOf(p[0]) * 2, 0.01, len * e * 0.6, 'sine', null, songGain);
+      }
+      pos += len;
+    });
+    var chs = CHORDS[i].split(' ');
+    for (var k = 0; k < 4; k++) {
+      var r = ROOT[chs[chs.length === 2 && k >= 2 ? 1 : 0]];
+      // ベース（ぽん・ぽん と のんびり）
+      tone(t0 + k * 2 * e, hzOf(r[k % 2]), 0.11, e * 1.5, 'sine', null, songGain);
+      // うらの わおん（かるく）
+      tone(t0 + (k * 2 + 1) * e, hzOf(r[0]) * 4, 0.018, e * 0.7, 'triangle', null, songGain);
+    }
+  }
+  var bgmTimer = 0, nextBarAt = 0, bar = 0, songGain = null, bgmLevel = 0;
+  var LEVEL_GAIN = [0, 0.22, 0.42, 0.65];
+  function bgmTick() {
+    if (!ctx || !songGain) return;
+    if (ctx.state !== 'running') { wake(); return; }
+    if (nextBarAt < ctx.currentTime + 0.05) nextBarAt = ctx.currentTime + 0.1;
+    var e = 60 / BPM / 2;
+    while (nextBarAt < ctx.currentTime + 1.5) {
+      try { playBar(nextBarAt, bar, e); } catch (x) {}
+      nextBarAt += e * 8;
+      bar = (bar + 1) % MEL.length;
+    }
+  }
+  function bgm(level) {
+    bgmLevel = Math.max(0, Math.min(3, level | 0));
+    if (!bgmLevel) {
+      clearInterval(bgmTimer); bgmTimer = 0;
+      if (ctx && bgmGain) { bgmGain.gain.cancelScheduledValues(ctx.currentTime); bgmGain.gain.setTargetAtTime(0, ctx.currentTime, 0.15); }
+      if (songGain) { var old = songGain; songGain = null; setTimeout(function () { try { old.disconnect(); } catch (x) {} }, 800); }
+      return;
+    }
+    if (!ensure()) return;
+    bgmGain.gain.cancelScheduledValues(ctx.currentTime);
+    bgmGain.gain.setTargetAtTime(LEVEL_GAIN[bgmLevel], ctx.currentTime, 0.15);
+    if (!bgmTimer) {
+      bar = 0;
+      songGain = ctx.createGain();
+      songGain.connect(bgmGain);
+      nextBarAt = ctx.currentTime + 0.1;
+      bgmTick();
+      bgmTimer = setInterval(bgmTick, 200);
+    }
+  }
 
   function setSound(on) {
     soundOn = !!on;
@@ -220,7 +300,7 @@
   }
 
   global.UntenSound = {
-    unlock: unlock, fx: fx, run: run, quiet: quiet, setSound: setSound, duck: duck,
+    unlock: unlock, fx: fx, run: run, quiet: quiet, setSound: setSound, duck: duck, bgm: bgm, runVol: runVol,
     wake: function () { wake(true); },
     getContext: function () { return ctx; }
   };

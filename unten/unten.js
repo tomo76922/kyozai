@@ -5,6 +5,9 @@
 // ・ふつう：じどうで 走る。「ブレーキ」を おしている あいだだけ おそく なる。はなすと また 少し すすむ
 // ・むずかしい：「すすむ」と「ブレーキ」を じぶんで。スピード せいげんを こえると「スピードを おとしてね」
 // ・とまったら「ぴったり！／いいね！／おしい！」（しっぱい という ことばは つかわない）
+// ・こえで あそぶ（やさしい・ふつう）：こえの おおきさで「とまる」／「ブレーキ」（../shared/koe-switch.js）。はんていは ひろめ
+// ・おんがく（BGM）：なし・ちいさい・ふつう・おおきい。こえで あそぶ ときは べつに おぼえて、はじめは なし
+// ・おわったら きろくを のこす（../shared/kiroku.js。コース・むずかしさ・あそびかた ごとの ランキング）
 // ・設定は ユーザーごとに 保存（KUser.store。保存名 unten-v1）
 (function () {
   'use strict';
@@ -18,7 +21,7 @@
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   // ---------- せってい（ユーザーごと） ----------
-  var conf = { kind: 'train', train: 'tohoku', bus: 'machibus', course: {}, diff: 'easy', sound: true };
+  var conf = { kind: 'train', train: 'tohoku', bus: 'machibus', course: {}, diff: 'easy', sound: true, mode: 'yubi', bgm: 2, bgmKoe: 0, bgmLast: 2 };
   try {
     var saved = JSON.parse(store.getItem(SAVE) || 'null');
     if (saved && typeof saved === 'object') Object.keys(conf).forEach(function (k) { if (saved[k] != null) conf[k] = saved[k]; });
@@ -28,6 +31,9 @@
   if (!VB.has(conf.bus)) conf.bus = 'machibus';
   if (conf.kind !== 'bus') conf.kind = 'train';
   if (!conf.course || typeof conf.course !== 'object') conf.course = {};
+  if (conf.mode !== 'koe') conf.mode = 'yubi';
+  ['bgm', 'bgmKoe', 'bgmLast'].forEach(function (k) { conf[k] = clamp(conf[k] | 0, 0, 3); });
+  if (!conf.bgmLast) conf.bgmLast = 2;
   function saveConf() { try { store.setItem(SAVE, JSON.stringify(conf)); } catch (e) {} }
 
   // ---------- 運転士（いまの ユーザーの どうぶつ） ----------
@@ -84,6 +90,7 @@
 
   // むずかしさ：ぴったり・いいね の はば（m）
   var JUDGE = { easy: [4, 10], normal: [2.5, 7], hard: [2, 6] };
+  var KOE_WIDE = 1.6;   // こえで あそぶ ときは ひろく（こえを だしてから きくまでの おくれ ぶん）
   var POINT = { pitta: 100, iine: 70, oshii: 40 };
   var SIG_POINT = { pitta: 50, iine: 35, oshii: 20 };   // しんごうで とまった とき
   var WORD = { pitta: 'ぴったり！', iine: 'いいね！', oshii: 'おしい！' };
@@ -92,6 +99,15 @@
     normal: 'じどうで はしるよ。「ブレーキ」を おして いる あいだ、おそく なるよ',
     hard: '「すすむ」と「ブレーキ」を じぶんで おそう。スピード せいげんに きを つけてね'
   };
+  var DIFF_HELP_KOE = {
+    easy: 'じどうで はしるよ。とまる ところが ちかく なったら、こえを だすと とまるよ',
+    normal: 'じどうで はしるよ。こえを だして いる あいだ、ブレーキが かかるよ'
+  };
+
+  // ---------- こうかおん（こえで あそぶ ときは、ならした あと すこし マイクを きかない） ----------
+  var FX_MS = { bell: 2800, doorOpen: 1500, doorClose: 1600, busDoor: 1500, winker: 1500, chime: 1400, goal: 2200, sigGreen: 900,
+    poppo: 1400, horn: 1400, busHorn: 1200, air: 900, pitta: 1200, iine: 1000, oshii: 1000 };
+  function fx(name, arg) { SND.fx(name, arg); if (FX_MS[name]) koeIgnore(FX_MS[name]); }
 
   // ---------- よみあげ ----------
   var synth = window.speechSynthesis || null;
@@ -124,8 +140,9 @@
     var my = ++sayId;
     return new Promise(function (res) {
       var done = false;
-      function fin() { if (done) return; done = true; if (my === sayId) SND.duck(false); SND.wake(); res(); }
+      function fin() { if (done) return; done = true; if (my === sayId) { SND.duck(false); koeIgnore(350, true); } SND.wake(); res(); }
       var guess = 900 + text.replace(/\s/g, '').length * 200;
+      koeIgnore(guess + 600);
       if (!conf.sound || !synth || !window.SpeechSynthesisUtterance) { setTimeout(fin, Math.min(guess, 2500)); return; }
       try {
         synth.cancel();
@@ -150,9 +167,45 @@
   }
   soundBtn.addEventListener('click', function () {
     conf.sound = !conf.sound; saveConf(); paintSound();
-    if (conf.sound) { SND.unlock(); SND.fx('press'); } else hush();
+    if (conf.sound) { SND.unlock(); fx('press'); } else hush();
   });
   paintSound();
+
+  // ---------- おんがく（BGM） ----------
+  var bgmBtn = $('bgmBtn');
+  function bgmKey() { return conf.mode === 'koe' ? 'bgmKoe' : 'bgm'; }
+  function bgmLevel() { return conf[bgmKey()]; }
+  function applyBgm() { SND.bgm(G && !document.hidden ? bgmLevel() : 0); }
+  function paintBgm() {
+    var lv = bgmLevel();
+    bgmBtn.setAttribute('aria-pressed', lv ? 'true' : 'false');
+    bgmBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>' +
+      (lv ? '' : '<path d="M3 3l18 18"/>') + '</svg><span>' + (lv ? 'おんがく あり' : 'おんがく なし') + '</span>';
+    document.querySelectorAll('[data-bgm]').forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-bgm')) === lv)); });
+    $('bgmHelp').hidden = !(conf.mode === 'koe' && !lv);
+  }
+  function setBgm(lv) {
+    conf[bgmKey()] = lv;
+    if (lv) conf.bgmLast = lv;
+    saveConf(); paintBgm(); applyBgm();
+  }
+  bgmBtn.addEventListener('click', function () {
+    SND.unlock();
+    setBgm(bgmLevel() ? 0 : (conf.bgmLast || 2));
+    fx('press');
+  });
+  document.querySelectorAll('[data-bgm]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      SND.unlock(); fx('press');
+      setBgm(Number(b.getAttribute('data-bgm')));
+      // ためしに すこし ならす
+      var lv = bgmLevel();
+      SND.bgm(lv);
+      clearTimeout(bgmTry);
+      if (!G) bgmTry = setTimeout(function () { if (!G) SND.bgm(0); }, 2600);
+    });
+  });
+  var bgmTry = 0;
 
   // ---------- えらぶ がめん ----------
   var steps = { kind: $('stepKind'), train: $('stepTrain'), bus: $('stepBus'), course: $('stepCourse') };
@@ -166,13 +219,13 @@
   document.querySelectorAll('.kind-card').forEach(function (b) {
     b.addEventListener('click', function () {
       SND.unlock(); unlockSpeech();
-      SND.fx('press');
+      fx('press');
       conf.kind = b.getAttribute('data-kind') === 'bus' ? 'bus' : 'train'; saveConf();
       showStep(conf.kind);
     });
   });
   document.querySelectorAll('[data-back]').forEach(function (b) {
-    b.addEventListener('click', function () { SND.fx('press'); showStep(b.getAttribute('data-back')); });
+    b.addEventListener('click', function () { fx('press'); showStep(b.getAttribute('data-back')); });
   });
 
   function trainCard(t, extra) {
@@ -188,7 +241,7 @@
       SND.unlock(); unlockSpeech();
       conf.train = b.getAttribute('data-train'); saveConf();
       var t = TR.get(conf.train);
-      SND.fx(t.kind === 'sl' ? 'poppo' : t.kind === 'tram' ? 'chin' : 'horn');
+      fx(t.kind === 'sl' ? 'poppo' : t.kind === 'tram' ? 'chin' : 'horn');
       say(t.kind === 'shin' ? t.yomi + '。' + t.say : t.say);
       document.querySelectorAll('[data-train]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
       showStep('course');
@@ -203,7 +256,7 @@
     b.addEventListener('click', function () {
       SND.unlock(); unlockSpeech();
       conf.bus = b.getAttribute('data-bus'); saveConf();
-      SND.fx('busHorn');
+      fx('busHorn');
       say(VB.get(conf.bus).say);
       document.querySelectorAll('[data-bus]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
       showStep('course');
@@ -229,23 +282,138 @@
     }).join('');
     $('courseList').querySelectorAll('[data-course]').forEach(function (b) {
       b.addEventListener('click', function () {
-        SND.fx('press');
+        fx('press');
         conf.course[lid] = Number(b.getAttribute('data-course')); saveConf();
         $('courseList').querySelectorAll('[data-course]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
       });
     });
     paintDiff();
   }
+  function isKoe() { return conf.mode === 'koe'; }
   function paintDiff() {
-    document.querySelectorAll('[data-diff]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-diff') === conf.diff)); });
-    $('diffHelp').textContent = DIFF_HELP[conf.diff];
+    // こえで あそぶ ときは「むずかしい」は なし（すすむ と ブレーキの 2つを こえでは できない）
+    if (isKoe() && conf.diff === 'hard') conf.diff = 'normal';
+    document.querySelectorAll('[data-diff]').forEach(function (b) {
+      var d = b.getAttribute('data-diff');
+      b.setAttribute('aria-pressed', String(d === conf.diff));
+      b.disabled = isKoe() && d === 'hard';
+    });
+    document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === conf.mode)); });
+    $('diffHelp').textContent = (isKoe() ? DIFF_HELP_KOE : DIFF_HELP)[conf.diff];
+    paintBgm();
   }
   document.querySelectorAll('[data-diff]').forEach(function (b) {
-    b.addEventListener('click', function () { SND.fx('press'); conf.diff = b.getAttribute('data-diff'); saveConf(); paintDiff(); });
+    b.addEventListener('click', function () { fx('press'); conf.diff = b.getAttribute('data-diff'); saveConf(); paintDiff(); });
+  });
+  document.querySelectorAll('[data-mode]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      fx('press');
+      conf.mode = b.getAttribute('data-mode') === 'koe' ? 'koe' : 'yubi';
+      saveConf(); paintDiff();
+    });
   });
   $('goBtn').addEventListener('click', function () {
     SND.unlock(); unlockSpeech();
-    startGame();
+    play();
+  });
+  // こえで あそぶ ときは マイクを つけてから
+  function play() {
+    clearTimeout(bgmTry);
+    if (isKoe()) useKoe(startGame); else startGame();
+  }
+  if (window.Kiroku) Kiroku.mountChip($('nameChip'));
+  paintDiff();
+
+  // ---------- こえで あそぶ（../shared/koe-switch.js。こえの おおきさ だけを みる。ろくおん しない） ----------
+  var KS = window.KoeSwitch || null;
+  var koe = null, koeTh = 0.5;
+  var micExplained = false, micNext = null;
+  var koeIgnoreUntil = 0, koeHoldUntil = 0, koeOverSince = 0;
+  function now() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  // ならした 音や よみあげを マイクが ひろわない ように、しばらく きかない
+  function koeIgnore(ms, reset) {
+    var t = now() + ms;
+    koeIgnoreUntil = reset ? t : Math.max(koeIgnoreUntil, t);
+    if (koe && koe.isRunning()) koe.ignoreFor(ms);
+    koeHoldUntil = 0; koeOverSince = 0;
+  }
+  if (KS) {
+    var kc = KS.loadSettings();
+    koeTh = kc.threshold;
+    koe = KS.create({
+      threshold: kc.threshold,
+      cooldown: Math.min(kc.cooldown, 800),
+      onTrigger: onKoe,
+      onLevel: onKoeLevel,
+      onStop: function () { onKoeLevel(0, koeTh); }
+    });
+  }
+  // やさしい：こえで「とまる」
+  function onKoe() {
+    if (!G || !G.koe || G.diff !== 'easy') return;
+    pressBrake(true);
+  }
+  // ふつう：こえが きこえて いる あいだ ブレーキ（とぎれても すこしの あいだは つづける）
+  var koeFill = $('koeFill'), koeMeterEl = $('koeMeter'), lastKoeV = -1, lastKoeOver = null;
+  function onKoeLevel(level, th) {
+    var t = now();
+    var raw = koe && koe.isRunning() ? koe.getRawLevel() : 0;
+    if (t >= koeIgnoreUntil && raw >= th) {
+      if (!koeOverSince) koeOverSince = t;
+      if (t - koeOverSince >= 80) koeHoldUntil = t + 320;
+    } else koeOverSince = 0;
+    if (koeMeterEl.offsetParent !== null) {
+      var v = Math.round(level * 100) / 100;
+      if (v !== lastKoeV) { lastKoeV = v; koeFill.style.transform = 'scaleX(' + v + ')'; }
+      var over = level >= th;
+      if (over !== lastKoeOver) { lastKoeOver = over; koeMeterEl.classList.toggle('is-over', over); }
+    }
+  }
+  function koeBraking() { return now() < koeHoldUntil; }
+
+  var micAskEl = $('micAsk'), micErr = $('micErr'), micOkBtn = $('micOkBtn');
+  function useKoe(next) {
+    if (koe && koe.isRunning()) { next(); return; }
+    micNext = next;
+    if (!micExplained || !koe) {
+      micErr.hidden = true;
+      micAskEl.hidden = false;
+      say('マイクを つかうね');
+      return;
+    }
+    startMic();
+  }
+  function startMic() {
+    if (!koe) { showMicError({ name: 'NotSupportedError' }); return; }
+    koe.start().then(function () {
+      micAskEl.hidden = true;
+      micOkBtn.querySelector('span').textContent = 'マイクを つかう';
+      $('koeLine').style.left = (koe.getThreshold() * 100).toFixed(1) + '%';
+      var fn = micNext; micNext = null;
+      if (fn) fn();
+    }, function (err) { showMicError(err); });
+  }
+  function showMicError(err) {
+    micErr.textContent = KS ? KS.errorMessage(err) : 'この ページでは マイクが つかえません。';
+    micErr.hidden = false;
+    micOkBtn.querySelector('span').textContent = 'もういちど ためす';
+    micAskEl.hidden = false;
+  }
+  function stopMic() { if (koe && koe.isRunning()) koe.stop(); koeHoldUntil = 0; }
+  micOkBtn.addEventListener('click', function () {
+    SND.unlock(); unlockSpeech();
+    hush();
+    micExplained = true;
+    micErr.hidden = true;
+    startMic();
+  });
+  $('micNoBtn').addEventListener('click', function () {
+    fx('press'); hush();
+    micAskEl.hidden = true;
+    var fn = micNext; micNext = null;
+    // ゆびで あそぶ に かえて はじめる
+    conf.mode = 'yubi'; saveConf(); paintDiff();
+    if (fn) fn();
   });
 
   // ---------- うんてん ----------
@@ -327,6 +495,8 @@
     G = {
       id: Date.now(),
       t: t, L: L, course: course, P: P, W: W, diff: conf.diff, bus: bus,
+      koe: conf.mode === 'koe' && conf.diff !== 'hard' && !!(koe && koe.isRunning()), koeBrake: false,
+      lineNo: course.no,
       line: line,
       p: W.X[0], v: 0, seg: 0,       // seg：さいごに 出た 駅（つぎに とまる 駅は seg+1）
       ti: 0,                         // つぎの とまる ところ（W.targets）
@@ -347,6 +517,11 @@
       }
     }
     trainImg = makeImg(t);
+    koeMeterEl.hidden = !G.koe;
+    if (!G.koe) stopMic();
+    SND.runVol(G.koe ? 0.4 : 1);
+    applyBgm();
+    $('sendBtn').hidden = true;
     $('pick').hidden = true;
     $('play').hidden = false;
     $('result').hidden = true;
@@ -369,6 +544,8 @@
     cancelAnimationFrame(raf);
     hush();
     SND.quiet();
+    applyBgm();
+    stopMic();
     $('play').hidden = true;
     $('result').hidden = true;
     $('pick').hidden = false;
@@ -377,7 +554,7 @@
     document.body.classList.remove('is-playing');
     showStep('course');
   }
-  $('quitBtn').addEventListener('click', function () { SND.fx('press'); quitGame(); });
+  $('quitBtn').addEventListener('click', function () { fx('press'); quitGame(); });
 
   // ---------- 上の 駅の じゅんばん ----------
   function paintRoute() {
@@ -426,7 +603,7 @@
       brakeCtl.classList.toggle('is-ready', false);
       goCtl.classList.toggle('is-ready', running && G.diff === 'hard' && G.v < 0.1 && !G.go && !G.brake);
     }
-    brakeCtl.classList.toggle('is-down', G.brake || G.easyBraking);
+    brakeCtl.classList.toggle('is-down', !!(G.brake || G.koeBrake || G.easyBraking));
     goCtl.classList.toggle('is-down', G.go);
   }
   function hold(el, on) {
@@ -446,7 +623,7 @@
   function pressBrake(on) {
     if (!G || G.phase !== 'run') { if (G) { G.brake = false; paintCtl(); } return; }
     if (G.diff === 'easy') {
-      if (on && G.near && !G.easyBraking) { G.easyBraking = true; SND.fx('press'); hideMsg(); }
+      if (on && G.near && !G.easyBraking) { G.easyBraking = true; fx('press'); hideMsg(); }
     } else {
       G.brake = on;
       if (on) { G.go = false; if (G.stoppedFar) hideMsg(); }
@@ -517,16 +694,17 @@
     G.W.signals.forEach(function (g) {
       if (g.walk != null) { g.walk += dt / 3; if (g.walk > 1) g.walk = null; }
     });
+    G.koeBrake = !!(G.koe && G.diff === 'normal' && G.phase === 'run' && koeBraking());
     if (G.phase === 'run') {
       var T = tgt(), sx = T.x, dist = sx - G.p, sig = !!T.sig;
       var cr = cruiseNow(), zone = P.zoneOf(Math.max(cr, Math.min(P.max, G.v)));
       var wasNear = G.near;
       G.near = dist < zone;
       if (G.near && !wasNear) {
-        SND.fx('near');
+        fx('near');
         var what = sig ? 'しんごうが あかだよ' : G.bus ? 'バスていが ちかいよ' : 'えきが ちかいよ';
-        if (G.diff === 'easy') showMsg(what + '。あおい かんばんで「とまる」を おしてね', false, 3500);
-        else if (G.diff === 'normal') showMsg(what + '。ブレーキで とめよう', false, 3000);
+        if (G.diff === 'easy') showMsg(what + (G.koe ? '。あおい かんばんで こえを だしてね' : '。あおい かんばんで「とまる」を おしてね'), false, 3500);
+        else if (G.diff === 'normal') showMsg(what + (G.koe ? '。こえで ブレーキを かけよう' : '。ブレーキで とめよう'), false, 3000);
         else showMsg(what, false, 2200);
       }
       var a = 0, over = sig ? 1.5 : P.over;
@@ -538,7 +716,7 @@
           a = G.v < target ? Math.min(P.acc * 0.9, (target - G.v) * 2) : -Math.min(1.1, (G.v - target) * 2);
         }
       } else if (G.diff === 'normal') {
-        if (G.brake) a = -P.brake;
+        if (G.brake || G.koeBrake) a = -P.brake;
         else {
           var tg = dist < zone * 0.55 ? P.creep : cr;
           if (dist < -over) tg = 0;
@@ -562,7 +740,7 @@
       // スピード せいげん（むずかしい）
       if (G.diff === 'hard') {
         var lim = limitAt(G.p), isOver = kmh(G.v, P) > lim + 2;
-        if (isOver && !G.overNow) { G.overNow = true; G.overSeg = true; SND.fx('warn'); showMsg('スピードを おとしてね', true, 0, 'over'); }
+        if (isOver && !G.overNow) { G.overNow = true; G.overSeg = true; fx('warn'); showMsg('スピードを おとしてね', true, 0, 'over'); }
         if (!isOver && G.overNow) { G.overNow = false; if (G.msgKind === 'over') hideMsg(); }
       }
 
@@ -572,20 +750,20 @@
         if (G.forced || G.easyBraking || dist < (sig ? P.okNear : P.okNear)) arrive(dist);
         else if (!G.stoppedFar) {
           G.stoppedFar = true;
-          showMsg('もう すこし さきだよ。' + (G.diff === 'hard' ? '「すすむ」を おしてね' : 'ブレーキを はなしてね'), false, 0, 'far');
+          showMsg('もう すこし さきだよ。' + (G.diff === 'hard' ? '「すすむ」を おしてね' : G.koeBrake ? 'こえを とめてね' : 'ブレーキを はなしてね'), false, 0, 'far');
         }
       } else if (G.stoppedFar && G.v > 0.5) { G.stoppedFar = false; if (G.msgKind === 'far') hideMsg(); }
 
       // レールの つなぎめの 音（25m ごと。バスは なし）
       if (!G.bus && G.p >= G.nextJoint) {
         var spd = G.v / P.max;
-        if (G.t.kind === 'sl') SND.fx('chuff', 0.5 + spd);
-        if (!G.line.tram || G.p % 50 < 25) SND.fx('joint', 0.4 + spd * 0.8);
+        if (G.t.kind === 'sl') fx('chuff', 0.5 + spd);
+        if (!G.line.tram || G.p % 50 < 25) fx('joint', 0.4 + spd * 0.8);
         G.nextJoint = G.p + (G.t.kind === 'sl' ? 12 : G.line.shin ? 60 : 25);
       }
       paintCtl();
     }
-    var brk = (G.brake || G.easyBraking || G.forced) ? 1 : 0;
+    var brk = (G.brake || G.koeBrake || G.easyBraking || G.forced) ? 1 : 0;
     SND.run(G.phase === 'run' ? G.v / G.P.max : 0, brk,
       G.bus ? 'bus' : G.t.kind === 'dc' ? 'dc' : G.t.kind === 'sl' ? 'sl' : G.line.shin ? 'shin' : 'emu');
   }
@@ -651,7 +829,7 @@
     var g0 = G, T = tgt();
     G.phase = 'stopping';
     G.v = 0; G.brake = false; G.go = false; G.easyBraking = false;
-    var err = Math.abs(dist), J = JUDGE[G.diff];
+    var err = Math.abs(dist), J = JUDGE[G.diff].map(function (x) { return G.koe ? x * KOE_WIDE : x; });
     var grade = err <= J[0] ? 'pitta' : err <= J[1] ? 'iine' : 'oshii';
     var shown = Math.round(err * 10) / 10, num = shown < 10 ? shown : Math.round(err);
     var line = T.sig ? 'とまる せん' : 'とまる せん';
@@ -661,7 +839,7 @@
     G.ti++;
     hideMsg();
     paintCtl();
-    SND.fx(grade);
+    fx(grade);
     SND.quiet();
     G.forced = false; G.stoppedFar = false; G.moved = false; G.overNow = false; G.near = false;
     if (T.sig) {
@@ -690,7 +868,7 @@
     }).then(function () {
       if (!alive(g)) return;
       s.state = 'green';
-      SND.fx('sigGreen');
+      fx('sigGreen');
       showMsg(g.diff === 'hard' ? 'あおに なったよ。「すすむ」を おしてね' : 'あおに なったよ。しゅっぱつ！', false, g.diff === 'hard' ? 0 : 2200, g.diff === 'hard' ? 'start' : '');
       g.phase = 'run';
       paintCtl();
@@ -706,11 +884,11 @@
       if (!alive(g)) return;
       hideJudge();
       g.phase = 'dwell';
-      SND.fx('air');
+      fx('air');
       return wait(600);
     }).then(function () {
       if (!alive(g)) return;
-      SND.fx(g.bus ? 'busDoor' : 'doorOpen');
+      fx(g.bus ? 'busDoor' : 'doorOpen');
       showMsg('ドアが ひらきます', false, 1800);
       return wait(1700);
     }).then(function () {
@@ -740,12 +918,12 @@
     if (g.bus) {
       p.then(function () {
         if (!alive(g)) return;
-        SND.fx('busDoor');
+        fx('busDoor');
         showMsg('ドアが しまります', false, 1800);
         return wait(1900);
       }).then(function () {
         if (!alive(g)) return;
-        SND.fx('winker');
+        fx('winker');
         showMsg('はっしゃ します', false, 1800);
         return wait(1700);
       }).then(function () {
@@ -757,7 +935,7 @@
       }).then(function () {
         // おきゃくさんが ボタンを おした
         if (!alive(g) || g.seg + 1 >= g.W.X.length || g.course.st[g.seg + 1].n !== next || g.phase === 'dwell') return;
-        SND.fx('chime');
+        fx('chime');
         if (!g.near && msgEl.hidden) showMsg('つぎ とまります', false, 2600);
         return wait(900).then(function () { if (alive(g)) return say('つぎ とまります'); });
       });
@@ -766,17 +944,17 @@
     p.then(function () {
       if (!alive(g)) return;
       showMsg('しゅっぱつ します', false, 2600);
-      if (k === 'tram') SND.fx('chin'); else SND.fx('bell');
+      if (k === 'tram') fx('chin'); else fx('bell');
       return wait(k === 'tram' ? 900 : 2700);
     }).then(function () {
       if (!alive(g)) return;
-      SND.fx('doorClose');
+      fx('doorClose');
       showMsg('ドアが しまります', false, 1900);
       return wait(2100);
     }).then(function () {
       if (!alive(g)) return;
-      if (k === 'sl') SND.fx('poppo');
-      else if (k === 'tram') SND.fx('chin');
+      if (k === 'sl') fx('poppo');
+      else if (k === 'tram') fx('chin');
       startRun(g);
       return say('つぎは ' + next);
     });
@@ -794,7 +972,7 @@
     g.phase = 'end';
     hideMsg();
     paintCtl();
-    SND.fx('goal');
+    fx('goal');
     var total = 0;
     $('resultList').innerHTML = g.results.map(function (r) {
       total += r.pts + r.bonus;
@@ -802,19 +980,34 @@
         '<span class="rg g-' + r.grade + '">' + WORD[r.grade] + '</span>' +
         '<span class="rp">' + r.pts + '<span class="bonus">' + (r.bonus ? ' ＋' + r.bonus : '') + '</span></span></li>';
     }).join('');
-    var dl = { easy: 'やさしい', normal: 'ふつう', hard: 'むずかしい' }[g.diff];
+    var dl = { easy: 'やさしい', normal: 'ふつう', hard: 'むずかしい' }[g.diff] + (g.koe ? '・こえ' : '');
     $('resultCourse').textContent = g.t.name + '　' + RT.courseName(g.course) + '（' + dl + '）';
+    stopMic();
+    koeMeterEl.hidden = true;
+    // きろく（コース・むずかしさ・あそびかた ごと。ゲスト・せんせいは のこらない）
+    g.kiroku = null;
+    if (window.Kiroku && g.course.no) {
+      try { g.kiroku = Kiroku.makeRecord({ g: 'unten', d: g.diff + '-' + (g.koe ? 'koe' : 'yubi'), st: g.course.no, s: total }); } catch (e) { g.kiroku = null; }
+    }
+    var sendBtn = $('sendBtn');
+    sendBtn.hidden = !g.kiroku;
+    if (window.Kiroku) Kiroku.showPlace(sendBtn, g.kiroku);
     $('resultTotal').textContent = 'ごうけい ' + total + ' ポイント';
     $('result').hidden = false;
     var pitta = g.results.filter(function (r) { return r.grade === 'pitta'; }).length;
     say('ごうけい ' + total + 'ポイント。' + (pitta ? 'ぴったりが ' + pitta + 'かい あったよ' : 'よく うんてん できたね'));
   }
-  $('againBtn').addEventListener('click', function () { SND.fx('press'); hush(); startGame(); });
-  $('toPickBtn').addEventListener('click', function () { SND.fx('press'); quitGame(); });
+  $('againBtn').addEventListener('click', function () { fx('press'); hush(); play(); });
+  $('sendBtn').addEventListener('click', function () {
+    fx('press');
+    if (G && G.kiroku && window.Kiroku) Kiroku.showSend(G.kiroku);
+  });
+  $('toPickBtn').addEventListener('click', function () { fx('press'); quitGame(); });
 
   window.addEventListener('resize', function () { if (scene && G) scene.resize(); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { SND.quiet(); if (G) { G.brake = false; G.go = false; paintCtl(); } }
+    applyBgm();
   });
 
   // しらべる ため（いまの ゲームの ようす）

@@ -70,15 +70,46 @@
     return x ? x.name + 'の ' + x.shape : '';
   }
 
+  // うんてんしの コース（ばんごう 1〜。unten/routes.js の no と おなじ じゅん。ふやす ときは うしろに 足す）
+  var UNTEN_COURSES = [
+    'うつのみやせん：おやま → いしばし',
+    'うつのみやせん：うつのみや → うじいえ',
+    'うつのみやせん：やいた → くろいそ',
+    'にっこうせん：うつのみや → かぬま',
+    'にっこうせん：かぬま → にっこう',
+    'からすやません：ほうしゃくじ → こうのやま',
+    'からすやません：おおがね → からすやま',
+    'もおか てつどう：くげた → もおか',
+    'もおか てつどう：もおか → ましこ',
+    'もおか てつどう：いちはな → もてぎ',
+    'LRT：うつのみやえき ひがしぐち → ようとう 3ちょうめ',
+    'LRT：ひらいし → せいりょう こうこうまえ',
+    'LRT：ゆいのもり ひがし → はが・たかねざわ こうぎょうだんち',
+    'わたらせ けいこく：ごうど → はらむこう',
+    'わたらせ けいこく：はらむこう → まとう',
+    'とうぶせん：とちぎ → とうぶにっこう',
+    'とうぶせん：しんかぬま → きぬがわおんせん',
+    'しんかんせん：おおみや → しんしらかわ',
+    'まちの バス：えきまえ → がっこうまえ',
+    'まちの バス：えきまえ → タワーまえ',
+    'コミュニティ バス：しやくしょまえ → ほいくえんまえ',
+    'コミュニティ バス：ゆうびんきょくまえ → おまつり ひろばまえ',
+    'こうそく バス：バスターミナルまえ → おんせんまえ',
+    'こうそく バス：バスターミナルまえ → ゆうえんちまえ',
+    'ボンネット バス：えきまえ → いしの くらまえ'
+  ];
+
   // ゲームと むずかしさ（ランキングの 画面でも つかう）
+  //   stages：ステージ（コース）の かず。stageNames が あれば その なまえ（なければ「ステージ〇」）
+  //   unit：てんすうの たんい（ランキングの 画面）
   //   order：'high' は 大きいほど 上、'low' は 小さいほど 上（めくった かいすう → じかん）
   var GAMES = {
     piyo: {
-      name: 'ぴよぴよ ラン', order: 'high', stages: 5,
+      name: 'ぴよぴよ ラン', order: 'high', stages: 5, unit: 'こ',
       diffs: [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']]
     },
     catch: {
-      name: 'たべもの キャッチ', order: 'high',
+      name: 'たべもの キャッチ', order: 'high', unit: 'てん',
       // 「あそびかた」と「せいげん じかん」ごと（「じかん なし」は ランキングに いれない）
       diffs: [
         ['yubi-60', 'ゆび・60びょう'], ['yubi-90', 'ゆび・90びょう'], ['yubi-120', 'ゆび・120びょう'],
@@ -93,11 +124,27 @@
       ]
     },
     shinkei: {
-      name: 'しんけいすいじゃく', order: 'low',
+      name: 'しんけいすいじゃく', order: 'low', unit: 'かい',
       diffs: [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']]
+    },
+    unten: {
+      name: 'うんてんし', order: 'high', unit: 'ポイント',
+      stages: UNTEN_COURSES.length, stageNames: UNTEN_COURSES,
+      // むずかしさ と あそびかた（ゆびで／こえで）ごと。むずかしい は ゆびだけ
+      diffs: [['easy-yubi', 'やさしい・ゆび'], ['normal-yubi', 'ふつう・ゆび'], ['hard-yubi', 'むずかしい・ゆび'],
+        ['easy-koe', 'やさしい・こえ'], ['normal-koe', 'ふつう・こえ']]
     }
   };
-  var GAME_ORDER = ['piyo', 'catch', 'shinkei'];
+  var GAME_ORDER = ['piyo', 'catch', 'shinkei', 'unten'];
+
+  // ステージ（コース）ごとに ランキングを わける ゲームか
+  function hasStages(g) { return !!(GAMES[g] && GAMES[g].stages); }
+  function stageLabel(g, st) {
+    var G = GAMES[g];
+    if (!G || !G.stages) return '';
+    return (G.stageNames && G.stageNames[st - 1]) || 'ステージ' + st;
+  }
+  function unitOf(g) { return (GAMES[g] && GAMES[g].unit) || ''; }
 
   function diffLabel(g, d) {
     var G = GAMES[g];
@@ -116,6 +163,7 @@
   function scoreText(r) {
     if (r.g === 'piyo') return 'どんぐり ' + r.s + 'こ';
     if (r.g === 'catch') return r.s + 'てん';
+    if (r.g === 'unten') return r.s + 'ポイント';
     if (r.g === 'shinkei') return r.s + 'かい・' + timeWords(r.t);
     return String(r.s);
   }
@@ -179,7 +227,7 @@
     if (!(r.s >= 0 && r.s < 1e7) || !(r.t >= 0 && r.t < 1e9)) return false;
     if (!(r.at > 1.5e12 && r.at < 4e12)) return false;
     if (!/^[a-z0-9]{6,16}$/.test(r.id)) return false;
-    if (r.g === 'piyo' ? !(r.st >= 1 && r.st <= G.stages) : r.st !== 0) return false;
+    if (G.stages ? !(r.st >= 1 && r.st <= G.stages && (r.st | 0) === r.st) : r.st !== 0) return false;
     return true;
   }
 
@@ -194,7 +242,7 @@
     try { a = JSON.parse(KU.storeFor(id).getItem(SCORE_KEY) || '[]'); } catch (e) {}
     return Array.isArray(a) ? a.filter(function (x) { return x && GAMES[x.g] && x.s >= 0; }) : [];
   }
-  function sameKind(x, g, d, st) { return x.g === g && x.d === d && (g !== 'piyo' || (x.st | 0) === (st | 0)); }
+  function sameKind(x, g, d, st) { return x.g === g && x.d === d && (!hasStages(g) || (x.st | 0) === (st | 0)); }
   // a が b より いい とき 負
   function better(a, b, g) {
     if (GAMES[g].order === 'low') return (a.s - b.s) || ((a.t | 0) - (b.t | 0));
@@ -423,7 +471,7 @@
     if (!r) return;
     var svg = '';
     try { svg = qrSvg(encode(r)); } catch (e) { svg = ''; }
-    var what = GAMES[r.g].name + '（' + diffLabel(r.g, r.d) + (r.g === 'piyo' ? '・ステージ' + r.st : '') + '）';
+    var what = GAMES[r.g].name + '（' + diffLabel(r.g, r.d) + (hasStages(r.g) ? '・' + stageLabel(r.g, r.st) : '') + '）';
     var ov = overlay(
       '<div class="kr-card kr-send">' +
         '<div class="kr-qr">' + (svg || '<p class="kr-sub">QRコードを つくれませんでした</p>') + '</div>' +
@@ -447,6 +495,9 @@
     markSvg: markSvg,
     colorLabel: colorLabel,
     diffLabel: diffLabel,
+    hasStages: hasStages,
+    stageLabel: stageLabel,
+    unitOf: unitOf,
     scoreText: scoreText,
     timeWords: timeWords,
     initialsText: initialsText,
