@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>カードずかん</title>
+  <meta name="description" content="たからばこで あつめた カードを 見る ずかん">
+  <meta name="theme-color" content="#fff8e6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="きょうざい">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="../shared/takara.css">
+  <style>
+    body { background: linear-gradient(180deg, #fff8e6, #fbefd6) fixed; }
+    .zk-page { max-width: 1200px; margin: 0 auto; padding: clamp(8px, 1.6vh, 16px) var(--side) 24px; }
+    .zk-headbar { display: flex; align-items: center; gap: 16px; }
+    .zk-headbar .title { flex: 1; margin: 0; font-size: clamp(30px, 4.6vw, 46px); letter-spacing: 0.06em; text-align: center; }
+    .zk-sp { width: 150px; flex: none; }
+    .zk-page .tz-title { display: none; }
+    .zk-hint { margin: 4px 0 0; font-size: 18px; color: #7a6a58; }
+  </style>
+  <script src="../shared/user.js" data-page="zukan" data-who="one"></script>
+</head>
+<body>
+  <div class="zk-page">
+    <header class="zk-headbar">
+      <a class="home-btn" href="../" aria-label="もくじに もどる">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+        <span class="home-text">もくじ</span>
+      </a>
+      <h1 class="title">カードずかん</h1>
+      <span class="zk-sp"></span>
+    </header>
+    <p class="zk-hint">なぞりがきの たからばこで カードを あつめよう。カードを おすと 大きく なるよ。</p>
+    <main id="zukan"></main>
+  </div>
+
+  <script src="../shared/takara-cards.js"></script>
+  <script src="../shared/takara-cards-2.js"></script>
+  <script src="../shared/takara-cards-3.js"></script>
+  <script src="../shared/takara-cards-4.js"></script>
+  <script src="../shared/takara-cards-5.js"></script>
+  <script src="../shared/takara.js"></script>
+  <script>
+    (function () {
+      var el = document.getElementById('zukan');
+      // 人を かえた ときは ページが よみなおされるので、ここでは 1かい 出すだけ
+      Takara.zukan({ mount: el });
+    })();
+  </script>
+  <script src="../pwa.js"></script>
+</body>
+</html>

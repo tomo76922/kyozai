@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ひらがなカード</title>
-  <meta name="description" content="タップすると読み上げる、ひらがな46文字のカード">
+  <meta name="description" content="タップすると読み上げる ひらがなの カード。おした もじを つなげて、メッセージを つたえられる">
   <meta name="theme-color" content="#f3efe6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,6 +16,7 @@
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
   <link rel="stylesheet" href="../common.css">
   <link rel="stylesheet" href="./style.css">
+  <script src="../shared/user.js" data-page="hiragana" data-who="one"></script>
 </head>
 <body>
   <header class="header">
@@ -24,25 +25,115 @@
       <span class="home-text">もくじ</span>
     </a>
     <h1 class="title">ひらがな カード</h1>
-    <div class="tabs" role="tablist" aria-label="ひょうじする もじ">
-      <button type="button" class="tab" role="tab" id="tab-seion"
-              aria-controls="sec-seion" aria-selected="true">あ〜ん</button>
-      <button type="button" class="tab" role="tab" id="tab-dakuon"
-              aria-controls="sec-dakuon" aria-selected="false" tabindex="-1">が・ざ・だ・ば・ぱ</button>
-    </div>
     <button type="button" class="btn" id="speedBtn" aria-pressed="false">ゆっくり</button>
+    <!-- 先生用：ながおし したときだけ ひらく -->
+    <button type="button" class="gear" id="gearBtn" aria-label="せってい（ながおしで ひらく）">
+      <span class="gear-text">せってい</span>
+    </button>
+    <p class="hint gear-hint" id="gearHint" role="status" hidden>ながく おして ください</p>
   </header>
+
+  <!-- メッセージの らん：おした もじが たまっていく -->
+  <section class="msg-panel" aria-label="メッセージ">
+    <div class="msg-box" id="msgBox">
+      <p class="msg-text" id="msgText"></p>
+      <p class="msg-empty" id="msgEmpty">カードを おすと、ここに もじが はいります</p>
+    </div>
+    <div class="acts" role="group" aria-label="メッセージの ボタン">
+      <button type="button" class="act act-read" id="readBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+        <span class="act-label">よみあげる</span>
+      </button>
+      <button type="button" class="act act-back" id="backBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h11v14H9l-6-7z"/><path d="m12 9.5 5 5"/><path d="m17 9.5-5 5"/></svg>
+        <span class="act-label">1もじ けす</span>
+      </button>
+      <button type="button" class="act act-clear" id="clearBtn" aria-label="ぜんぶ けす（ながおし）">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 13h9l1-13"/></svg>
+        <span class="act-label">ぜんぶ けす</span>
+      </button>
+      <button type="button" class="act act-big" id="bigBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+        <span class="act-label"><span class="nw">おおきく</span> <span class="nw">みせる</span></span>
+      </button>
+    </div>
+    <p class="hint clear-hint" id="clearHint" role="status" hidden>ながく おすと ぜんぶ きえます</p>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="ひょうじする もじ">
+    <button type="button" class="tab" role="tab" id="tab-seion"
+            aria-controls="sec-seion" aria-selected="true">あ〜ん</button>
+    <button type="button" class="tab" role="tab" id="tab-dakuon"
+            aria-controls="sec-dakuon" aria-selected="false" tabindex="-1">が・ざ・だ・ば・ぱ</button>
+    <button type="button" class="tab" role="tab" id="tab-kigou"
+            aria-controls="sec-kigou" aria-selected="false" tabindex="-1">ちいさい もじ・きごう</button>
+    <button type="button" class="tab" role="tab" id="tab-words"
+            aria-controls="sec-words" aria-selected="false" tabindex="-1">よく つかう ことば</button>
+  </div>
 
   <p class="notice" id="notice" hidden></p>
 
   <main>
     <section class="section" id="sec-seion" role="tabpanel" aria-labelledby="tab-seion">
-      <div class="grid" id="grid-seion" data-cols="11"></div>
+      <div class="grid" id="grid-seion" data-cols="10"></div>
     </section>
     <section class="section" id="sec-dakuon" role="tabpanel" aria-labelledby="tab-dakuon" hidden>
       <div class="grid" id="grid-dakuon" data-cols="5"></div>
     </section>
+    <section class="section" id="sec-kigou" role="tabpanel" aria-labelledby="tab-kigou" hidden>
+      <div class="grid" id="grid-kigou" data-cols="3"></div>
+    </section>
+    <section class="section" id="sec-words" role="tabpanel" aria-labelledby="tab-words" hidden>
+      <div class="words" id="wordsGrid"></div>
+      <p class="words-empty" id="wordsEmpty" hidden>ことばが ありません。せんせいが「せってい」で たせます。</p>
+    </section>
   </main>
+
+  <!-- おおきく みせる：がめん いっぱいに メッセージを だす -->
+  <div class="big-view" id="bigView" role="dialog" aria-modal="true" aria-label="おおきく みせる" hidden>
+    <p class="big-text" id="bigText" data-ku-fs></p>
+    <p class="big-note">タップで もどる</p>
+  </div>
+
+  <!-- 先生用：よく つかう ことばを ならべる -->
+  <div class="settings" id="settings" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+    <div class="set-inner">
+      <div class="set-head">
+        <h2 class="set-title" id="setTitle">よく つかう ことば（せんせい よう）</h2>
+        <button type="button" class="btn" id="closeBtn">とじる</button>
+      </div>
+
+      <p class="set-warn" id="saveWarn" hidden>ゲスト・せんせい の ときは、かえても のこりません（ページを とじると もとに もどります）。</p>
+
+      <section class="set-sec" aria-labelledby="h-list">
+        <h3 class="set-h" id="h-list">いまの ことば</h3>
+        <p class="set-note" id="setWho">「よく つかう ことば」の タブに、うえから じゅんに ならびます。</p>
+        <ol class="edit-list" id="editList"></ol>
+        <p class="set-note" id="editEmpty" hidden>ことばが ありません。したで たしてください。</p>
+      </section>
+
+      <section class="set-sec" aria-labelledby="h-add">
+        <h3 class="set-h" id="h-add">ことばを たす</h3>
+        <p class="set-note">ひらがな・カタカナで いれると、よみまちがいが すくなく なります。ことばの あいだを あけるときは スペースを いれます。</p>
+        <form class="own-form" id="addForm" autocomplete="off">
+          <label class="own-label" for="addWord">ことば</label>
+          <input class="own-input" id="addWord" type="text" maxlength="20" enterkeyhint="done"
+                 placeholder="れい：みず ください">
+          <button type="submit" class="btn">たす</button>
+        </form>
+        <p class="set-status" id="addStatus" role="status"></p>
+      </section>
+
+      <section class="set-sec" aria-labelledby="h-reset">
+        <h3 class="set-h" id="h-reset">はじめの ことばに もどす</h3>
+        <p class="set-note">おはよう・ありがとう・トイレ・いたい・のどが かわいた・つかれた・たのしい・もういちど・おわり に もどします。</p>
+        <div class="set-row">
+          <button type="button" class="btn btn-reset" id="resetBtn">もとに もどす</button>
+          <span class="set-status" id="resetStatus" role="status"></span>
+        </div>
+      </section>
+    </div>
+  </div>
 
   <script src="./app.js"></script>
   <script src="../pwa.js"></script>

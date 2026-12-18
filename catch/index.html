@@ -87,11 +87,11 @@
           </button>
         </div>
         <div class="koe-row" id="meRow" hidden>
-          <p class="koe-note">いきたい ほうを じっと みると、ひよこが うごくよ。ひよこも たべものも おおきく なるよ</p>
+          <p class="koe-note">いきたい ほうを じっと みると、ひよこが うごくよ。ひよこも たべものも おおきく なるよ。たべものは 1つずつ おちてくるよ</p>
           <p class="me-sub">iPad の「しせん トラッキング」で あそべます（ゆびで タップしても うごきます）</p>
         </div>
         <div class="koe-row" id="camRow" hidden>
-          <p class="koe-note">ひだりを みると ひだり、みぎを みると みぎに ひよこが うごくよ。iPad の まえの カメラで しらべるよ</p>
+          <p class="koe-note">ひだりを みると ひだり、みぎを みると みぎに ひよこが うごくよ。たべものは 1つずつ おちてくるよ。iPad の まえの カメラで しらべるよ</p>
           <button type="button" class="btn koe-test-btn" id="camTestBtn">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>
             <span>しせんテスト</span>
@@ -254,6 +254,18 @@
         <p class="set-note set-note-gap" id="thNote"></p>
         <div class="set-row">
           <button type="button" class="btn" id="setTestBtn">こえテストを ひらく</button>
+        </div>
+      </section>
+
+      <section class="set-sec" aria-labelledby="h-megap">
+        <h3 class="set-h" id="h-megap">めで あそぶ（iPadの きのう・カメラ）</h3>
+        <p class="set-note">めで あそぶ ときは、落ちてくる 物が いつも 1つだけです。まえの 物が なくなってから、つぎの 物が でるまでの 間です（でる すこし まえに、でてくる 列の 上が うすく 光ります）。</p>
+        <div class="set-row" role="group" aria-label="つぎが でるまでの あいだ">
+          <button type="button" class="btn opt-btn" data-me-gap="0.5" aria-pressed="false">0.5びょう</button>
+          <button type="button" class="btn opt-btn" data-me-gap="1" aria-pressed="true">1びょう</button>
+          <button type="button" class="btn opt-btn" data-me-gap="1.5" aria-pressed="false">1.5びょう</button>
+          <button type="button" class="btn opt-btn" data-me-gap="2" aria-pressed="false">2びょう</button>
+          <button type="button" class="btn opt-btn" data-me-gap="3" aria-pressed="false">3びょう</button>
         </div>
       </section>
 

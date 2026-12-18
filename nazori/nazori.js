@@ -498,6 +498,17 @@
     if (wset) renderWordBar();
   }
 
+  // おなじ 線を もどって 書く ところが あるか（b・h・m・n・r の 1画 など）
+  function hasBack(pts) {
+    for (var i = 2; i < pts.length; i++) {
+      var ax = pts[i - 1].x - pts[i - 2].x, ay = pts[i - 1].y - pts[i - 2].y;
+      var bx = pts[i].x - pts[i - 1].x, by = pts[i].y - pts[i - 1].y;
+      var la = Math.sqrt(ax * ax + ay * ay), lb = Math.sqrt(bx * bx + by * by);
+      if (la > 0 && lb > 0 && (ax * bx + ay * by) / (la * lb) < -0.99) return true;
+    }
+    return false;
+  }
+
   // 1画を 作る（d：線、np：番号の 位置）
   function makeStroke(dStr, np, num, dot, ptsIn) {
     var p = el('path', { d: dStr, 'stroke-width': guideWidth() });
@@ -516,7 +527,8 @@
     var t = el('text', { x: np[0], y: np[1] });
     t.textContent = String(num);
     g.appendChild(t);
-    var s = { el: p, len: len, pts: pts, mark: g, d: dStr, dot: !!dot, loop: !dot && isSmallLoop(len, pts) };
+    var s = { el: p, len: len, pts: pts, mark: g, d: dStr, dot: !!dot, loop: !dot && isSmallLoop(len, pts),
+      back: !dot && !!ptsIn && hasBack(ptsIn) };
     p.setAttribute('stroke-width', guideWidthFor(s));
     return s;
   }
@@ -883,18 +895,25 @@
       return { ok: uLen < 16 * tol && dd < 11 * tol, why: 'off', score: dd + uLen };
     }
     var t0 = tp[0], t1 = tp[tp.length - 1];
-    var slack = thick ? 3 : 0;              // ふとい線のときは すこし ゆるく
+    // ふとい線のときは すこし ゆるく。もどって 書く 画は、ゆびが ずれやすいので もっと ゆるく
+    var slack = (thick ? 3 : 0) + (s.back ? 5 : 0);
     var dS = dist(u0, t0), dE = dist(u1, t1);
     var us = resample(user, 40);
     var uToT = mean(us.map(function (p) { return distToPoly(p, tp); }));
     var tToU = mean(tp.map(function (p) { return distToPoly(p, us); }));
-    var r = { ok: false, why: 'off', score: dS + dE + uToT + tToU };
+    var r = { ok: false, why: 'off', score: dS + dE + uToT + tToU, uToT: uToT };
 
-    if (uLen < Math.min(s.len * 0.35, s.len - 6 * tol)) { r.why = 'short'; return r; }
+    if (uLen < Math.min(s.len * (s.back ? 0.3 : 0.35), s.len - 6 * tol)) { r.why = 'short'; return r; }
     // 反対むきに かいた
     if (s.len > 12 * tol && dist(u0, t1) + dist(u1, t0) < dS + dE - 8 * tol) { r.why = 'reverse'; return r; }
     if (dS > (22 + slack) * tol || dE > (26 + slack) * tol) return r;
     if (uToT > (11 + slack) * tol || tToU > (13 + slack) * tol) return r;
+    // もどって 書く 画：ゆるくした かわりに、かいていない ところ（まるや 山の ぬけ）が ないかを 見る
+    if (s.back) {
+      var far = 0;
+      tp.forEach(function (p) { far = Math.max(far, distToPoly(p, us)); });
+      if (far > (15 + (thick ? 3 : 0)) * tol) { r.why = 'part'; return r; }
+    }
     r.ok = true;
     return r;
   }
@@ -961,10 +980,13 @@
     }
 
     var sub;
-    var oc = !wrongOrder && cur === 0 ? looksOtherCase(user) : '';
+    // うすい 線の 上を かいて いるのに たりない ときは、おおもじ・こもじの まちがいとは しない
+    var onLine = !strokes[cur].dot && r.uToT < 6 * tol;
+    var oc = !wrongOrder && cur === 0 && !onLine ? looksOtherCase(user) : '';
     if (oc) sub = (oc === oc.toUpperCase() ? 'こもじ' : 'おおもじ') + 'で かこうね（' + (oc === oc.toUpperCase() ? 'おおもじ' : 'こもじ') + 'に なって いるよ）';
     else if (wrongOrder) sub = (cur + 1) + 'ばんから かこうね';
     else if (r.why === 'reverse') sub = '●の ほうから かこうね';
+    else if (strokes[cur].back && onLine) sub = 'ゆびを はなさずに さいごまで かこうね';
     else sub = strokes[cur].dot ? '●を さわってね' : 'うすい せんを なぞってね';
 
     // その画を そっと けす
@@ -1009,8 +1031,18 @@
       if (u.word) sayList([sayItem(last), { t: u.word, en: true }]);
       else sayChar(last);
     }, 700);
-    // じどうで つぎへ
-    if (autoNext) startWait();
+    // 1もじずつ れんしゅう して いる ときは、10もじ かけるごとに たからばこ
+    var box = false;
+    if (!seq && !wset) { takaraRun++; box = takaraRun % SET_SIZE === 0; }
+    if (box && takaraOn && window.Takara) {
+      setTimeout(function () {
+        clearWait();
+        Takara.open({ onClose: function () {
+          // とじたら、まだ おなじ もじの 画面なら いつもどおり じどうで つぎへ
+          if (autoNext && unit === u && finished && !traceView.hidden) startWait();
+        } });
+      }, 1600);
+    } else if (autoNext) startWait();   // じどうで つぎへ
   }
 
   // はなまるを 見えている ところの まんなかに
@@ -1188,6 +1220,15 @@
   var TAP_GUARD_MS = 350;   // かきおわった ゆびで すぐ すすまないように
   var autoNext = true;
   var waitSec = WAIT_DEFAULT;
+  // ごほうびの たからばこ（ユーザーごとに でる・でない）。takaraRun は 1もじずつ かいた かず
+  var takaraOn = true;
+  var takaraRun = 0;
+  try { takaraOn = kyozaiStore.getItem('nazori-takara') !== '0'; } catch (e) {}
+  var zukanBtn = document.getElementById('zukanBtn');
+  if (zukanBtn) {
+    if (!window.Takara || !Takara.zukan) zukanBtn.hidden = true;
+    else zukanBtn.addEventListener('click', function () { Takara.zukan(); });
+  }
   try {
     autoNext = kyozaiStore.getItem('nazori-auto') !== '0';
     var w = Math.round(Number(kyozaiStore.getItem('nazori-wait')) || WAIT_DEFAULT);
@@ -1249,10 +1290,21 @@
       '（まっている 間に 画面を タップすると すぐ つぎへ。えいたんごは よみあげの ぶん 1びょう ながく まちます）。「つぎ」ボタンでも すすめます。</p>' +
       '<div class="md-set-waits" role="group" aria-label="じどうで つぎへ" data-k="auto"></div>' +
       '<h3 class="md-set-h nz-set-h2">つぎの もじまで まつ じかん</h3>' +
-      '<div class="md-set-waits" role="group" aria-label="まつ じかん" data-k="wait"></div>';
+      '<div class="md-set-waits" role="group" aria-label="まつ じかん" data-k="wait"></div>' +
+      (window.Takara ? '<h3 class="md-set-h nz-set-h2">ごほうびの たからばこ</h3>' +
+      '<p class="md-set-note">1もじずつ 10もじ・えいたんご 10ご・「もじを いれる」の もじ ぜんぶ を かけたら、はなまるの あとに たからばこが でて、' +
+      'カードが 1まい もらえます（ユーザーごと）。「ためしに あける」は きろくに のこりません。</p>' +
+      '<div class="md-set-waits" role="group" aria-label="たからばこ" data-k="takara"></div>' : '');
     var autoBox = sec.querySelector('[data-k="auto"]');
     var waitBox = sec.querySelector('[data-k="wait"]');
+    var takaraBox = sec.querySelector('[data-k="takara"]');
     function render() {
+      if (takaraBox) {
+        takaraBox.innerHTML =
+          '<button type="button" class="md-set-wait" data-tk="1" aria-pressed="' + takaraOn + '">でる</button>' +
+          '<button type="button" class="md-set-wait" data-tk="0" aria-pressed="' + !takaraOn + '">でない</button>' +
+          '<button type="button" class="md-set-wait" data-tk="try">ためしに あける</button>';
+      }
       autoBox.innerHTML =
         '<button type="button" class="md-set-wait" data-auto="1" aria-pressed="' + autoNext + '">オン</button>' +
         '<button type="button" class="md-set-wait" data-auto="0" aria-pressed="' + !autoNext + '">オフ</button>';
@@ -1275,6 +1327,14 @@
       if (!b) return;
       waitSec = Number(b.dataset.s);
       try { kyozaiStore.setItem('nazori-wait', String(waitSec)); } catch (err) {}
+      render();
+    });
+    if (takaraBox) takaraBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tk]');
+      if (!b) return;
+      if (b.dataset.tk === 'try') { Takara.open({ trial: true }); return; }
+      takaraOn = b.dataset.tk === '1';
+      try { kyozaiStore.setItem('nazori-takara', takaraOn ? '1' : '0'); } catch (err) {}
       render();
     });
     render();
@@ -1433,13 +1493,153 @@
     return sec;
   }
 
+  // ---------- 先生用の せってい：アルファベットの かきじゅん いちらん ----------
+  // 1かくずつ 色と ばんごうと やじるしで 見せる。書き順が 分かれる 文字は ここで えらぶ（この iPad に 保存）
+  var ORD = window.NAZORI_ALPHA_ORDER || null;
+  var ORD_COLORS = ['#e0533d', '#2f7fd0', '#2a9d5c', '#b86ad0'];
+
+  // せんの ながさに そって すすんだ 点と むき
+  function along(st, d) {
+    for (var i = 1; i < st.length; i++) {
+      var dx = st[i][0] - st[i - 1][0], dy = st[i][1] - st[i - 1][1], l = Math.sqrt(dx * dx + dy * dy);
+      if (l > 0 && d <= l) return { x: st[i - 1][0] + dx * d / l, y: st[i - 1][1] + dy * d / l, ux: dx / l, uy: dy / l, seg: i };
+      d -= l;
+    }
+    return null;
+  }
+  function strokeLen(st) {
+    var t = 0;
+    for (var i = 1; i < st.length; i++) t += Math.sqrt(Math.pow(st[i][0] - st[i - 1][0], 2) + Math.pow(st[i][1] - st[i - 1][1], 2));
+    return t;
+  }
+  function arrowAt(a, color) {
+    var s = 20, w = 15;
+    var bx = a.x - a.ux * s, by = a.y - a.uy * s;
+    var pts = [[a.x + a.ux * s * 0.6, a.y + a.uy * s * 0.6], [bx - a.uy * w, by + a.ux * w], [bx + a.uy * w, by - a.ux * w]];
+    return '<polygon points="' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '" fill="' + color + '"/>';
+  }
+  // 1つの 文字の 書き順の 絵（大きめ）
+  function orderSvg(g) {
+    // ばんごうの まるも はみださないように はばを きめる
+    var lo = g.x0 - 30, hi = g.x1 + 30;
+    g.n.forEach(function (n) { lo = Math.min(lo, n[0] - 30); hi = Math.max(hi, n[0] + 30); });
+    var cx = (lo + hi) / 2, half = Math.max(105, (hi - lo) / 2), x0 = cx - half;
+    var h = '<svg class="ord-svg" viewBox="' + x0.toFixed(1) + ' -40 ' + (half * 2).toFixed(1) + ' 370" aria-hidden="true" focusable="false">';
+    [0, 100, 200, 300].forEach(function (y) {
+      h += '<line x1="' + x0 + '" x2="' + (x0 + half * 2) + '" y1="' + y + '" y2="' + y + '" class="gl-line' + (y === 200 ? ' is-base' : '') + '"/>';
+    });
+    var marks = '';
+    g.s.forEach(function (st, i) {
+      var c = ORD_COLORS[i % ORD_COLORS.length];
+      if (g.dot[i]) {
+        h += '<circle cx="' + st[0][0] + '" cy="' + st[0][1] + '" r="14" fill="' + c + '"/>';
+      } else {
+        h += '<polyline points="' + st.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '" class="ord-ink" stroke="' + c + '"/>';
+        // かきはじめの しるし
+        marks += '<circle cx="' + st[0][0] + '" cy="' + st[0][1] + '" r="11" fill="#fff" stroke="' + c + '" stroke-width="6"/>';
+        // おなじ せんを もどる ところ：文字の そとがわに 点の せんと やじるしを 出す
+        var back = {}, OFF = 34, gcx = (g.x0 + g.x1) / 2;
+        for (var q = 2; q < st.length; q++) {
+          var ax = st[q - 1][0] - st[q - 2][0], ay = st[q - 1][1] - st[q - 2][1];
+          var bx2 = st[q][0] - st[q - 1][0], by2 = st[q][1] - st[q - 1][1];
+          var la = Math.sqrt(ax * ax + ay * ay), lb = Math.sqrt(bx2 * bx2 + by2 * by2);
+          if (!(la > 0 && lb > 0 && (ax * bx2 + ay * by2) / (la * lb) < -0.995)) continue;
+          back[q] = 1;
+          var ux = bx2 / lb, uy = by2 / lb, px = -uy * OFF, py = ux * OFF;
+          var mx = (st[q - 1][0] + st[q][0]) / 2;
+          if ((mx + px - gcx) * (mx - gcx) < 0 || Math.abs(mx + px - gcx) < Math.abs(mx - px - gcx)) { px = -px; py = -py; }
+          marks += '<line x1="' + (st[q - 1][0] + px) + '" y1="' + (st[q - 1][1] + py) + '" x2="' + (st[q][0] + px) + '" y2="' + (st[q][1] + py) +
+            '" stroke="' + c + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 12"/>';
+          marks += arrowAt({ x: st[q - 1][0] + bx2 * 0.75 + px, y: st[q - 1][1] + by2 * 0.75 + py, ux: ux, uy: uy }, c);
+        }
+        // やじるし（ながい せんには いくつか。もどる ところは 上で 出した）
+        var len = strokeLen(st), k = Math.max(1, Math.round(len / 150));
+        for (var j = 1; j <= k; j++) {
+          var a = along(st, len * (j - 0.35) / k);
+          if (a && !back[a.seg]) marks += arrowAt(a, c);
+        }
+      }
+      var n = g.n[i];
+      marks += '<circle cx="' + n[0] + '" cy="' + n[1] + '" r="24" fill="' + c + '" stroke="#fff" stroke-width="4"/>' +
+        '<text x="' + n[0] + '" y="' + (n[1] + 11) + '" class="ord-num">' + (i + 1) + '</text>';
+    });
+    return h + marks + '</svg>';
+  }
+
+  function orderSection() {
+    var sec = document.createElement('section');
+    sec.className = 'md-set-sec ord';
+    sec.setAttribute('aria-labelledby', 'ordSetH');
+    sec.innerHTML = '<h3 class="md-set-h" id="ordSetH">アルファベットの かきじゅん いちらん</h3>' +
+      '<p class="md-set-note">いろと ばんごうが かく じゅんばん、○が かきはじめ、▶が すすむ むきです。' +
+      '学校や 教科書で 書き順が 分かれる 文字は、ならべて 出して います。つかう 書き順を えらんでください' +
+      '（この iPad の 中に 保存。ユーザー みんなに 効きます。つぎに その 文字を かく ときから かわります）。</p>' +
+      '<div class="ord-tabs" role="group" aria-label="おおもじ・こもじ">' +
+      '<button type="button" class="md-set-wait" data-case="u" aria-pressed="true">おおもじ ABC</button>' +
+      '<button type="button" class="md-set-wait" data-case="l" aria-pressed="false">こもじ abc</button>' +
+      '<button type="button" class="md-set-wait" data-case="v" aria-pressed="false">わかれる 文字だけ</button></div>' +
+      '<div class="ord-grid"></div>' +
+      '<button type="button" class="md-set-wait ord-reset">ぜんぶ はじめの 書き順に もどす</button>';
+    var grid = sec.querySelector('.ord-grid');
+    var tabsBox = sec.querySelector('.ord-tabs');
+    var mode = 'u';
+    var UP = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), LO = 'abcdefghijklmnopqrstuvwxyz'.split('');
+    function render() {
+      Array.prototype.forEach.call(tabsBox.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.case === mode)); });
+      var chars = mode === 'u' ? UP : mode === 'l' ? LO : UP.concat(LO).filter(function (c) { return ORD.variants[c]; });
+      var html = '';
+      chars.forEach(function (ch) {
+        var vs = ORD.variants[ch];
+        if (!vs) {
+          var g = ALPHA[ch];
+          html += '<div class="ord-card"><div class="ord-ch">' + ch + ' <small>' + g.s.length + 'かく</small></div>' + orderSvg(g) + '</div>';
+          return;
+        }
+        var cur = ORD.current(ch);
+        html += '<div class="ord-card is-var" style="--n:' + vs.length + '"><div class="ord-ch">' + ch + ' <small>わかれる 文字</small></div><div class="ord-vars">';
+        vs.forEach(function (v, i) {
+          var on = v.id === cur;
+          html += '<div class="ord-var' + (on ? ' is-on' : '') + '">' + orderSvg(ORD.glyph(ch, v.id)) +
+            '<p class="ord-note">' + (i === 0 ? '<b>はじめ</b> ' : '') + esc(v.note) + '</p>' +
+            '<button type="button" class="md-set-wait ord-pick" data-ch="' + ch + '" data-id="' + v.id + '" aria-pressed="' + on + '">' +
+            (on ? '✓ ' : '') + esc(v.label) + '</button></div>';
+        });
+        html += '</div></div>';
+      });
+      grid.innerHTML = html;
+    }
+    tabsBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-case]');
+      if (!b) return;
+      mode = b.dataset.case;
+      render();
+    });
+    grid.addEventListener('click', function (e) {
+      var b = e.target.closest('.ord-pick');
+      if (!b) return;
+      ORD.set(b.dataset.ch, b.dataset.id);
+      render();
+      if (setName === 'upper' || setName === 'lower') buildList();
+    });
+    sec.querySelector('.ord-reset').addEventListener('click', function () {
+      Object.keys(ORD.variants).forEach(function (ch) { ORD.set(ch, ORD.variants[ch][0].id); });
+      render();
+      if (setName === 'upper' || setName === 'lower') buildList();
+    });
+    render();
+    sec.mondaiRender = render;
+    return sec;
+  }
+
   if (window.Mondai) {
     var setWrap = document.createElement('div');
     var s1 = settingsSection();
     var s2 = EG ? eigoSettingsSection() : null;
     setWrap.appendChild(s1);
     if (s2) setWrap.appendChild(s2);
-    setWrap.mondaiRender = function () { s1.mondaiRender(); if (s2) s2.mondaiRender(); };
+    var s3 = ORD ? orderSection() : null;
+    if (s3) setWrap.appendChild(s3);
+    setWrap.mondaiRender = function () { s1.mondaiRender(); if (s2) s2.mondaiRender(); if (s3) s3.mondaiRender(); };
     Mondai.bindGear(document.getElementById('gearBtn'), document.getElementById('gearHint'),
       function () { stopDemo(); clearWait(); }, null, { section: setWrap });
   }
@@ -1594,6 +1794,8 @@
     drawHanamaru(endHanaG);
     endSound();
     setTimeout(function () { if ((seq || wset) && !endView.hidden) speak('ぜんぶ かけたね'); }, 900);
+    // ひとまとまり かけたら たからばこ（はなまると「ぜんぶ かけたね」の あと）
+    if (takaraOn && window.Takara) setTimeout(function () { if (!endView.hidden) Takara.open({}); }, 2400);
     againBtn.focus({ preventScroll: true });
   }
 
