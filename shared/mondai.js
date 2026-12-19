@@ -32,6 +32,10 @@
 //   quiz.next();         // つぎへ（hold の あとに よぶ）
 //   quiz.stop();         // まっているなら すぐ つぎへ（タブを きりかえる ときなど）
 //   quiz.cancel();       // とちゅうで やめる（ほかの 画面に もどるとき）
+//
+// ごほうびの たからばこ（shared/takara.js）：create に takara: true と takaraKey: 'keisan-takara' を わたした 教材だけ、
+//   10もんの セットが おわったら（まちがい直しの ときは 出さない）、はなまると 読み上げの あとに たからばこを 出す。
+//   でる・でない は ユーザーごとに takaraKey に 保存（はじめは でる）。歯車の 中には Mondai.takaraSection(takaraKey) を 入れる
 (function (global) {
   'use strict';
 
@@ -217,6 +221,7 @@
     var waitTimer = 0;
     var shownAt = 0;
     var sayTimer = 0;
+    var takaraStop = null;   // たからばこを 出すのを やめる
 
     function info() {
       return { index: index, total: size, review: review, results: results.slice() };
@@ -241,6 +246,7 @@
 
     function hideResult() {
       clearTimeout(sayTimer);
+      if (takaraStop) { takaraStop(); takaraStop = null; }
       resultEl.hidden = true;
       resultEl.innerHTML = '';
       if (area) area.classList.remove('md-done');
@@ -387,6 +393,18 @@
       }
       var first = resultEl.querySelector('.md-btn');
       if (first && first.focus) first.focus({ preventScroll: true });
+
+      // ごほうびの たからばこ（10もんの セットの おわり だけ。ぜんぶ せいかい で なくても 出す）
+      if (opts.takara && !review && isShown(resultEl) && takaraOn(opts.takaraKey)) {
+        if (takaraStop) takaraStop();
+        takaraStop = takaraLater(function () {
+          return state === 'done' && !resultEl.hidden && isShown(resultEl);
+        }, function () {
+          takaraStop = null;
+          var f = resultEl.querySelector('.md-btn');
+          if (f && f.focus && isShown(resultEl)) f.focus({ preventScroll: true });
+        });
+      }
     }
 
     resultEl.addEventListener('click', function (e) {
@@ -403,6 +421,7 @@
     // ほかの 画面に うつるときなど：まっているなら すぐ つぎへ（おわりの 画面は そのまま）
     function stop() {
       clearTimeout(sayTimer);
+      if (takaraStop) { takaraStop(); takaraStop = null; }
       if (state === 'wait') next();
     }
 
@@ -431,6 +450,74 @@
       current: function () { return cur; },
       info: info
     };
+  }
+
+  // ---------- ごほうびの たからばこ ----------
+  // でる・でない（ユーザーごと。key は 教材ごと。例：'keisan-takara'。はじめは でる）
+  function takaraOn(key) {
+    if (!global.Takara) return false;
+    var v = null;
+    try { v = (global.kyozaiStore || localStorage).getItem(key || 'mondai-takara'); } catch (e) {}
+    return v !== '0';
+  }
+
+  // はなまると 読み上げが おわってから たからばこを ひらく（なぞりがき と おなじくらいの 間）。
+  // ok()：まだ おわりの 画面が 出て いるか。onClose：とじたら よぶ。かえりちは「やめる」関数
+  var TAKARA_MIN_MS = 2400;    // おわりから すくなくとも この あいだ まつ
+  var TAKARA_MAX_MS = 7000;    // 読み上げが ながくても これ いじょうは またない
+  function takaraLater(ok, onClose) {
+    var t0 = Date.now(), timer = 0, dead = false;
+    function speaking() {
+      try { return !!(global.speechSynthesis && (global.speechSynthesis.speaking || global.speechSynthesis.pending)); } catch (e) { return false; }
+    }
+    function tick() {
+      if (dead) return;
+      if (!ok || ok()) {
+        if (speaking() && Date.now() - t0 < TAKARA_MAX_MS) { timer = setTimeout(tick, 200); return; }
+        // せっていの 画面を ひらいて いる ときは 出さない
+        if (document.body.classList.contains('md-is-settings') || !global.Takara || global.Takara.isOpen()) return;
+        dead = true;
+        global.Takara.open({ onClose: onClose });
+      }
+    }
+    timer = setTimeout(tick, TAKARA_MIN_MS);
+    return function () { dead = true; clearTimeout(timer); };
+  }
+
+  // 歯車の 中に 入れる まとまり：「でる／でない」「ためしに あける」「ずかん」（なぞりがき と おなじ 見た目）
+  // key：保存の キー（例：'keisan-takara'）、cls：section の クラス（なければ md-set-sec）、what：いつ 出るかの せつめい（なければ 10もんの セット）
+  function takaraSection(key, cls, what) {
+    if (!global.Takara) return null;
+    var sec = document.createElement('section');
+    sec.className = cls || 'md-set-sec';
+    var h = 'md-h-takara-' + Math.floor(Math.random() * 1e6);
+    sec.setAttribute('aria-labelledby', h);
+    sec.innerHTML = '<h3 class="md-set-h" id="' + h + '">ごほうびの たからばこ</h3>' +
+      '<p class="md-set-note">' + esc(what || '10もんの セットが おわったら、はなまるの あとに たからばこが でて、カードが 1まい もらえます' +
+        '（ぜんぶ せいかい で なくても でます。まちがえた もんだいの やりなおしの ときは でません）。') +
+      'でる・でない は ユーザーごとに おぼえます。「ためしに あける」は きろくに のこりません。「ずかん」で あつめた カードを 見られます。</p>' +
+      '<div class="md-set-waits" role="group" aria-label="たからばこ"></div>';
+    var box = sec.querySelector('.md-set-waits');
+    function render() {
+      var on = takaraOn(key);
+      box.innerHTML =
+        '<button type="button" class="md-set-wait" data-tk="1" aria-pressed="' + on + '">でる</button>' +
+        '<button type="button" class="md-set-wait" data-tk="0" aria-pressed="' + !on + '">でない</button>' +
+        '<button type="button" class="md-set-wait" data-tk="try">ためしに あける</button>' +
+        (global.Takara.zukan ? '<button type="button" class="md-set-wait" data-tk="zukan">ずかん</button>' : '');
+    }
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tk]');
+      if (!b) return;
+      var k = b.dataset.tk;
+      if (k === 'try') { global.Takara.open({ trial: true }); return; }
+      if (k === 'zukan') { global.Takara.zukan(); return; }
+      try { (global.kyozaiStore || localStorage).setItem(key, k === '1' ? '1' : '0'); } catch (err) {}
+      render();
+    });
+    render();
+    sec.mondaiRender = render;
+    return sec;
   }
 
   // ---------- 先生用の せってい：まつ 時間 ----------
@@ -467,6 +554,7 @@
   // せってい ボタン（ながおしで ひらく）と、まつ 時間だけの せってい 画面
   // gearBtn：<button class="md-gear">、hintEl：「ながく おして ください」
   // opts.section：まつ 時間の かわりに 入れる まとまり（あれば。.mondaiRender が あれば ひらく たびに よぶ）
+// opts.more：そのあとに 入れる まとまりの 配列（たからばこ など）
   function bindGear(gearBtn, hintEl, onOpen, onClose, opts) {
     var HOLD_MS = 1000;
     var holdTimer = 0;
@@ -484,6 +572,9 @@
       '<button type="button" class="md-btn md-set-close">とじる</button></div></div>';
     var sec = (opts && opts.section) || settingsSection();
     dlg.querySelector('.md-set-inner').appendChild(sec);
+    // opts.more：あとに 入れる まとまり（たからばこ など。null は とばす）
+    var more = ((opts && opts.more) || []).filter(Boolean);
+    more.forEach(function (m) { dlg.querySelector('.md-set-inner').appendChild(m); });
     document.body.appendChild(dlg);
     var closeBtn = dlg.querySelector('.md-set-close');
 
@@ -491,6 +582,7 @@
 
     function open() {
       if (sec.mondaiRender) sec.mondaiRender();
+      more.forEach(function (m) { if (m.mondaiRender) m.mondaiRender(); });
       dlg.hidden = false;
       dlg.scrollTop = 0;
       document.body.classList.add('md-is-settings');
@@ -555,6 +647,9 @@
     create: create,
     settingsSection: settingsSection,
     bindGear: bindGear,
-    getWait: getWait
+    getWait: getWait,
+    takaraOn: takaraOn,
+    takaraLater: takaraLater,
+    takaraSection: takaraSection
   };
 })(window);
