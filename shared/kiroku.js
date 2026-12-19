@@ -74,7 +74,7 @@
   //   order：'high' は 大きいほど 上、'low' は 小さいほど 上（めくった かいすう → じかん）
   var GAMES = {
     piyo: {
-      name: 'ぴよぴよ ラン', order: 'high', stages: 5,
+      name: 'ぴよぴよ ラン', order: 'high', stages: 8,   // 1〜5：1-1〜1-5・6〜：2-1〜
       diffs: [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']]
     },
     catch: {
@@ -116,7 +116,7 @@
   }
   // てんすうの 書きかた
   function scoreText(r) {
-    if (r.g === 'piyo') return 'どんぐり ' + r.s + 'こ';
+    if (r.g === 'piyo') return (r.st === 6 ? 'いちご ' : 'どんぐり ') + r.s + 'こ';   // 2-1 は いちご
     if (r.g === 'catch') return r.s + 'てん';
     if (r.g === 'shinkei') return r.s + 'かい・' + timeWords(r.t);
     return String(r.s);

@@ -76,7 +76,23 @@
       grass: '#a3cd87', grass2: '#90bd76', path: '#ead9b9', pathDot: '#d9c5a0',
       tree: ['#86b878', '#93c283', '#79ab6d', '#a0c98c'], trunk: '#a3846a', hill: '#acd194', hill2: '#c0dca8',
       mount: '#a8c4d6', snow: '#f2f6f8', flags: ['#e9a6a0', '#f3cf63', '#a9c7e0', '#b9d6a0', '#d9b8e0'],
-      hemi: ['#fffaf0', '#9caa7c', 1.85], dir: ['#fff3d6', 1.55] }
+      hemi: ['#fffaf0', '#9caa7c', 1.85], dir: ['#fff3d6', 1.55] },
+    // ワールド2：2-1 いちごばたけ／2-2 うしの ぼくじょう（なすの 高原）／2-3 すぎなみき（にっこう）
+    { kind: 'ichigo', sky: ['#e8cdc6', '#f9f0e6'], sun: '#fbeec0', sunPos: [0.7, 0.8], sunR: 34,
+      grass: '#9cc287', grass2: '#89b076', path: '#dcc0a0', pathDot: '#c9a886',
+      tree: ['#86b878', '#94c184', '#7aac6e', '#a0c98c'], trunk: '#a3846a', hill: '#b2cf9a', hill2: '#c3dbab',
+      mount: '#b4c6d0', snow: '#f2f5f6',
+      hemi: ['#fff7f0', '#a09a80', 1.8], dir: ['#fff3e0', 1.5] },
+    { kind: 'bokujo', sky: ['#9fcdea', '#eef3e4'], sun: '#fbf0c8', sunPos: [0.8, 0.84], sunR: 32,
+      grass: '#a2cb84', grass2: '#8fbb73', path: '#e6d6b4', pathDot: '#d4c09a',
+      tree: ['#7fb070', '#8dbd7d', '#73a466', '#9ac68a'], trunk: '#9c7c5e', hill: '#a9d08f', hill2: '#bddca3',
+      mount: '#a8bccb', snow: '#e9eef1', barn: ['#ece2cf', '#b8695c'],
+      hemi: ['#f6fbff', '#93a57c', 1.85], dir: ['#fff8e8', 1.5] },
+    { kind: 'sugi', sky: ['#c3d6cb', '#e9eee0'], sun: '#f6ecc4', sunPos: [0.6, 0.85], sunR: 30,
+      grass: '#88ad7d', grass2: '#749a6a', path: '#d8cbb0', pathDot: '#c4b391',
+      tree: ['#5f8a66', '#6a9570', '#557f5d', '#73a078'], trunk: '#8c6b52', hill: '#8fb294', hill2: '#a0bfa2',
+      mount: '#9fb3b0', snow: '#eef2f0',
+      hemi: ['#eef6ee', '#7c8f74', 1.7], dir: ['#fff3d8', 1.35] }
   ];
   var FLOWER_COLORS = ['#f2b8c6', '#f3cf63', '#fffdf7', '#d9b8e0', '#f4c29a'];
 
@@ -510,6 +526,94 @@
         layer(own(new T.PlaneGeometry(1.4, 1.4)), winMat, wl, Wh, 260);
         tufts(40, -15, -24, 1.2);
         flowers(20, 16, 40, 0.9);
+      } else if (th.kind === 'ichigo') {
+        // いちごばたけ：ビニールハウスが ならび、みちの まえと うしろに いちごの うね
+        var ghMat = new T.MeshLambertMaterial({ color: '#f2f7f6', transparent: true, opacity: 0.72, side: 2, depthWrite: false });
+        themeTrash.push(ghMat);
+        var gh = own(new T.CylinderGeometry(5, 5, 16, karui ? 10 : 16, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0, 0));
+        var ghIn = own(merge([[new T.BoxGeometry(8, 1.2, 14).translate(0, 0.6, 0), '#8fbf7a'],
+          [new T.BoxGeometry(0.3, 5.2, 0.3).translate(-4.9, 2.6, 8), '#c9d3d3'], [new T.BoxGeometry(0.3, 5.2, 0.3).translate(4.9, 2.6, 8), '#c9d3d3']]));
+        var Wg2 = W_for(110), ghl = [];
+        scatter(r, Wg2, 9, -45, -100, function (r, x, z) { ghl.push({ x: x, z: z, s: [1.4 + r() * 0.3, 1.2 + r() * 0.2, 1.3] }); return null; });
+        layer(ghIn, mSoft, ghl, Wg2, 110);
+        layer(gh, ghMat, ghl, Wg2, 110);
+        // いちごの うね（つちの もりあがり・はっぱ・あかい いちご）
+        var ridge = own(merge([
+          [new T.CylinderGeometry(1.3, 1.3, 6, 8, 1, false, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.8, 1), '#c99f7c'],
+          [ico(0.9, 0).scale(1.2, 0.7, 1).translate(-1.5, 1.2, 0), '#79a56c'],
+          [ico(0.9, 0).scale(1.2, 0.7, 1).translate(1.5, 1.25, 0.2), '#86b077'],
+          [sph(0.32, 6, 4).scale(1, 1.2, 1).translate(-0.8, 0.9, 0.9), '#e0605a'],
+          [sph(0.32, 6, 4).scale(1, 1.2, 1).translate(2.2, 0.85, 0.85), '#e0605a']
+        ]));
+        var Wr2 = 6, rl2 = [], rf2 = [];
+        var Wrr = Math.ceil(W_for(30) / Wr2) * Wr2;
+        for (var rx2 = 0; rx2 < Wrr; rx2 += Wr2) { rl2.push({ x: rx2, z: -13 }); rl2.push({ x: rx2 + 3, z: -19 }); rf2.push({ x: rx2, z: 16 }); }
+        layer(ridge, mSoft, rl2, Wrr, 30);
+        layer(ridge, mSoft, rf2, Wrr, 30);
+        treeRow(10, -120, -200, 1.2, 1.7, 0.2);
+        flowers(20, 22, 40, 0.9);
+      } else if (th.kind === 'bokujo') {
+        // うしの ぼくじょう：しろい さく・あかい やねの 牛舎と サイロ・のんびり した うし・まるい ほしくさ
+        var Wfz2 = 6;
+        var post2 = own(merge([
+          [new T.BoxGeometry(0.5, 3, 0.5).translate(0, 1.5, 0), '#f3ece0'],
+          [new T.BoxGeometry(Wfz2, 0.35, 0.25).translate(Wfz2 / 2, 2.3, 0), '#f6f1e8'],
+          [new T.BoxGeometry(Wfz2, 0.35, 0.25).translate(Wfz2 / 2, 1.2, 0), '#f6f1e8']
+        ]));
+        var Wp2 = Math.ceil(W_for(30) / Wfz2) * Wfz2, pl2 = [];
+        for (var px2 = 0; px2 < Wp2; px2 += Wfz2) pl2.push({ x: px2, z: -24 });
+        layer(post2, mSoft, pl2, Wp2, 30);
+        var bc = th.barn;
+        var barn = own(merge([
+          [new T.BoxGeometry(12, 7, 8).translate(0, 3.5, 0), bc[0]],
+          [new T.CylinderGeometry(5.2, 5.2, 8.4, 3).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).scale(1.25, 0.6, 1).translate(0, 8.6, 0), bc[1]],
+          [new T.BoxGeometry(3.4, 4.6, 0.3).translate(0, 2.3, 4.05), '#a5584c'],
+          [new T.CylinderGeometry(2.2, 2.2, 13, 12).translate(9.5, 6.5, 0), '#ddd8cc'],
+          [sph(2.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(9.5, 13, 0), '#9fb2be']
+        ]));
+        var Wbn = W_for(220);
+        layer(barn, mSoft, scatter(r, Wbn, 4, -130, -200, function (r, x, z) { return { x: x, z: z, s: 1.3 + r() * 0.4 }; }), Wbn, 220);
+        // とおくで くさを たべる うし（あそびの うしと おなじ 形を 小さく）
+        var Wcw = W_for(100);
+        layer(G.cow, mSoft, scatter(r, Wcw, 10, -40, -95, function (r, x, z) { return { x: x, z: z, s: 0.8 + r() * 0.3, ry: r() < 0.5 ? 0.3 : Math.PI - 0.3 }; }), Wcw, 100);
+        var bale = own(merge([[new T.CylinderGeometry(1.8, 1.8, 2.2, 12).rotateX(Math.PI / 2).translate(0, 1.8, 0), '#e8cf8a'],
+          [new T.CylinderGeometry(1.0, 1.0, 2.25, 12).rotateX(Math.PI / 2).translate(0, 1.8, 0), '#d6b86c']]));
+        layer(bale, mSoft, scatter(r, Wcw, 8, -30, -70, function (r, x, z) { return r() < 0.3 ? null : { x: x, z: z, s: 0.9 + r() * 0.3, ry: r() * 0.8 }; }), Wcw, 100);
+        treeRow(8, -110, -200, 1.2, 1.7, 0.1, 0.3);
+        flowers(30, 16, 40, 0.9);
+        tufts(30, -15, -22, 1.0);
+      } else if (th.kind === 'sugi') {
+        // すぎなみき：まっすぐ 高い すぎが ならぶ しずかな みち。こもれびと いしどうろう
+        var cedar = own(merge([
+          [new T.CylinderGeometry(0.75, 1.15, 30, 8).translate(0, 15, 0), th.trunk],
+          [new T.ConeGeometry(3.2, 7, 8).translate(0, 22, 0), th.tree[2]],
+          [new T.ConeGeometry(2.7, 6.5, 8).translate(0, 26.5, 0), th.tree[0]],
+          [new T.ConeGeometry(2.0, 6, 8).translate(0, 30.5, 0), th.tree[1]],
+          [new T.ConeGeometry(1.2, 4.5, 8).translate(0, 34, 0), th.tree[0]]
+        ]));
+        function cedarRow(n, z0, z1, sMin, sMax) {
+          var Wc = W_for(-z1);
+          layer(cedar, mSoft, scatter(r, Wc, n, z0, z1, function (r, x, z) { return { x: x, z: z, s: sMin + r() * (sMax - sMin), ry: r() * 6 }; }), Wc, -z1);
+        }
+        cedarRow(22, -13, -18, 0.95, 1.15);
+        cedarRow(30, -30, -55, 1.0, 1.25);
+        cedarRow(40, -70, -140, 1.1, 1.4);
+        cedarRow(50, -160, -260, 1.3, 1.6);
+        var lantern = own(merge([
+          [new T.BoxGeometry(1.4, 0.4, 1.4).translate(0, 0.2, 0), '#b9b6ad'],
+          [new T.CylinderGeometry(0.35, 0.45, 2.2, 6).translate(0, 1.5, 0), '#b9b6ad'],
+          [new T.BoxGeometry(1.5, 1.1, 1.5).translate(0, 3.1, 0), '#cfccc2'],
+          [new T.ConeGeometry(1.4, 0.9, 4).rotateY(Math.PI / 4).translate(0, 4.1, 0), '#a9a69c']
+        ]));
+        var Wl = W_for(20);
+        layer(lantern, mFlat, scatter(r, Wl, 8, -10, -11, function (r, x, z) { return { x: x, z: z, s: 0.9 }; }), Wl, 20);
+        // こもれび（ななめの やさしい 光）
+        var beamMat = new T.MeshBasicMaterial({ color: '#fff6d8', transparent: true, opacity: 0.16, depthWrite: false, side: 2 });
+        themeTrash.push(beamMat);
+        var Wbm = W_for(40);
+        layer(own(new T.PlaneGeometry(3, 46).translate(0, 23, 0)), beamMat, scatter(r, Wbm, 6, -20, -35, function (r, x, z) { return { x: x, z: z, rz: -0.35 }; }), Wbm, 40);
+        tufts(50, -10, -14, 0.9);
+        tufts(30, 16, 30, 1.0);
       } else {
         // ゴールの まえ：いろとりどりの はた・ふうせん・花
         flowers(60, 16, 40, 1.0);
@@ -772,6 +876,45 @@
       [new T.CylinderGeometry(1, 1, 0.25, 20, 1, false, 0.35, Math.PI * 2 - 0.7), '#7fbf6a'],
       [new T.CylinderGeometry(1.06, 1.06, 0.12, 20, 1, false, 0.35, Math.PI * 2 - 0.7).translate(0, -0.12, 0), '#e9f6c8']
     ]);
+    // うし（よける もの）：白に くろい もよう。こい 色で ふちどり
+    G.cow = merge([
+      [sph(1, 12, 9).scale(4.1, 1.9, 2.2).translate(-0.2, 3.3, 0), '#fbf8f0'],
+      [sph(1, 8, 6).scale(1.2, 0.9, 0.25).translate(-1.8, 3.6, 2.0), '#4a4744'],
+      [sph(1, 8, 6).scale(0.9, 0.7, 0.25).translate(1.0, 2.7, 2.05), '#4a4744'],
+      [sph(1, 8, 6).scale(1.0, 0.8, 0.25).translate(0.2, 3.8, -2.0), '#4a4744'],
+      [sph(1, 10, 8).scale(1.4, 1.25, 1.2).translate(4.1, 4.2, 0), '#fbf8f0'],
+      [sph(1, 8, 6).scale(0.85, 0.65, 0.9).translate(5.2, 3.6, 0), '#f2c0b8'],
+      [new T.ConeGeometry(0.3, 0.9, 6).rotateZ(-0.4).translate(3.9, 5.6, 0.7), '#efe3c4'],
+      [new T.ConeGeometry(0.3, 0.9, 6).rotateZ(-0.4).translate(3.9, 5.6, -0.7), '#efe3c4'],
+      [sph(1, 6, 4).scale(0.7, 0.35, 0.3).translate(3.3, 4.8, 1.3), '#fbf8f0'],
+      [sph(1, 6, 4).scale(0.7, 0.35, 0.3).translate(3.3, 4.8, -1.3), '#fbf8f0'],
+      [sph(0.18, 6, 4).translate(4.6, 4.5, 1.05), '#3d3a35'],
+      [sph(0.18, 6, 4).translate(4.6, 4.5, -1.05), '#3d3a35'],
+      [new T.CylinderGeometry(0.45, 0.4, 1.9, 6).translate(-2.8, 0.95, 1.1), '#f4efe4'],
+      [new T.CylinderGeometry(0.45, 0.4, 1.9, 6).translate(-2.8, 0.95, -1.1), '#f4efe4'],
+      [new T.CylinderGeometry(0.45, 0.4, 1.9, 6).translate(2.4, 0.95, 1.1), '#f4efe4'],
+      [new T.CylinderGeometry(0.45, 0.4, 1.9, 6).translate(2.4, 0.95, -1.1), '#f4efe4'],
+      [new T.CylinderGeometry(0.1, 0.1, 2.2, 4).rotateZ(-0.5).translate(-4.6, 3.0, 0), '#3d3a35']
+    ]);
+    // うごく くも（のれる もの）：白くて ふわふわ。上の めんが ひよこの 足もと（y=0）
+    G.cloudStep = merge([
+      [ico(1, 1 + SEG).scale(9, 1.4, 3.6).translate(0, -1.3, 0), '#fffdf7'],
+      [ico(1, 1).scale(8.4, 1.0, 3.2).translate(0, -2.3, 0), '#dde8f1'],
+      [ico(2.4, 1).scale(1, 0.8, 1).translate(-3, -0.4, -1.6), '#fffdf7'],
+      [ico(2.1, 1).scale(1, 0.8, 1).translate(3.4, -0.5, -1.4), '#fffdf7'],
+      [ico(1.6, 1).scale(1, 0.8, 1).translate(0.4, -0.3, -2.0), '#fffdf7']
+    ]);
+    // いちご（2-1 で どんぐりの かわり）
+    G.berry = merge([
+      [sph(1, 12, 8).scale(1.05, 0.75, 1.05).translate(0, 0.25, 0), '#e0605a'],
+      [new T.ConeGeometry(1.05, 1.7, 12).rotateX(Math.PI).translate(0, -0.6, 0), '#e0605a'],
+      [new T.ConeGeometry(0.9, 0.5, 7).translate(0, 1.05, 0), '#7fae6a'],
+      [new T.CylinderGeometry(0.08, 0.1, 0.6, 4).translate(0, 1.5, 0), '#6a8f55'],
+      [sph(0.12, 4, 3).translate(-0.45, 0.1, 0.88), '#f8e3a0'],
+      [sph(0.12, 4, 3).translate(0.4, -0.3, 0.82), '#f8e3a0'],
+      [sph(0.12, 4, 3).translate(0, -0.8, 0.6), '#f8e3a0'],
+      [sph(0.12, 4, 3).translate(0.3, 0.45, 0.92), '#f8e3a0']
+    ]);
     G.lotus = merge([[sph(0.7, 8, 6).scale(1, 0.7, 1), '#f2b8c6'], [sph(0.3, 6, 4).translate(0, 0.3, 0), '#f3cf63']]);
     Object.keys(G).forEach(function (k) { keep.push(G[k]); });
     var M = {
@@ -783,18 +926,20 @@
       star: new T.MeshLambertMaterial({ color: '#f3cf63', emissive: '#5c4612' }),
       featherGlow: new T.MeshBasicMaterial({ color: '#e1edf6', transparent: true, opacity: 0.55, side: BACK, depthWrite: false }),
       starGlow: new T.MeshBasicMaterial({ color: '#fdf0c4', transparent: true, opacity: 0.6, side: BACK, depthWrite: false }),
-      arrow: new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 })
+      arrow: new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 }),
+      cloud: new T.MeshLambertMaterial({ vertexColors: true, emissive: '#3a3a3a' }),
+      berryGlow: new T.MeshBasicMaterial({ color: '#fde0d8', transparent: true, opacity: 0.6, side: BACK, depthWrite: false })
     };
     Object.keys(M).forEach(function (k) { keep.push(M[k]); });
 
     // ---------- ステージの 物 ----------
-    var stageGroup = null, curStage = null, itemObjs = [], house = null, springObjs = [], padObjs = [];
+    var stageGroup = null, curStage = null, itemObjs = [], house = null, springObjs = [], padObjs = [], cowObjs = [], cloudObjs = [];
     function clearStage() {
       if (stageGroup) {
         scene.remove(stageGroup);
         stageGroup.traverse(function (o) { if (o.userData.own) { o.geometry.dispose(); [].concat(o.material).forEach(function (m) { m.dispose(); }); } });
       }
-      stageGroup = null; itemObjs = []; house = null; curStage = null; springObjs = []; padObjs = [];
+      stageGroup = null; itemObjs = []; house = null; curStage = null; springObjs = []; padObjs = []; cowObjs = []; cloudObjs = [];
     }
     function setStage(st) {
       clearStage();
@@ -816,6 +961,23 @@
           g.add(rim); g.add(pd); g.add(s1); g.add(s2);
           if (kirei) pd.receiveShadow = rim.receiveShadow = true;
           stageGroup.add(g);
+          return;
+        }
+        if (o.kind === 'cow') {
+          m = new T.Mesh(G.cow, mSoft);
+          outline(m, 0.05);
+          var cg2 = new T.Group();
+          cg2.add(m);
+          cg2.position.set(cx, 0, 0);
+          shadowOf(m);
+          stageGroup.add(cg2);
+          var cb = null;
+          if (!kirei) {
+            cb = new T.Mesh(G.blob, mBlob);
+            cb.scale.set(4.6, 1, 2.6);
+            stageGroup.add(cb);
+          }
+          cowObjs.push({ o: o, g: cg2, m: m, b: cb });
           return;
         }
         if (o.kind === 'stone') {
@@ -876,16 +1038,28 @@
           padObjs.push({ pad: pad, m: m, k: k });
         });
       });
+      // うごく くも
+      (st.clouds || []).forEach(function (c) {
+        var m = new T.Mesh(G.cloudStep, M.cloud);
+        m.scale.x = c.w / 180;
+        shadowOf(m);
+        stageGroup.add(m);
+        var b = new T.Mesh(G.blob, mBlob);
+        b.scale.set(c.w * U * 0.4, 1, 2);
+        b.position.set((c.x + c.w / 2) * U, 0.05, 0);
+        stageGroup.add(b);
+        cloudObjs.push({ c: c, m: m });
+      });
       st.items.forEach(function (it) {
         if (it.kind === 'maigo') return;   // まいごの ひよこは poseMinis で かく
         var g = new T.Group(), inner;
         g.position.set(it.x * U, (GROUND - it.y) * U, 0);
         if (it.kind === 'big') {
-          inner = new T.Mesh(G.acorn, mSoft);
-          inner.scale.setScalar(1.85);
-          g.add(new T.Mesh(G.bigGlow, M.starGlow));
+          inner = new T.Mesh(st.fruit ? G.berry : G.acorn, mSoft);
+          inner.scale.setScalar(st.fruit ? 1.75 : 1.85);
+          g.add(new T.Mesh(G.bigGlow, st.fruit ? M.berryGlow : M.starGlow));
         } else if (it.kind === 'acorn') {
-          inner = new T.Mesh(G.acorn, mSoft);
+          inner = new T.Mesh(st.fruit ? G.berry : G.acorn, mSoft);
           inner.scale.setScalar(1.05);
         } else if (it.kind === 'feather') {
           inner = new T.Mesh(G.feather, mSoft);
@@ -1006,6 +1180,21 @@
           so.leaf.position.y = 2.2 + ext;
           so.coil.scale.y = (2.2 + ext) / 2.2;
           so.arrow.position.y = 4.0 + Math.sin(t * 5) * 0.3;
+        });
+        cowObjs.forEach(function (co) {
+          var o = co.o, ox = (o.x + o.w / 2) * U;
+          co.g.position.x = ox;
+          co.g.rotation.y = o.face < 0 ? Math.PI : 0;
+          var st6 = (o.step || 0) * 6;
+          co.m.position.y = Math.abs(Math.sin(st6)) * 0.18;
+          co.m.rotation.z = Math.sin(st6) * 0.03;
+          if (co.b) co.b.position.set(ox, 0.05, 0.3);
+        });
+        cloudObjs.forEach(function (cl) {
+          var c = cl.c;
+          var top = c.y0 + Math.sin(t * 1.2 + c.ph) * c.amp + (c.squish || 0) * 6;
+          cl.m.position.set((c.x + c.w / 2) * U, (GROUND - top) * U, 0);
+          cl.m.scale.y = 1 - (c.squish || 0) * 0.12;
         });
         padObjs.forEach(function (po) {
           po.m.position.y = 0.3 - po.pad.dip * 0.3 + Math.sin(t * 2 + po.k) * 0.08;
