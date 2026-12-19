@@ -105,7 +105,7 @@
   //   order：'high' は 大きいほど 上、'low' は 小さいほど 上（めくった かいすう → じかん）
   var GAMES = {
     piyo: {
-      name: 'ぴよぴよ ラン', order: 'high', stages: 5, unit: 'こ',
+      name: 'ぴよぴよ ラン', order: 'high', stages: 10, unit: 'こ',   // 1〜5：1-1〜1-5・6〜：2-1〜
       diffs: [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']]
     },
     catch: {
@@ -142,6 +142,8 @@
   function stageLabel(g, st) {
     var G = GAMES[g];
     if (!G || !G.stages) return '';
+    // ぴよぴよ ラン は「ステージ 1-1」（1〜5 → 1-1〜1-5、6〜10 → 2-1〜2-5）
+    if (g === 'piyo') { st = st | 0; return 'ステージ ' + Math.ceil(st / 5) + '-' + ((st - 1) % 5 + 1); }
     return (G.stageNames && G.stageNames[st - 1]) || 'ステージ' + st;
   }
   function unitOf(g) { return (GAMES[g] && GAMES[g].unit) || ''; }
@@ -161,7 +163,7 @@
   }
   // てんすうの 書きかた
   function scoreText(r) {
-    if (r.g === 'piyo') return 'どんぐり ' + r.s + 'こ';
+    if (r.g === 'piyo') return (r.st === 6 ? 'いちご ' : 'どんぐり ') + r.s + 'こ';   // 2-1 は いちご
     if (r.g === 'catch') return r.s + 'てん';
     if (r.g === 'unten') return r.s + 'ポイント';
     if (r.g === 'shinkei') return r.s + 'かい・' + timeWords(r.t);

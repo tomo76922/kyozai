@@ -44,7 +44,13 @@
     </header>
 
     <div class="select-body">
-      <p class="select-ask">ステージを えらんでね</p>
+      <div class="select-top">
+        <p class="select-ask">ステージを えらんでね</p>
+        <div class="world-tabs" role="tablist" aria-label="ワールド">
+          <button type="button" class="world-tab" role="tab" data-world="1" aria-selected="true">ワールド1</button>
+          <button type="button" class="world-tab" role="tab" data-world="2" aria-selected="false">ワールド2</button>
+        </div>
+      </div>
       <div class="stages" id="stages" role="group" aria-label="ステージ"></div>
       <p class="select-msg" id="selectMsg" role="status"></p>
       <div class="options">
@@ -167,9 +173,10 @@
             <path d="M8 18c0-7 5-10 12-10s12 3 12 10z" fill="#8a6a45" stroke="#3d3a35" stroke-width="2.5" stroke-linejoin="round"/>
             <path d="M20 8V4" stroke="#3d3a35" stroke-width="3" stroke-linecap="round"/>
           </svg>
-          <span>どんぐり <b id="goalNum">0</b>こ</span>
+          <span><span class="fruit-name">どんぐり</span> <b id="goalNum">0</b>こ</span>
         </p>
       </div>
+      <p class="goal-maigo" id="goalMaigo" hidden></p>
       <div class="card-btns">
         <button type="button" class="btn btn-go" id="nextStageBtn">つぎの ステージ</button>
         <button type="button" class="btn btn-sub" id="againBtn">もういちど</button>
@@ -189,7 +196,7 @@
           <path d="M8 18c0-7 5-10 12-10s12 3 12 10z" fill="#8a6a45" stroke="#3d3a35" stroke-width="2.5" stroke-linejoin="round"/>
           <path d="M20 8V4" stroke="#3d3a35" stroke-width="3" stroke-linecap="round"/>
         </svg>
-        <span>どんぐり <b id="overNum">0</b>こ</span>
+        <span><span class="fruit-name">どんぐり</span> <b id="overNum">0</b>こ</span>
       </p>
       <p class="over-text">よく がんばったね</p>
       <div class="card-btns">
