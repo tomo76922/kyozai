@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v79';
+var CACHE_VERSION = 'v80';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -239,8 +239,8 @@ var SHISEN_ASSETS = [
 ];
 function isShisen(url) { return new URL(url).pathname.indexOf(SHISEN_DIR) !== -1; }
 
-// かんじれんしゅうの 書き順と 読みの データ（学年ごと。ぜんぶで 約1MB）。
-// 大きいので ASSETS には 入れず、その 学年を はじめて ひらいた ときに べつの 保存場所に 入れる。
+// かんじれんしゅうの 書き順と 読みの データ（タブごと。g1〜g6 は 小学校の 1〜6年、g7〜g10 は 中学の 4きゅう〜2きゅう。ぜんぶで 約2.2MB）。
+// 大きいので ASSETS には 入れず、その タブを はじめて ひらいた ときに べつの 保存場所に 入れる。
 // そのあとは オフラインでも 動き、教材の 版（CACHE_VERSION）を 上げても 取り直さない。
 // kanji/data/ の ファイルを 作りなおした ときだけ、KANJI_CACHE の 名前を 変えてください。
 var KANJI_CACHE = 'kyozai-kanji-data-1';
@@ -250,7 +250,7 @@ function isKanjiData(url) { return new URL(url).pathname.indexOf(KANJI_DIR) !== 
 self.addEventListener('message', function (event) {
   if (!event.data || event.data.type !== 'cache-kanji') return;
   var g = Number(event.data.grade);
-  if (!(g >= 1 && g <= 6)) return;
+  if (!(g >= 1 && g <= 10)) return;
   var full = new URL('./kanji/data/g' + g + '.json', self.registration.scope).href;
   event.waitUntil(
     caches.open(KANJI_CACHE).then(function (cache) {

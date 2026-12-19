@@ -6,7 +6,7 @@
   var SET_SIZE = 10;        // 10じで 一区切り（shared/mondai.js と おなじ）
   var MAX_CUSTOM = 20;
 
-  // かんじ → がくねん
+  // かんじ → がくねん（1〜6）・中学の きゅう（7＝4きゅう・8＝3きゅう・9＝じゅん2きゅう・10＝2きゅう）
   var GRADE_OF = {};
   Object.keys(GRADES).forEach(function (g) {
     Array.from(GRADES[g]).forEach(function (c) { GRADE_OF[c] = Number(g); });
@@ -39,7 +39,7 @@
     chars.forEach(function (c) { var g = GRADE_OF[c]; if (g && gs.indexOf(g) < 0) gs.push(g); });
     return Promise.all(gs.map(loadGrade));
   }
-  var OFFLINE_MSG = 'この がくねんの データが まだ この iPad に ありません。インターネットに つないで もういちど ひらいてください（1ど ひらけば、つぎからは つながって いなくても つかえます）';
+  var OFFLINE_MSG = 'この かんじの データが まだ この iPad に ありません。インターネットに つないで もういちど ひらいてください（1ど ひらけば、つぎからは つながって いなくても つかえます）';
 
   // ---------- 読み上げ（ほかの教材と同じ） ----------
   var notice = document.getElementById('notice');
@@ -1128,9 +1128,12 @@
   var pending = [];
 
   // いれた ことばを 1じずつに わける（ひらがな・カタカナ・くうはく・きごうは とばす）
+  var ALT_FORMS = { '叱': '\uD842\uDF9F', '填': '塡', '剥': '剝', '頬': '頰' };
   function parseInput(text) {
     var t = String(text || '');
     try { t = t.normalize('NFKC'); } catch (e) {}
+    // よく つかわれる 形で いれても、常用漢字表の 形（𠮟・塡・剝・頰）として れんしゅう する
+    t = t.replace(/[叱填剥頬]/g, function (c) { return ALT_FORMS[c]; });
     return Array.from(t).filter(function (c) {
       return !/[\s　-〿぀-ヿ＀-￯!-~、。・ー]/.test(c);
     });
@@ -1151,7 +1154,7 @@
     var msgs = [];
     if (bad.length) {
       msgs.push('つかえない かんじ：' + bad.map(function (c) { return '「' + c + '」'; }).join('') +
-        '（しょうがっこうで ならう かんじでは ないので、かきじゅんの データが ありません。けして ください）');
+        '（じょうよう かんじでは ないので、かきじゅんの データが ありません。けして ください）');
     }
     if (list.length > MAX_CUSTOM) msgs.push(MAX_CUSTOM + 'じ までに してください（いま ' + list.length + 'じ）');
     customErr.textContent = msgs.join(' ');

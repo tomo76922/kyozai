@@ -88,13 +88,16 @@ body {
 .seg { display: flex; gap: 8px; }
 .seg-btn { padding: 8px 18px; }
 
-/* がくねん：6つ ならべて、「かんじを いれる」は すこし ひろく。はばが たりない ときは 2だんに */
-.grade-tabs { flex-wrap: wrap; }
+/* がくねん・きゅう：1だんめに 1〜6ねんせい、2だんめに 中学の 4きゅう〜2きゅう と「かんじを いれる」 */
+.grade-tabs { flex-wrap: wrap; row-gap: 8px; }
 .grade-tabs .tab { flex: 1 1 0; font-size: clamp(18px, 2.3vw, 26px); }
-.grade-tabs .tab-custom { flex: 1.4 1 0; }
+.grade-tabs .tab-custom { flex: 1.5 1 0; }
+.tab-break { flex: 0 0 100%; height: 0; }
+/* 中学の かんじの タブは、すこし ちがう 色の わくで 見分けやすく */
+.grade-tabs .tab-chu { border-color: #cfd8e6; }
+.grade-tabs .tab-chu[aria-selected="true"] { border-color: var(--tab-on-border); }
 @media (max-width: 1099px) {
-  .grade-tabs .tab { flex: 1 1 14%; padding: 6px 4px; }
-  .grade-tabs .tab-custom { flex: 1 1 100%; min-height: 52px; }
+  .grade-tabs .tab { padding: 6px 4px; }
 }
 
 /* 3つの だんかい */
@@ -600,6 +603,7 @@ main {
 @media (max-width: 700px) {
   .tabs { flex-wrap: wrap; }
   .grade-tabs .tab { flex: 1 1 28%; padding: 6px 4px; }
+  .grade-tabs .tab-chu { flex: 1 1 40%; }
   .grade-tabs .tab-custom { flex: 1 1 100%; }
   .stage-tab { flex: 1 1 30%; padding: 8px 6px; font-size: 18px; gap: 4px; }
 }
