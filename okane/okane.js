@@ -875,6 +875,9 @@
   // せいかいの あと、つぎの もんだいまで まつ じかん（共通の せってい）
   var waitSection = Mondai.settingsSection('set-sec');
   document.getElementById('waitSetting').appendChild(waitSection);
+  // ごほうびの たからばこ：でる・でない・ためしに あける・ずかん（ユーザーごと）
+  var takaraSection = Mondai.takaraSection('okane-takara', 'set-sec');
+  if (takaraSection) document.getElementById('waitSetting').appendChild(takaraSection);
 
   function openSettings() {
     stopSpeech();
@@ -884,6 +887,7 @@
       resumeAfter = true;
     }
     waitSection.mondaiRender();
+    if (takaraSection) takaraSection.mondaiRender();
     disarmReset();
     resetStatus.textContent = '';
     renderSettings();
@@ -957,6 +961,7 @@
     make: makeNext,
     show: showQuestion,
     speak: function (t) { speak(t); },
+    takara: true, takaraKey: 'okane-takara',   // ごほうびの たからばこ（10もん おわったら）
     record: { m: 'okane', part: function () { return 'レベル' + progress.level; },
       label: function (q) { return q.type === 'count' ? 'いくら？ ' + q.total + 'えん' : (q.type === 'shop' ? q.item.name + ' ' + q.price + 'えん' : q.item.name + ' ' + q.price + 'えん（' + q.paid + 'えん だす）'); } }
   });

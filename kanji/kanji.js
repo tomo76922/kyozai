@@ -216,6 +216,7 @@
   orderRnd.addEventListener('click', function () { setOrder('rnd'); });
 
   function hideAll() {
+    if (takaraStop) { takaraStop(); takaraStop = null; }
     stopDemo();
     cancelDrawing();
     clearWait();
@@ -966,6 +967,8 @@
   });
 
   // ---------- 10じ かけた ----------
+  var TAKARA_KEY = 'kanji-takara';   // ごほうびの たからばこ：でる・でない（ユーザーごと）
+  var takaraStop = null;
   var endHanaG = document.getElementById('endHanaG');
   var endList = document.getElementById('endList');
   var endPraise = document.getElementById('endPraise');
@@ -995,6 +998,13 @@
     endSound();
     setTimeout(function () { if (set && !endView.hidden) speak('ぜんぶ かけたね'); }, 900);
     againBtn.focus({ preventScroll: true });
+    // ひとまとまり かけたら たからばこ（はなまると「ぜんぶ かけたね」の あと。shared/mondai.js と おなじ しくみ）
+    if (window.Mondai && Mondai.takaraOn && Mondai.takaraOn(TAKARA_KEY)) {
+      takaraStop = Mondai.takaraLater(function () { return !!set && !endView.hidden; }, function () {
+        takaraStop = null;
+        if (!endView.hidden) againBtn.focus({ preventScroll: true });
+      });
+    }
   }
 
   againBtn.addEventListener('click', function () {
@@ -1115,7 +1125,8 @@
   }
   if (window.Mondai) {
     Mondai.bindGear(document.getElementById('gearBtn'), document.getElementById('gearHint'),
-      function () { stopDemo(); clearWait(); }, null, { section: settingsSection() });
+      function () { stopDemo(); clearWait(); }, null,
+      { section: settingsSection(), more: [Mondai.takaraSection(TAKARA_KEY, null, '10じ（「かんじを いれる」の ときは いれた かんじ ぜんぶ）を かけたら、はなまるの あとに たからばこが でて、カードが 1まい もらえます。')] });
   }
 
   // ---------- かんじを いれる（せんせいが その場で きめる） ----------
