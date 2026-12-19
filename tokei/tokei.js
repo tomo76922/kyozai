@@ -410,6 +410,7 @@
     show: showQuestion,
     speak: function (t) { speak(t); },
     onFinish: function () { markLevels(); },
+    takara: true, takaraKey: 'tokei-takara',   // ごほうびの たからばこ（10もん おわったら）
     record: { m: 'tokei', part: function () { return 'なんじかな・' + (LEVEL_NAMES[level] || ''); },
       label: function (q) { return q.h + 'じ' + (q.m ? q.m + 'ふん' : ''); } }
   });
@@ -489,7 +490,8 @@
   // 先生用の せってい（ながおしで ひらく）：せいかいの あと まつ じかん
   Mondai.bindGear(document.getElementById('gearBtn'), document.getElementById('gearHint'),
     function () { stopSpeech(); clearTimeout(sayTimer); quiz.hold(); },
-    function () { quiz.next(); });
+    function () { quiz.next(); },
+    { more: [Mondai.takaraSection('tokei-takara')] });
 
   // ---------- 「うごかす」「なんじかな」の切り替え ----------
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));

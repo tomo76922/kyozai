@@ -679,6 +679,7 @@
     make: makeQuestion,
     show: showQuestion,
     speak: function (t) { speak(t); },
+    takara: true, takaraKey: 'kisetsu-takara',   // ごほうびの たからばこ（10もん おわったら）
     record: { m: 'kisetsu', part: function () { return partName(genre); },
       label: function (q) { return q && K.plain(q.label, shownGrade()); } },
     onFinish: function () {
@@ -690,7 +691,8 @@
   // 先生用の せってい（ながおしで ひらく）：せいかいの あと まつ じかん
   Mondai.bindGear($('gearBtn'), $('gearHint'),
     function () { stopSpeech(); quiz.hold(); },
-    function () { quiz.next(); });
+    function () { quiz.next(); },
+    { more: [Mondai.takaraSection('kisetsu-takara')] });
 
   // クイズの途中は、新しい版への自動の再読み込みをしない
   window.kyozaiBusy = function () { return screen === 'quiz' && !quiz.finished(); };

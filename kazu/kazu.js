@@ -255,6 +255,7 @@
     show: showQuestion,
     speak: function (t) { speak(t); },
     onFinish: function () { markRanges(); },
+    takara: true, takaraKey: 'kazu-takara',   // ごほうびの たからばこ（10もん おわったら）
     record: { m: 'kazu', part: function () { return 'いくつかな・1〜' + maxN; },
       label: function (q) { return 'かず ' + q.n; } }
   });
@@ -334,7 +335,8 @@
   // 先生用の せってい（ながおしで ひらく）：せいかいの あと まつ じかん
   Mondai.bindGear(document.getElementById('gearBtn'), document.getElementById('gearHint'),
     function () { stopCount(); clearTimeout(sayTimer); quiz.hold(); },
-    function () { quiz.next(); });
+    function () { quiz.next(); },
+    { more: [Mondai.takaraSection('kazu-takara')] });
 
   // ---------- 「かぞえる」「いくつかな」の切り替え ----------
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
