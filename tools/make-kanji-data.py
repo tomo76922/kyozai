@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# かんじれんしゅう：学年ごとの データ（kanji/data/g1.json 〜 g6.json）を作る スクリプト
+# かんじれんしゅう：タブごとの データ（kanji/data/g1.json 〜 g10.json）を作る スクリプト
+#   g1〜g6：小学校の 1〜6年。g7〜g10：中学で 習う 常用漢字（7＝4きゅう・8＝3きゅう・9＝じゅん2きゅう・10＝2きゅう）
 #
 # つかいかた：
 #   python3 tools/make-kanji-data.py <KanjiVG の kanji フォルダ> <joyokanjihyo.json>
@@ -12,7 +13,8 @@
 #   告示は 著作権法 第13条 第2号 により 著作権の 対象に ならない。
 #   訓読みの 送りがなは、表の 例（「上げる」など）から 見つけて「あ|げる」の ように「|」で 区切る。
 # ・学年：小学校学習指導要領（平成29年告示）の「学年別漢字配当表」（2020年度から）。
-#   kanji/list.js の KANJI_GRADES と 同じ もの。
+#   中学の 漢字は、漢字検定の 級別漢字表（2020年度から）の 分け方（mimneko/kanji-data・CC0 から）。
+#   どちらも kanji/list.js の KANJI_GRADES に ある。
 import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,7 +23,7 @@ ROOT = os.path.dirname(HERE)
 def grades():
     s = open(os.path.join(ROOT, 'kanji', 'list.js'), encoding='utf-8').read()
     out = {}
-    for g in range(1, 7):
+    for g in range(1, 11):
         m = re.search(r"\b%d: '([^']+)'" % g, s)
         out[g] = m.group(1)
     return out

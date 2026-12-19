@@ -37,14 +37,20 @@
     </button>
     <p class="md-gear-hint" id="gearHint" role="status" hidden>ながく おして ください</p>
 
-    <!-- がくねん（いちらんの とき） -->
-    <div class="tabs grade-tabs" id="gradeTabs" role="tablist" aria-label="がくねん">
+    <!-- がくねん・きゅう（いちらんの とき） -->
+    <div class="tabs grade-tabs" id="gradeTabs" role="tablist" aria-label="がくねん・きゅう">
       <button type="button" class="tab" role="tab" id="tab-g1" data-g="1" aria-controls="listView" aria-selected="false" tabindex="-1">1ねんせい</button>
       <button type="button" class="tab" role="tab" id="tab-g2" data-g="2" aria-controls="listView" aria-selected="false" tabindex="-1">2ねんせい</button>
       <button type="button" class="tab" role="tab" id="tab-g3" data-g="3" aria-controls="listView" aria-selected="false" tabindex="-1">3ねんせい</button>
       <button type="button" class="tab" role="tab" id="tab-g4" data-g="4" aria-controls="listView" aria-selected="false" tabindex="-1">4ねんせい</button>
       <button type="button" class="tab" role="tab" id="tab-g5" data-g="5" aria-controls="listView" aria-selected="false" tabindex="-1">5ねんせい</button>
       <button type="button" class="tab" role="tab" id="tab-g6" data-g="6" aria-controls="listView" aria-selected="false" tabindex="-1">6ねんせい</button>
+      <span class="tab-break" aria-hidden="true"></span>
+      <!-- 中学で ならう かんじ（7＝4きゅう・8＝3きゅう・9＝じゅん2きゅう・10＝2きゅう） -->
+      <button type="button" class="tab tab-chu" role="tab" id="tab-g7" data-g="7" aria-controls="listView" aria-selected="false" tabindex="-1">4きゅう</button>
+      <button type="button" class="tab tab-chu" role="tab" id="tab-g8" data-g="8" aria-controls="listView" aria-selected="false" tabindex="-1">3きゅう</button>
+      <button type="button" class="tab tab-chu" role="tab" id="tab-g9" data-g="9" aria-controls="listView" aria-selected="false" tabindex="-1">じゅん2きゅう</button>
+      <button type="button" class="tab tab-chu" role="tab" id="tab-g10" data-g="10" aria-controls="listView" aria-selected="false" tabindex="-1">2きゅう</button>
       <button type="button" class="tab tab-custom" role="tab" id="tab-custom" data-g="custom" aria-controls="customView" aria-selected="false" tabindex="-1">かんじを いれる</button>
     </div>
 
@@ -79,7 +85,7 @@
     <section class="section" id="customView" role="tabpanel" aria-labelledby="tab-custom" hidden>
       <div class="list-card custom-card">
         <label class="custom-h" for="customInput">れんしゅう する かんじを、じゅんばんに いれてください</label>
-        <p class="custom-note">しょうがっこうで ならう かんじ（1026じ）が つかえます。20じ まで。ひらがな・くうはくは とばします。
+        <p class="custom-note">しょうがっこう・ちゅうがっこうで ならう かんじ（じょうよう かんじ 2136じ）が つかえます。20じ まで。ひらがな・くうはくは とばします。
           いれた かんじは この iPad に ほぞん しません。れんしゅうが おわったら・「もくじ」で すぐ けします。</p>
         <div class="custom-row">
           <input type="text" class="custom-input" id="customInput"
@@ -165,8 +171,8 @@
   <footer class="credit">
     かきじゅんの データ：<a href="https://kanjivg.tagaini.net/" target="_blank" rel="noopener">KanjiVG</a>
     （© Ulrich Apel・<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.ja" target="_blank" rel="noopener">CC BY-SA 3.0</a>）
-    から 小学校で ならう 1026字の 線と ばんごうの 位置を 取り出して 使っています。
-    よみかた：常用漢字表（平成22年 内閣告示）／ がくねん：学年別漢字配当表（2020年度から）
+    から 常用漢字 2136字の 線と ばんごうの 位置を 取り出して 使っています。
+    よみかた：常用漢字表（平成22年 内閣告示）／ がくねん：学年別漢字配当表（2020年度から）／ きゅう：級別漢字表（2020年度から）の 分け方
   </footer>
 
   <script src="../shared/takara-cards.js"></script>

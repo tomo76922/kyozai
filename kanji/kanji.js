@@ -6,7 +6,7 @@
   var SET_SIZE = 10;        // 10じで 一区切り（shared/mondai.js と おなじ）
   var MAX_CUSTOM = 20;
 
-  // かんじ → がくねん
+  // かんじ → がくねん（1〜6）・中学の きゅう（7＝4きゅう・8＝3きゅう・9＝じゅん2きゅう・10＝2きゅう）
   var GRADE_OF = {};
   Object.keys(GRADES).forEach(function (g) {
     Array.from(GRADES[g]).forEach(function (c) { GRADE_OF[c] = Number(g); });
@@ -39,7 +39,7 @@
     chars.forEach(function (c) { var g = GRADE_OF[c]; if (g && gs.indexOf(g) < 0) gs.push(g); });
     return Promise.all(gs.map(loadGrade));
   }
-  var OFFLINE_MSG = 'この がくねんの データが まだ この iPad に ありません。インターネットに つないで もういちど ひらいてください（1ど ひらけば、つぎからは つながって いなくても つかえます）';
+  var OFFLINE_MSG = 'この かんじの データが まだ この iPad に ありません。インターネットに つないで もういちど ひらいてください（1ど ひらけば、つぎからは つながって いなくても つかえます）';
 
   // ---------- 読み上げ（ほかの教材と同じ） ----------
   var notice = document.getElementById('notice');
@@ -705,7 +705,7 @@
   // u：大きさの 見つもりの あやふやさ（かけた 画が まだ せまい ところに かたまっている ときは 大きい）。
   // ct：かけた 画の おてほんでの まんなか（そこから 遠い 画ほど、位置の ずれを 多めに ゆるす）
   function fitT() {
-    if (stage === 1 || !pairs.length) return { k: 1, dx: 0, dy: 0, u: 0, ct: null };
+    if (stage === 1 || !pairs.length) return { k: 1, dx: 0, dy: 0, u: 0, ct: null, weak: false };
     var T = [], U = [], uL = 0, tL = 0, uL2 = 0, tL2 = 0;
     pairs.forEach(function (p) {
       T = T.concat(p.t); U = U.concat(p.u);
@@ -730,7 +730,7 @@
     }
     k = clamp(k, 0.5, 1.35);
     var u = clamp(0.4 - spread / 60, 0.1, 0.4) * (tL2 ? 1 : 1.25);
-    return { k: k, dx: cu.x - k * ct.x, dy: cu.y - k * ct.y, u: u, ct: ct };
+    return { k: k, dx: cu.x - k * ct.x, dy: cu.y - k * ct.y, u: u, ct: ct, weak: !tL2 };
   }
 
   // 1つの画と くらべる。{ ok, why（ちがう 理由）, score（小さいほど にている） }
@@ -788,11 +788,14 @@
 
     // ほかの まだの画と くらべる（書き順の まちがい）
     var wrongOrder = false;
+    // まだ 点のような 短い 画しか かいて いない ときは 大きさの 見つもりが あやふやなので、
+    // ほかの 画の ほうが ずっと よく 合う ときだけ 書き順の まちがいに する
+    var rate = T.weak ? 0.4 : 0.6, gap = T.weak ? 12 : 8;
     for (var i = cur + 1; i < strokes.length; i++) {
       var o = match(user, strokes[i], T, free, first);
       if (!o.ok) continue;
       // さいしょの 画は 位置が きまらないので、いまの画に 合っていれば よしとする
-      if (!r.ok || (!first && o.score < r.score * 0.6 && o.score < r.score - 8)) { wrongOrder = true; break; }
+      if (!r.ok || (!first && o.score < r.score * rate && o.score < r.score - gap)) { wrongOrder = true; break; }
     }
 
     if (r.ok && !wrongOrder) {
@@ -1139,9 +1142,12 @@
   var pending = [];
 
   // いれた ことばを 1じずつに わける（ひらがな・カタカナ・くうはく・きごうは とばす）
+  var ALT_FORMS = { '叱': '\uD842\uDF9F', '填': '塡', '剥': '剝', '頬': '頰' };
   function parseInput(text) {
     var t = String(text || '');
     try { t = t.normalize('NFKC'); } catch (e) {}
+    // よく つかわれる 形で いれても、常用漢字表の 形（𠮟・塡・剝・頰）として れんしゅう する
+    t = t.replace(/[叱填剥頬]/g, function (c) { return ALT_FORMS[c]; });
     return Array.from(t).filter(function (c) {
       return !/[\s　-〿぀-ヿ＀-￯!-~、。・ー]/.test(c);
     });
@@ -1162,7 +1168,7 @@
     var msgs = [];
     if (bad.length) {
       msgs.push('つかえない かんじ：' + bad.map(function (c) { return '「' + c + '」'; }).join('') +
-        '（しょうがっこうで ならう かんじでは ないので、かきじゅんの データが ありません。けして ください）');
+        '（じょうよう かんじでは ないので、かきじゅんの データが ありません。けして ください）');
     }
     if (list.length > MAX_CUSTOM) msgs.push(MAX_CUSTOM + 'じ までに してください（いま ' + list.length + 'じ）');
     customErr.textContent = msgs.join(' ');
