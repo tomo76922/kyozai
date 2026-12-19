@@ -528,13 +528,15 @@
         flowers(20, 16, 40, 0.9);
       } else if (th.kind === 'ichigo') {
         // いちごばたけ：ビニールハウスが ならび、みちの まえと うしろに いちごの うね
-        var ghMat = new T.MeshLambertMaterial({ color: '#f2f7f6', transparent: true, opacity: 0.72, side: 2, depthWrite: false });
+        var ghMat = new T.MeshLambertMaterial({ color: '#eef5f6', emissive: '#4a5052', transparent: true, opacity: 0.86, side: 2, depthWrite: false });
         themeTrash.push(ghMat);
-        var gh = own(new T.CylinderGeometry(5, 5, 16, karui ? 10 : 16, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0, 0));
-        var ghIn = own(merge([[new T.BoxGeometry(8, 1.2, 14).translate(0, 0.6, 0), '#8fbf7a'],
-          [new T.BoxGeometry(0.3, 5.2, 0.3).translate(-4.9, 2.6, 8), '#c9d3d3'], [new T.BoxGeometry(0.3, 5.2, 0.3).translate(4.9, 2.6, 8), '#c9d3d3']]));
+        // かまぼこ形（よこ むき。みちと おなじ むきに のびる）
+        var gh = own(new T.CylinderGeometry(5, 5, 16, karui ? 10 : 16, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).rotateY(Math.PI / 2));
+        var ghParts = [[new T.BoxGeometry(14, 1.2, 8).translate(0, 0.6, 0), '#8fbf7a']];
+        for (var gk = -2; gk <= 2; gk++) ghParts.push([new T.TorusGeometry(5.05, 0.12, 4, 12, Math.PI).rotateY(Math.PI / 2).translate(gk * 3.8, 0, 0), '#c3cfd0']);
+        var ghIn = own(merge(ghParts));
         var Wg2 = W_for(110), ghl = [];
-        scatter(r, Wg2, 9, -45, -100, function (r, x, z) { ghl.push({ x: x, z: z, s: [1.4 + r() * 0.3, 1.2 + r() * 0.2, 1.3] }); return null; });
+        scatter(r, Wg2, 12, -32, -80, function (r, x, z) { ghl.push({ x: x, z: z, s: [1.7 + r() * 0.3, 1.5 + r() * 0.2, 1.3] }); return null; });
         layer(ghIn, mSoft, ghl, Wg2, 110);
         layer(gh, ghMat, ghl, Wg2, 110);
         // いちごの うね（つちの もりあがり・はっぱ・あかい いちご）
