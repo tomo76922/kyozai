@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v77';
+var CACHE_VERSION = 'v80';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -28,6 +28,15 @@ var ASSETS = [
   './shared/kiroku.js',
   './shared/mondai.js',
   './shared/mondai.css',
+  './shared/takara.js',
+  './shared/takara.css',
+  './shared/takara-cards.js',
+  './shared/takara-cards-2.js',
+  './shared/takara-cards-3.js',
+  './shared/takara-cards-4.js',
+  './shared/takara-cards-5.js',
+  './zukan/',
+  './zukan/index.html',
   './shared/qr/qrcode.js',
   './shared/qr/jsQR.js',
   './shared/three/three.min.js',
@@ -76,6 +85,11 @@ var ASSETS = [
   './kisetsu/index.html',
   './kisetsu/kisetsu.css',
   './kisetsu/kanji.js',
+  './kisetsu/e-kit.js',
+  './kisetsu/e-haru.js',
+  './kisetsu/e-natsu.js',
+  './kisetsu/e-aki.js',
+  './kisetsu/e-fuyu.js',
   './kisetsu/data.js',
   './kisetsu/kisetsu.js',
   // どっちかな
@@ -124,6 +138,15 @@ var ASSETS = [
   './sugoroku/map3d.js',
   './sugoroku/sound.js',
   './sugoroku/sugoroku.js',
+  // うんてんし（でんしゃの 絵は ./sugoroku/trains.js を つかう）
+  './unten/',
+  './unten/index.html',
+  './unten/unten.css',
+  './unten/routes.js',
+  './unten/buses.js',
+  './unten/sound.js',
+  './unten/scene.js',
+  './unten/unten.js',
   // リバーシ
   './reversi/',
   './reversi/index.html',

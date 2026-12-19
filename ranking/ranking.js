@@ -73,7 +73,7 @@
     var low = G.order === 'low';
     var today = dayKey(Date.now());
     var list = recs.filter(function (r) {
-      return r.g === g && r.d === d && (g !== 'piyo' || r.st === st) && (when !== 'today' || dayKey(r.at) === today);
+      return r.g === g && r.d === d && (!K.hasStages(g) || r.st === st) && (when !== 'today' || dayKey(r.at) === today);
     });
     list.sort(function (a, b) { return better(a, b, low); });
     // おなじ ひと（イニシャルと いろが おなじ）は、いちばん いい きろくだけ
@@ -112,27 +112,28 @@
     $('diffs').innerHTML = diffs.map(function (x) { return tabHtml('data-d', x[0], x[1], x[0] === view.d); }).join('');
 
     var stagesEl = $('stages');
-    stagesEl.hidden = view.g !== 'piyo';
-    if (view.g === 'piyo') {
-      var sts = [];
-      for (var s = 1; s <= G.stages; s++) sts.push(s);
+    var hasSt = K.hasStages(view.g);
+    stagesEl.hidden = !hasSt;
+    if (hasSt) {
       if (!(view.st >= 1 && view.st <= G.stages)) view.st = 1;
       // きろくの ある ステージが ほかに あって、いまの ステージに ない ときは、ある ほうへ
-      var has = sts.filter(function (n) { return mine.some(function (r) { return r.d === view.d && r.st === n; }); });
+      var has = [];
+      for (var s = 1; s <= G.stages; s++) if (mine.some(function (r) { return r.d === view.d && r.st === s; })) has.push(s);
       if (has.length && has.indexOf(view.st) < 0) view.st = has[0];
+      // コースの なまえが ある ゲーム（うんてんし）は、きろくの ある コースだけ ならべる
+      var sts = [];
+      if (G.stageNames) sts = has.length ? has : [view.st];
+      else for (var n0 = 1; n0 <= G.stages; n0++) sts.push(n0);
       stagesEl.innerHTML = sts.map(function (n) {
-        return tabHtml('data-st', n, 'ステージ ' + K.stageLabel(n), n === view.st);
+        return tabHtml('data-st', n, K.stageLabel(view.g, n), n === view.st);
       }).join('');
     }
 
     var list = ranked(view.g, view.d, view.st, view.when);
     $('caption').textContent = G.name + '・' + K.diffLabel(view.g, view.d) +
-      (view.g === 'piyo' ? '・ステージ ' + K.stageLabel(view.st) : '') + '（' + (view.when === 'today' ? 'きょう' : 'ぜんぶ') + '）';
+      (hasSt ? '・' + K.stageLabel(view.g, view.st) : '') + '（' + (view.when === 'today' ? 'きょう' : 'ぜんぶ') + '）';
     $('list').innerHTML = list.map(function (r) {
-      var score;
-      if (r.g === 'piyo') score = r.s + '<small>こ</small>';
-      else if (r.g === 'catch') score = r.s + '<small>てん</small>';
-      else score = r.s + '<small>かい</small>';
+      var score = r.s + '<small>' + K.unitOf(r.g) + '</small>';
       var sub = [];
       if (r.g === 'shinkei') sub.push(K.timeWords(r.t));
       if (view.when === 'all') sub.push(shortDate(r.at));
@@ -221,7 +222,7 @@
   });
 
   // ---------- CSV に かきだす ----------
-  var COLS = ['id', 'game', 'game_name', 'diff', 'diff_name', 'stage', 'score', 'time_ms', 'initials', 'color', 'color_name', 'played_at', 'played_at_ms', 'animal', 'mark_name'];
+  var COLS = ['id', 'game', 'game_name', 'diff', 'diff_name', 'stage', 'score', 'time_ms', 'initials', 'color', 'color_name', 'played_at', 'played_at_ms', 'animal', 'mark_name', 'stage_name'];
   function pad2(n) { return ('0' + n).slice(-2); }
   function fmtDate(ms) {
     var t = new Date(ms);
@@ -236,7 +237,7 @@
     recs.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (r) {
       rows.push([
         r.id, r.g, K.GAMES[r.g].name, r.d, K.diffLabel(r.g, r.d), r.st, r.s, r.t,
-        r.n, r.c, K.hasAnimal(r) ? '' : K.COLORS[r.c].name, fmtDate(r.at), r.at, K.hasAnimal(r) ? r.a : '', K.colorLabel(r.c, r.a)
+        r.n, r.c, K.hasAnimal(r) ? '' : K.COLORS[r.c].name, fmtDate(r.at), r.at, K.hasAnimal(r) ? r.a : '', K.colorLabel(r.c, r.a), K.stageLabel(r.g, r.st)
       ].map(csvCell).join(','));
     });
     return '﻿' + rows.join('\r\n') + '\r\n';
@@ -461,7 +462,7 @@
     var li = document.createElement('li');
     li.innerHTML = K.markSvg(r.c, r.a) + '<b>' + K.initialsText(r.n) + '</b>' +
       '<span>' + K.scoreText(r) + '</span>' +
-      '<span class="lg-what">' + K.GAMES[r.g].name + '・' + K.diffLabel(r.g, r.d) + (r.g === 'piyo' ? '・ステージ ' + K.stageLabel(r.st) : '') + '</span>';
+      '<span class="lg-what">' + K.GAMES[r.g].name + '・' + K.diffLabel(r.g, r.d) + (K.hasStages(r.g) ? '・' + K.stageLabel(r.g, r.st) : '') + '</span>';
     logEl.insertBefore(li, logEl.firstChild);
   }
 

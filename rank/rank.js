@@ -25,8 +25,8 @@
   users.forEach(function (u) { all[u.id] = K.scoresOf(u.id); });
   var sel = KU.menuUser();
 
-  function kindOf(x) { return x.g === view.g && x.d === view.d && (view.g !== 'piyo' || (x.st | 0) === view.st); }
-  function unit(g) { return g === 'piyo' ? 'こ' : g === 'catch' ? 'てん' : 'かい'; }
+  function kindOf(x) { return x.g === view.g && x.d === view.d && (!K.hasStages(view.g) || (x.st | 0) === view.st); }
+  function unit(g) { return K.unitOf(g); }
 
   function tabHtml(attr, val, label, on) {
     return '<button type="button" class="tab" ' + attr + '="' + val + '" aria-pressed="' + on + '">' + esc(label) + '</button>';
@@ -45,18 +45,22 @@
     $('diffs').innerHTML = diffs.map(function (x) { return tabHtml('data-d', x[0], x[1], x[0] === view.d); }).join('');
 
     var stagesEl = $('stages');
-    stagesEl.hidden = view.g !== 'piyo';
-    if (view.g === 'piyo') {
-      var sts = [];
-      for (var s = 1; s <= G.stages; s++) sts.push(s);
+    var hasSt = K.hasStages(view.g);
+    stagesEl.hidden = !hasSt;
+    if (hasSt) {
       if (!(view.st >= 1 && view.st <= G.stages)) view.st = 1;
-      var has = sts.filter(function (n) { return mine.some(function (r) { return r.d === view.d && (r.st | 0) === n; }); });
+      var has = [];
+      for (var s = 1; s <= G.stages; s++) if (mine.some(function (r) { return r.d === view.d && (r.st | 0) === s; })) has.push(s);
       if (has.length && has.indexOf(view.st) < 0) view.st = has[0];
-      stagesEl.innerHTML = sts.map(function (n) { return tabHtml('data-st', n, 'ステージ ' + K.stageLabel(n), n === view.st); }).join('');
+      // コースの なまえが ある ゲーム（うんてんし）は、きろくの ある コースだけ ならべる
+      var sts = [];
+      if (G.stageNames) sts = has.length ? has : [view.st];
+      else for (var n0 = 1; n0 <= G.stages; n0++) sts.push(n0);
+      stagesEl.innerHTML = sts.map(function (n) { return tabHtml('data-st', n, K.stageLabel(view.g, n), n === view.st); }).join('');
     }
 
     var b = K.board(view.g, view.d, view.st);
-    $('caption').textContent = G.name + '・' + K.diffLabel(view.g, view.d) + (view.g === 'piyo' ? '・ステージ ' + K.stageLabel(view.st) : '');
+    $('caption').textContent = G.name + '・' + K.diffLabel(view.g, view.d) + (hasSt ? '・' + K.stageLabel(view.g, view.st) : '');
     if (b.length && !b.some(function (x) { return x.u.id === sel; })) sel = b[0].u.id;
     $('list').innerHTML = b.map(function (x) {
       var r = x.best;

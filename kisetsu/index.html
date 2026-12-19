@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>きせつクイズ</title>
-  <meta name="description" content="きせつの はな・むし・ぎょうじ・たべもの・うたを えから あてる クイズ">
+  <meta name="description" content="きせつの はな・むし・ぎょうじ・たべもの・うた・てんきと ふく・あそびと くらしを えで まなぶ クイズ">
   <meta name="theme-color" content="#f3efe6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -67,6 +67,8 @@
     <section class="screen quiz" id="scr-quiz" hidden>
       <div class="stage">
         <div class="pic" id="pic" role="img"></div>
+        <!-- 絵から えらぶ 問題（どれ？・なかまはずれ・ぎょうじと もの） -->
+        <div class="pchoices" id="pchoices" hidden></div>
       </div>
       <div class="side">
         <div class="q-row">
@@ -85,6 +87,11 @@
   </main>
 
   <script src="./kanji.js"></script>
+  <script src="./e-kit.js"></script>
+  <script src="./e-haru.js"></script>
+  <script src="./e-natsu.js"></script>
+  <script src="./e-aki.js"></script>
+  <script src="./e-fuyu.js"></script>
   <script src="./data.js"></script>
   <script src="../shared/mondai.js"></script>
   <script src="./kisetsu.js"></script>

@@ -148,7 +148,7 @@ main {
 }
 .cards-grade { grid-template-columns: repeat(4, 1fr); }
 .cards-season { grid-template-columns: repeat(2, 1fr); }
-.cards-genre { grid-template-columns: repeat(3, 1fr); }
+.cards-genre { grid-template-columns: repeat(2, 1fr); }
 
 .card {
   position: relative;
@@ -192,7 +192,11 @@ main {
 .cards-grade .card { font-size: clamp(26px, 3.6vw, 40px); white-space: nowrap; }
 .cards-season .card { min-height: 200px; }
 .cards-season .card-icon { font-size: 1.5em; }
-.cards-genre .card { min-height: 180px; }
+.card-icon svg { width: 86%; height: 86%; display: block; }
+/* ぜんぶ（季節・ジャンル）は 横に ながく */
+.cards .card-all { grid-column: 1 / -1; flex-direction: row; gap: 18px; min-height: 110px; }
+.cards-season .card-all { min-height: 120px; }
+.cards-genre .card { min-height: 150px; font-size: clamp(26px, 3.8vw, 40px); }
 
 .card:disabled {
   cursor: default;
@@ -241,10 +245,74 @@ main {
   width: 100%;
   height: 100%;
 }
-.pic .emoji {
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-}
 .pic.pop > * { animation: pop 0.35s ease-out; }
+
+/* 絵から えらぶ 問題 */
+.pchoices {
+  flex: 1 1 auto;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--gap);
+  align-content: center;
+  min-width: 0;
+}
+.pchoices[data-n="3"] { grid-template-columns: repeat(3, 1fr); }
+.pchoices[hidden], .choices[hidden], .pic[hidden] { display: none; }
+.pchoice {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1;
+  max-height: 100%;
+  padding: 4px;
+  font: inherit;
+  background: var(--card);
+  border: 4px solid var(--card-border);
+  border-radius: 26px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+.pchoices[data-n="4"] .pchoice { justify-self: center; width: min(100%, 34vh); }
+.pchoice svg { display: block; width: 100%; height: 100%; }
+.pchoice:active { transform: scale(0.97); background: var(--active); }
+.pchoice:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+.pchoice.is-ok { background: var(--ok); border-color: var(--ok-border); }
+.pchoice.is-ng { animation: shake 0.4s ease; opacity: 0.55; }
+.pchoices.is-done .pchoice:not(.is-ok) { opacity: 0.4; }
+.pchoice.pop svg { animation: pop 0.35s ease-out; }
+/* 絵から えらぶ 問題：問題文を 上に、絵を 大きく ならべる */
+.quiz.is-pics { flex-direction: column; }
+.quiz.is-pics .side {
+  order: -1;
+  width: auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 24px;
+}
+.quiz.is-pics .q-foot { min-height: 0; }
+.quiz.is-pics .stage { flex: 1 1 0; min-height: 0; }
+.quiz.is-pics .pchoices { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+.quiz.is-pics .pchoice { width: 100%; max-width: 100%; max-height: 100%; aspect-ratio: auto; justify-self: center; align-self: center; height: auto; }
+.quiz.is-pics .pchoice svg { aspect-ratio: 1; height: auto; max-height: 100%; }
+/* せいかいの あとに 名前を 出す */
+.pchoice-name {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 3px solid var(--ok-border);
+  font-size: clamp(18px, 2.6vw, 26px);
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: nowrap;
+}
 
 @keyframes pop {
   0%   { transform: scale(0.6); opacity: 0; }
@@ -272,6 +340,9 @@ main {
   letter-spacing: 0.06em;
   line-height: 1.6;
   text-align: center;
+  /* 分かち書きの 区切り（空白）で だけ 行を かえる */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .listen-btn { padding: 8px 18px; }
 .listen-btn svg { width: 1.3em; height: 1.3em; }
@@ -300,7 +371,10 @@ main {
 }
 .choice:active { transform: scale(0.97); background: var(--active); }
 .choice.is-ok { background: var(--ok); border-color: var(--ok-border); }
+/* 季節の 選択肢は 左に 季節の 色 */
+.choice.is-season { border-left: 18px solid var(--accent); }
 .choice.is-ng { animation: shake 0.4s ease; color: var(--muted); }
+.choices { grid-template-columns: 1fr; }
 .choices.is-done .choice:not(.is-ok) { opacity: 0.45; }
 
 @keyframes shake {
@@ -354,7 +428,9 @@ main {
 @media (prefers-reduced-motion: reduce) {
   .card, .choice { transition: background-color 0.2s ease, border-color 0.2s ease; }
   .card:active, .choice:active { transform: none; }
-  .pic.pop > *, .choice.is-ng { animation: none; }
+  .pic.pop > *, .choice.is-ng, .pchoice.is-ng, .pchoice.pop svg { animation: none; }
+  .pchoice { transition: background-color 0.2s ease, border-color 0.2s ease; }
+  .pchoice:active { transform: none; }
 }
 
 /* せまい画面 */
@@ -380,15 +456,18 @@ main {
   .header .home-btn { min-height: 60px; font-size: 22px; padding: 6px 18px 6px 14px; }
 
   .cards-season { grid-template-columns: repeat(4, 1fr); }
-  .cards-season .card { min-height: 300px; }
-  .cards-genre { grid-template-columns: repeat(5, 1fr); }
-  .cards-genre .card { min-height: 280px; }
+  .cards-season .card { min-height: 240px; }
+  .cards-season .card-all { min-height: 100px; }
+  .cards-genre { grid-template-columns: repeat(4, 1fr); }
+  .cards-genre .card { min-height: 170px; font-size: clamp(24px, 2.8vw, 36px); }
+  .cards-genre .card-all { min-height: 90px; }
 
   .quiz {
     flex-direction: row;
     padding-bottom: 16px;
   }
   .quiz .stage { min-height: 0; }
+  .pchoices[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 34vh)); justify-content: center; }
   .quiz .side {
     width: min(44%, 460px);
     justify-content: center;
