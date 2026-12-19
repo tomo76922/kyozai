@@ -533,7 +533,7 @@
         // かまぼこ形（よこ むき。みちと おなじ むきに のびる）
         var gh = own(new T.CylinderGeometry(5, 5, 16, karui ? 10 : 16, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).rotateY(Math.PI / 2));
         var ghParts = [[new T.BoxGeometry(14, 1.2, 8).translate(0, 0.6, 0), '#8fbf7a']];
-        for (var gk = -2; gk <= 2; gk++) ghParts.push([new T.TorusGeometry(5.05, 0.12, 4, 12, Math.PI).rotateY(Math.PI / 2).translate(gk * 3.8, 0, 0), '#c3cfd0']);
+        for (var gk = -2; gk <= 2; gk++) ghParts.push([new T.CylinderGeometry(5.08, 5.08, 0.3, 12, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).rotateY(Math.PI / 2).translate(gk * 3.8, 0, 0), '#c3cfd0']);
         var ghIn = own(merge(ghParts));
         var Wg2 = W_for(110), ghl = [];
         scatter(r, Wg2, 12, -32, -80, function (r, x, z) { ghl.push({ x: x, z: z, s: [1.7 + r() * 0.3, 1.5 + r() * 0.2, 1.3] }); return null; });
