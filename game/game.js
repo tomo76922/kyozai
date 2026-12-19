@@ -25,7 +25,8 @@
     stone:  { w: 48, h: 30, inset: 7 },
     stump:  { w: 54, h: 56, inset: 6 },
     puddle: { w: 64, h: 4, inset: 14 },
-    cow:    { w: 92, h: 58, inset: 12 }    // うし（ワールド2。ゆっくり 行ったり 来たり する）
+    cow:    { w: 92, h: 58, inset: 12 },   // うし（ワールド2。ゆっくり 行ったり 来たり する）
+    rrock:  { w: 56, h: 34, inset: 8 }     // 川の 岩（2-4。いかだで くだる ところ）
   };
 
   // ステージが すすむほど：はやさ 約10％アップ・しょうがいぶつが ふえて 間かくが せまく・
@@ -41,8 +42,10 @@
     { name: 'いちごばたけ',     count: 24, kinds: { stone: 1, puddle: 0.8, stump: 1 },         pairs: 0.25, puddleW: 84, feather: 1, star: 1, speed: 1.38, fruit: 'ichigo' },
     { name: 'うしの ぼくじょう', count: 22, kinds: { stone: 0.7, puddle: 0.8, stump: 0.5, cow: 1.5 }, pairs: 0.2, puddleW: 86, feather: 1, star: 1, speed: 1.42 },
     { name: 'すぎなみき',       count: 28, kinds: { stone: 1, puddle: 1, stump: 1.2 },         pairs: 0.3,  puddleW: 90, feather: 1, star: 1, speed: 1.46 },
-    { name: 'いかだくだり',     soon: true },
-    { name: 'ほたるの トンネル', soon: true }
+    //   river：とちゅうから いかだで 川を くだる（ながれが だんだん はやく なる）。early：しかけ（ばね・くも・かぜ）は 前の ほうだけ
+    //   tunnel：とちゅうから くらい トンネル（ほたるが みちと しょうがいぶつを てらす）。night：ゆうがた → よる。fireworks：ゴールで はなび
+    { name: 'いかだくだり',     count: 24, kinds: { stone: 1, puddle: 0.6, stump: 0.8 },       pairs: 0.2,  puddleW: 86, feather: 1, star: 1, speed: 1.42, river: true, early: 0.38 },
+    { name: 'ほたるの トンネル', count: 30, kinds: { stone: 1, puddle: 1, stump: 1.2 },         pairs: 0.3,  puddleW: 92, feather: 1, star: 1, speed: 1.48, tunnel: true, night: true, fireworks: true, early: 0.5 }
   ];
   function stageLabel(n) { return Math.ceil(n / WORLD_SIZE) + '-' + ((n - 1) % WORLD_SIZE + 1); }   // 7 → 「2-2」
   function isReady(n) { return !!STAGES[n - 1] && !STAGES[n - 1].soon; }
@@ -61,18 +64,24 @@
       { spring: 3, lily: 3, big: 2, maigo: 4 },
       { spring: 5, lily: 1, big: 2, maigo: 3 },             // 2-1 いちごばたけ：ばねが たくさん
       { spring: 2, lily: 1, big: 2, maigo: 3, cloud: 4 },   // 2-2 うしの ぼくじょう：うごく くも
-      { spring: 2, lily: 2, big: 2, maigo: 4, wind: 4 }     // 2-3 すぎなみき：かぜ
+      { spring: 2, lily: 2, big: 2, maigo: 4, wind: 4 },    // 2-3 すぎなみき：かぜ
+      { spring: 2, lily: 0, big: 3, maigo: 3 },             // 2-4 いかだくだり：川の 岩
+      { spring: 2, lily: 1, big: 3, maigo: 4, cloud: 2, wind: 2 }   // 2-5 ほたるの トンネル：ぜんぶ
     ],
     easy: [
       null, null, null, null, null,
       { spring: 3, lily: 0, big: 1, maigo: 2 },
       { spring: 1, lily: 0, big: 1, maigo: 2, cloud: 3 },
-      { spring: 1, lily: 0, big: 1, maigo: 2, wind: 3 }
+      { spring: 1, lily: 0, big: 1, maigo: 2, wind: 3 },
+      { spring: 1, lily: 0, big: 1, maigo: 2 },
+      { spring: 1, lily: 0, big: 2, maigo: 2, cloud: 1, wind: 1 }
     ]
   };
   var CLOUD_W = 180;                      // うごく くもの はば
   var CLOUD_Y = GROUND - 128;             // うごく くもの 上の 高さ（ふつうの ジャンプで のれる）
   var WIND_OI = 1.35, WIND_MUKAI = 0.72;  // おいかぜ で はやく・むかいかぜ で おそく
+  var RIVER_FAST = 1.28;                  // 川の ながれ：さいごは これだけ はやく なる
+  var RAFT_W = 130;                       // いかだの はば
   var SPRING_V = 1200;                    // ばねで はねる いきおい（ふつうの ジャンプは 865。たかさ 約330）
   var SPRING_AIR = 2 * SPRING_V / GRAV;   // ばねで はねてから ついちするまで（約1.1びょう）
   var SPRING_W = 66;
@@ -102,7 +111,10 @@
     // ワールド2：2-1 いちごばたけ（ビニールハウスと いちごの うね）・2-2 うしの ぼくじょう（なすの 高原）・2-3 すぎなみき（にっこう）
     { sky: ['#f1ddd6', '#f9f1e6'], sun: '#f8e3a3', far: '#d3dfc5', near: '#bdd3a9', grass: '#a3c48c', grassDark: '#89ad76', dirt: '#dcbc9a', dirtDot: '#caa886', deco: 'ichigo' },
     { sky: ['#bcdcf0', '#f1f3e3'], sun: '#f8e8b0', far: '#c6dabd', near: '#b3d39b', grass: '#a6cc88', grassDark: '#8cb672', dirt: '#e6d6b4', dirtDot: '#d6c29c', deco: 'bokujo' },
-    { sky: ['#cddbd0', '#ecefe2'], sun: '#f1e6bd', far: '#adc3b0', near: '#93b298', grass: '#8fb184', grassDark: '#769b6c', dirt: '#d8cbb0', dirtDot: '#c6b693', deco: 'sugi' }
+    { sky: ['#cddbd0', '#ecefe2'], sun: '#f1e6bd', far: '#adc3b0', near: '#93b298', grass: '#8fb184', grassDark: '#769b6c', dirt: '#d8cbb0', dirtDot: '#c6b693', deco: 'sugi' },
+    // 2-4 いかだくだり（きぬがわの ような けいこく）・2-5 ほたるの トンネル（ゆうがた → よる）
+    { sky: ['#c9e0ec', '#eef2ea'], sun: '#f8e8b0', far: '#b5c8bc', near: '#a0bda3', grass: '#97bc87', grassDark: '#7fa572', dirt: '#d9cdb3', dirtDot: '#c7b996', deco: 'gorge' },
+    { sky: ['#e3b4a3', '#f4d8bd'], night: ['#1d2444', '#3a3d60'], sun: '#f2c48d', far: '#9fa596', near: '#869a82', grass: '#87a37a', grassDark: '#6f8b65', dirt: '#cdbb9c', dirtDot: '#b9a684', deco: 'hotaru', eve: true }
   ];
 
   var INK = '#3d3a35';
@@ -304,6 +316,46 @@
       src.stop(t + 1.2);
     }, 1100);
   }
+  // 川：「ざぶん」（ノイズを ひくい 音に して さげる）
+  function sSplash(v) {
+    sound(function () {
+      var c = actx;
+      if (!windBuf) {
+        windBuf = c.createBuffer(1, Math.round(c.sampleRate * 1.2), c.sampleRate);
+        var d = windBuf.getChannelData(0);
+        for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      var t = c.currentTime + 0.01;
+      var src = c.createBufferSource();
+      src.buffer = windBuf;
+      var lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1800, t);
+      lp.frequency.exponentialRampToValueAtTime(300, t + 0.5);
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.14 * v, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      src.connect(lp); lp.connect(g); g.connect(seOut);
+      src.start(t);
+      src.stop(t + 0.6);
+      tone(0.02, 'sine', 300, 140, 0.18, 0.04 * v);
+    }, 500);
+  }
+  // ほたる：ちいさな キラキラ
+  function sHotaru(v) {
+    v = v || 1;
+    sound(function () {
+      [2093, 2637, 3136].forEach(function (f, i) { tone(i * 0.09, 'sine', f, f, 0.3, 0.025 * v); });
+    }, 400);
+  }
+  // はなび：「ぽん」と ひらく やさしい 音（大きな 音に しない）
+  function sFirework() {
+    sound(function () {
+      tone(0, 'sine', 180, 90, 0.25, 0.07);
+      [1568, 1976, 2349].forEach(function (f, i) { tone(0.12 + i * 0.05, 'triangle', f, f * 0.98, 0.25, 0.018); });
+    }, 600);
+  }
   // いちご：あまい 2つの 音
   function sBerry() {
     var now = performance.now();
@@ -453,7 +505,9 @@
         var kind = pick(r, def.kinds);
         if (kind === prevKind && r() < 0.5) kind = pick(r, def.kinds);
         prevKind = kind;
-        g.push(makeOb(kind));
+        var ob = makeOb(kind);
+        if (j === 1) ob.pair2 = true;
+        g.push(ob);
       }
       groups.push(g);
       left -= size;
@@ -502,7 +556,8 @@
         slotKinds.push(isC ? 'cloud' : 'spring');
       }
       var sc = [];
-      for (i = 1; i < groups.length - 1; i++) if (!groups[i].lily && !groups[i + 1].lily) sc.push(i);
+      var lastG = def.early ? Math.floor(groups.length * def.early) : groups.length - 1;
+      for (i = 1; i < Math.min(lastG, groups.length - 1); i++) if (!groups[i].lily && !groups[i + 1].lily) sc.push(i);
       var total = slotKinds.length;
       for (i = 0; i < total && sc.length; i++) {
         var si = Math.min(sc.length - 1, Math.floor((i + 0.5) / total * sc.length));
@@ -543,7 +598,7 @@
       var usedG = {};
       for (i = 0; i < gm.wind; i++) {
         var oi2 = i % 2 === 0;
-        var want = Math.floor((i + 0.6) / gm.wind * (groups.length - 4)) + 1;
+        var want = Math.floor((i + 0.6) / gm.wind * ((def.early ? Math.floor(groups.length * def.early) : groups.length) - 4)) + 1;
         for (var tries = 0; tries < groups.length; tries++) {
           var gs = want + (tries % 2 ? -1 : 1) * Math.ceil(tries / 2);
           if (gs < 1 || gs + 3 >= groups.length) continue;
@@ -560,6 +615,35 @@
         }
       }
       winds.sort(function (p, q) { return p.x0 - q.x0; });
+    }
+
+    // いかだくだり（2-4）：とちゅうの すきまの まんなかで いかだに のり、ゴールの まえで おりる。
+    // その あいだの しょうがいぶつは 川の 岩。ながれが はやく なるので 2つ つづけては こない
+    var river = null, tunnel = null;
+    function gapMid(target) {
+      var best = null;
+      for (var q = 1; q < obs.length; q++) {
+        var a0 = obs[q - 1].x + obs[q - 1].w, b0 = obs[q].x;
+        if (obs[q - 1].pond || obs[q].pond || b0 - a0 < v * 1.1) continue;
+        var m = (a0 + b0) / 2;
+        if (!best || Math.abs(m - target) < Math.abs(best - target)) best = m;
+      }
+      return Math.round(best == null ? target : best);
+    }
+    if (def.river) {
+      river = { x0: gapMid(len * 0.42), x1: gapMid(len - v * 4.5) };
+      obs = obs.filter(function (o) { return !(o.pair2 && o.x > river.x0 && o.x < river.x1); });
+      obs.forEach(function (o) {
+        if (o.x > river.x0 && o.x < river.x1) {
+          var c = o.x + o.w / 2;
+          o.kind = 'rrock'; o.w = KINDS.rrock.w; o.h = KINDS.rrock.h; o.x = c - o.w / 2;
+        }
+      });
+    }
+    // ほたるの トンネル（2-5）：とちゅうから ゴールの すこし まえまで
+    if (def.tunnel) {
+      tunnel = { x0: gapMid(len * 0.55), x1: gapMid(len - v * 3) };
+      obs.forEach(function (o) { if (o.x + o.w > tunnel.x0 - v) o.glow = true; });   // くらい ところの しょうがいぶつは ふちが ひかる
     }
 
     function add(kind, x, y) { items.push({ kind: kind, x: x, y: y, got: false, ph: r() * 6.28 }); }
@@ -682,7 +766,7 @@
         gp.bigHere = true;
       });
       // まいごの ひよこ：じめんに 立って まっている（すきまの まんなか。ばね は さける）
-      takeSpread(free, gm.maigo, function (gp) { return !gp.spring && !gp.cloud && gp.b - gp.a >= 200; }).forEach(function (gp) {
+      takeSpread(free, gm.maigo, function (gp) { return !gp.spring && !gp.cloud && gp.b - gp.a >= 200 && !(river && gp.b > river.x0 - 100 && gp.a < river.x1 + 100); }).forEach(function (gp) {
         add2('maigo', gp.a + (gp.b - gp.a) * 0.45, GROUND);
       });
     }
@@ -704,8 +788,23 @@
     items.sort(function (p, q) { return p.x - q.x; });
     var maigoAll = items.filter(function (it) { return it.kind === 'maigo'; }).length;
     return { n: n, def: def, theme: THEMES[n - 1], obs: obs, items: items, springs: springs, ponds: ponds, clouds: clouds, winds: winds,
-      fruit: def.fruit || '', maigoAll: maigoAll,
+      fruit: def.fruit || '', maigoAll: maigoAll, river: river, tunnel: tunnel, night: !!def.night, fireworks: !!def.fireworks,
+      flies: tunnel ? makeFlies(r2, obs, tunnel, len, v) : [],
       len: len, v: v, ts: diff.ts, life: diff.life, help: diff.help };
+  }
+
+  // ほたる：トンネルの 中の みちに そって ふわふわ。しょうがいぶつの 上にも あつまって てらす
+  function makeFlies(r, obs, tn, len, v) {
+    var out = [], x;
+    for (x = tn.x0 - v * 1.5; x < Math.min(len, tn.x1 + v * 2); x += 70 + r() * 70) {
+      out.push({ x: x, y: GROUND - 60 - r() * 260, ph: r() * 6.28, sp: 0.6 + r() * 0.8 });
+    }
+    obs.forEach(function (o) {
+      if (!o.glow) return;
+      for (var k = 0; k < 3; k++) out.push({ x: o.x + o.w * (0.2 + k * 0.3), y: GROUND - o.h - 26 - r() * 30, ph: r() * 6.28, sp: 1 + r(), near: o });
+    });
+    out.sort(function (p, q) { return p.x - q.x; });
+    return out;
   }
 
   // ---------- がめん ----------
@@ -827,7 +926,24 @@
       S.inWind = wz;
       if (wz) sWind(wz.oi);
     }
-    S.wind += ((wz ? wz.f : 1) - S.wind) * Math.min(1, dt * 2.5);
+    S.wind += ((wz ? wz.f : 1) * riverFlow(st, S.x) - S.wind) * Math.min(1, dt * 2.5);
+    // いかだに のった・おりた
+    if (st.river) {
+      var onR = S.x >= st.river.x0 && S.x < st.river.x1;
+      if (onR !== !!S.onRaft) {
+        S.onRaft = onR;
+        sSplash(onR ? 1 : 0.6);
+        for (var dp = 0; dp < 8; dp++) addPart('spark', S.x + (Math.random() - 0.5) * 60, GROUND + 6, (Math.random() - 0.5) * 160, -80 - Math.random() * 120, 0.5, '#a9d3ef');
+      }
+    }
+    // トンネル：はいった ときと、ほたるの あつまる しょうがいぶつに ちかづいた ときに キラキラ
+    if (st.tunnel) {
+      var inT = S.x >= st.tunnel.x0 && S.x < st.tunnel.x1;
+      if (inT && !S.inTunnel) sHotaru();
+      S.inTunnel = inT;
+      var no = st.obs[S.oi];
+      if (no && no.glow && !no.twinkled && no.x - S.x < st.v * 0.9) { no.twinkled = true; sHotaru(0.5); }
+    }
     S.x += st.v * S.wind * dt;
     S.phase += dt * 16 * (0.6 + 0.4 * S.wind);
 
@@ -875,7 +991,11 @@
       S.vy = 0;
       S.onGround = true;
       S.airJumps = 1;
-      if (!wasGround) {
+      if (!wasGround && S.onRaft) {
+        S.squash = 0.1;
+        sSplash(0.35);
+        for (var k2 = 0; k2 < 4; k2++) addPart('spark', S.x + (Math.random() - 0.5) * 60, GROUND + 8, (Math.random() - 0.5) * 120, -60 - Math.random() * 80, 0.4, '#a9d3ef');
+      } else if (!wasGround) {
         S.squash = 0.1;
         for (var k = 0; k < 3; k++) addPart('dust', S.x + (Math.random() - 0.5) * 20, GROUND - 2, (Math.random() - 0.5) * 90, -20 - Math.random() * 30, 0.35);
       }
@@ -965,6 +1085,26 @@
         addPart('spark', it.x, it.y, Math.cos(a) * 180, Math.sin(a) * 180, 0.6, it.kind === 'star' ? '#f3cf63' : '#a9c7e0');
       }
     }
+  }
+
+  // 川の ながれ：のった ところで 1、おりる ところで RIVER_FAST
+  function riverFlow(st, x) {
+    var rv = st.river;
+    if (!rv || x < rv.x0 || x >= rv.x1) return 1;
+    return 1 + (RIVER_FAST - 1) * (x - rv.x0) / (rv.x1 - rv.x0);
+  }
+  // いかだの ばしょ（のる まえは のりばで まち、おりる ところで とまる）
+  function raftX(st, x) {
+    var rv = st.river;
+    return clamp(x, rv.x0 + RAFT_W / 2 - 10, rv.x1 - RAFT_W / 2 + 10);
+  }
+  // よるの くらさ（2-5：0 ゆうがた → 1 よる）と、トンネルの 中の くらさ（0〜1）
+  function nightOf(st, x) { return st.night ? clamp((x - st.len * 0.1) / (st.len * 0.5), 0, 1) : 0; }
+  function tunnelDark(st, x) {
+    var tn = st.tunnel;
+    if (!tn) return 0;
+    var e = 260;
+    return clamp(Math.min((x - tn.x0 + e * 0.4) / e, (tn.x1 + e * 0.4 - x) / e), 0, 1);
   }
 
   // かぜの ところ
@@ -1131,7 +1271,7 @@
       S.onGround = true;
       S.onCloud = null;
       S.inWind = windAt(S.st, back);
-      S.wind = S.inWind ? S.inWind.f : 1;
+      S.wind = (S.inWind ? S.inWind.f : 1) * riverFlow(S.st, back);
       S.buf = 0;
       S.oi = 0;
       S.ii = 0;
@@ -1178,6 +1318,20 @@
       g.walk = (g.walk || 0) + dt * S.st.v * 0.8;
       moveFollowers(dt, S.st.len + g.walk, true);
     }
+    // はなび（2-5）
+    if (S.st.fireworks && g.t > 0.3) {
+      g.fw = (g.fw || 0) - dt;
+      if (g.fw <= 0) {
+        g.fw = 0.55 + Math.random() * 0.35;
+        var fx = S.st.len + (Math.random() - 0.5) * viewW * 0.8, fy = 90 + Math.random() * 140;
+        var fc = [['#f3cf63', '#fff3c4'], ['#f2a0b6', '#ffd6e2'], ['#9fd0f0', '#e3f4ff'], ['#b6e39a', '#effbe4']][Math.floor(Math.random() * 4)];
+        for (var fk = 0; fk < 26; fk++) {
+          var fa = fk / 26 * 6.2832, fs = 150 + Math.random() * 40;
+          addPart('fw', fx, fy, Math.cos(fa) * fs, Math.sin(fa) * fs, 1.3, fc[fk % 2]);
+        }
+        sFirework();
+      }
+    }
     if (Math.random() < dt * 14) {
       var colors = ['#f2b8c6', '#f3cf63', '#a8bfa6', '#9fc0d8'];
       addPart('petal', S.st.len - 260 + Math.random() * 520, -10, (Math.random() - 0.5) * 40, 60 + Math.random() * 40, 4, colors[Math.floor(Math.random() * 4)]);
@@ -1198,6 +1352,7 @@
       p.rot += dt * 3;
       if (p.type === 'spark' || p.type === 'dust') p.vy += 500 * dt;
       if (p.type === 'heart') p.vy += 60 * dt;
+      if (p.type === 'fw') { p.vx *= 1 - dt * 1.6; p.vy = p.vy * (1 - dt * 1.6) + 40 * dt; }
       if (p.type === 'petal') p.vx = Math.sin(p.rot) * 40;
     }
   }
@@ -1243,7 +1398,9 @@
             x: meX, y: meY, phase: S.phase, air: !S.onGround, vy: S.vy, squash: S.squash,
             star: S.star, feather: S.feather, hit: S.hit, alpha: vis, visible: !blinkOff, t: S.t
           } : { x: meX, y: meY, phase: demo.phase, air: false, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, visible: true, t: demo.phase },
-          minis: playing ? miniList(st, camX, alpha) : null
+          minis: playing ? miniList(st, camX, alpha) : null,
+          raft: playing && st.river ? raftX(st, meX) : null,
+          night: playing ? nightOf(st, meX) : 0
         });
       } catch (e) {
         // 3D が うまく かけない ときは、いまの へいめんの 表示に する
@@ -1259,10 +1416,11 @@
     }
 
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    drawBackdrop(th, ti, camX);
+    drawBackdrop(th, ti, camX, playing ? st.tunnel : null, playing ? nightOf(st, meX) : 0);
 
     if (playing) {
       drawHouse(st.len - camX, S.goal);
+      if (st.river) { drawRiverBed(st, camX); drawRaft(st, camX, meX); }
       drawPonds(st, camX);
       drawSprings(st, camX);
       drawCloudSteps(st, camX);
@@ -1284,6 +1442,7 @@
           star: S.star, feather: S.feather, hit: S.hit, alpha: vis, t: S.t
         });
       }
+      drawNight(st, camX, meX, meY);
       if (S.hit) drawBubble(cX, meY - 78, S.hit.word, clamp(S.hit.t / 0.12, 0, 1));
       if (S.cue) drawCue(cX, meY - 92, S.cue.t);
     } else {
@@ -1313,12 +1472,24 @@
   }
 
   // けしき（空・山・木・じめん）
-  function drawBackdrop(th, ti, camX) {
-    setSky(th, ti);
-    ctx.fillStyle = skyGrad;
+  function drawBackdrop(th, ti, camX, tun, nk) {
+    nk = nk || 0;
+    if (th.night) {
+      // ゆうがた → よる：空の 色を まぜる（キャッシュしない）
+      var g0 = ctx.createLinearGradient(0, 0, 0, VH);
+      g0.addColorStop(0, mixColor(th.sky[0], th.night[0], nk));
+      g0.addColorStop(0.75, mixColor(th.sky[1], th.night[1], nk));
+      ctx.fillStyle = g0;
+      skyTheme = -1;
+    } else {
+      setSky(th, ti);
+      ctx.fillStyle = skyGrad;
+    }
     ctx.fillRect(0, 0, viewW + 2, VH);
-    drawSun(th);
-    drawClouds(camX);
+    if (th.night) drawNightSky(nk);
+    if (nk < 0.95) { ctx.globalAlpha = 1 - nk; drawSun(th); ctx.globalAlpha = 1; }
+    if (nk < 0.8) { ctx.globalAlpha = 1 - nk; drawClouds(camX); ctx.globalAlpha = 1; }
+    if (th.deco === 'gorge') drawGorge(camX * 0.12, '#c5c4b8', '#9fb79a', 300, 0.8);
     if (th.deco === 'bokujo') drawNasu(camX * 0.05);
     drawHills(camX * 0.18, th.far, 345, 34, 0.0042, 18, 0.011);
     if (th.deco === 'tree') drawTrees(camX * 0.4, th);
@@ -1329,6 +1500,9 @@
     if (th.deco === 'sugi') drawCedars(camX * 0.55, 1, '#6f9174', '#8c6b52', 300);
     if (th.deco === 'ichigo') drawBerryRows(camX * 0.62);
     if (th.deco === 'bokujo') drawRanchFence(camX * 0.62);
+    if (th.deco === 'gorge') { drawGorge(camX * 0.3, '#ab9f90', '#86ad78', 380, 1); drawRiver(camX * 0.65); }
+    if (th.deco === 'hotaru') drawTrees(camX * 0.6, { eve: true });
+    if (tun) drawTunnelWall(tun, camX);
     if (th.deco === 'flower') drawBushes(camX * 0.6);
     if (th.deco === 'flag') drawFlags(camX * 0.6);
     if (th.deco === 'river') drawRiver(camX * 0.65);
@@ -1367,6 +1541,7 @@
           sparkle(cX + Math.cos(a) * 46, meY - 30 + Math.sin(a) * 42, 6 + 2 * Math.sin(S.t * 8 + s), '#f0c75a');
         }
       }
+      drawNight(st, camX, meX, meY);
       if (S.hit) drawBubble(cX, meY - 78, S.hit.word, clamp(S.hit.t / 0.12, 0, 1));
       if (S.cue) drawCue(cX, meY - 92, S.cue.t);
     }
@@ -1471,6 +1646,234 @@
         ctx.fillStyle = cols[((i * 7 + f) % 5 + 5) % 5];
         ctx.beginPath(); ctx.moveTo(fx - 9, fy); ctx.lineTo(fx + 9, fy); ctx.lineTo(fx, fy + 17); ctx.closePath(); ctx.fill();
       }
+    }
+  }
+
+  function mixColor(a, b, k) {
+    var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    var r = Math.round(((pa >> 16) & 255) * (1 - k) + ((pb >> 16) & 255) * k);
+    var g = Math.round(((pa >> 8) & 255) * (1 - k) + ((pb >> 8) & 255) * k);
+    var bl = Math.round((pa & 255) * (1 - k) + (pb & 255) * k);
+    return 'rgb(' + r + ',' + g + ',' + bl + ')';
+  }
+  // よるの 空：ほしと 月
+  function drawNightSky(nk) {
+    if (nk < 0.3) return;
+    var a = (nk - 0.3) / 0.7;
+    ctx.fillStyle = 'rgba(255,250,225,' + (0.8 * a).toFixed(3) + ')';
+    for (var i = 0; i < 40; i++) {
+      var x = hash(i + 300) * viewW, y = hash(i + 400) * 300;
+      ctx.beginPath(); ctx.arc(x, y, 1.2 + hash(i + 500) * 1.6, 0, 6.2832); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(250,240,200,' + a.toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(viewW * 0.82, 90, 30, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = mixColor('#3a3d60', '#1d2444', 0.5);
+    ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.arc(viewW * 0.82 + 13, 82, 27, 0, 6.2832); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  // けいこく：きりたった 岩の がけ。上に みどり
+  function drawGorge(off, rock, green, hMax, sc) {
+    var span = 260 * sc;
+    var i0 = Math.floor((off - 200) / span) - 1, i1 = Math.floor((off + viewW + 200) / span) + 1;
+    var base = sc < 1 ? 360 : 440;
+    for (var i = i0; i <= i1; i++) {
+      var x = i * span - off + hash(i + (sc < 1 ? 90 : 95)) * 60;
+      var h = hMax * (0.6 + hash(i + 7) * 0.4), w = span * 1.1;
+      ctx.fillStyle = rock;
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.1, base);
+      ctx.lineTo(x, base - h * 0.8); ctx.lineTo(x + w * 0.15, base - h); ctx.lineTo(x + w * 0.55, base - h * 0.95);
+      ctx.lineTo(x + w * 0.75, base - h * 0.7); ctx.lineTo(x + w, base - h * 0.75); ctx.lineTo(x + w * 1.05, base);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(80,70,60,0.18)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x + w * 0.3, base - h * 0.85); ctx.lineTo(x + w * 0.28, base - h * 0.3); ctx.moveTo(x + w * 0.62, base - h * 0.8); ctx.lineTo(x + w * 0.66, base - h * 0.25); ctx.stroke();
+      ctx.fillStyle = green;
+      ctx.beginPath(); ctx.ellipse(x + w * 0.3, base - h * 0.97, w * 0.3, 22 * sc, 0, Math.PI, 0); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + w * 0.85, base - h * 0.74, w * 0.2, 18 * sc, 0, Math.PI, 0); ctx.fill();
+    }
+  }
+  // トンネルの 中の かべ（石づくり）と 入口・出口の アーチ
+  function drawTunnelWall(tun, camX) {
+    var a = tun.x0 - camX, b = tun.x1 - camX;
+    if (b < -200 || a > viewW + 200) return;
+    var l = Math.max(a, -10), r = Math.min(b, viewW + 10);
+    if (r > l) {
+      ctx.fillStyle = '#4b4a52';
+      ctx.fillRect(l, 0, r - l, GROUND);
+      ctx.strokeStyle = 'rgba(30,30,40,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (var y = 40; y < GROUND; y += 46) {
+        ctx.moveTo(l, y); ctx.lineTo(r, y);
+        var o = (y / 46) % 2 ? 0 : 45;
+        for (var x = Math.floor((l + camX) / 90) * 90 - camX + o; x < r; x += 90) { ctx.moveTo(x, y); ctx.lineTo(x, y + 46); }
+      }
+      ctx.stroke();
+    }
+    [a, b].forEach(function (ex) {
+      if (ex < -200 || ex > viewW + 200) return;
+      ctx.fillStyle = '#8d8a84';
+      ctx.beginPath();
+      ctx.moveTo(ex - 120, GROUND); ctx.lineTo(ex - 120, 250); ctx.arc(ex, 250, 120, Math.PI, 0); ctx.lineTo(ex + 120, GROUND);
+      ctx.lineTo(ex + 90, GROUND); ctx.lineTo(ex + 90, 250); ctx.arc(ex, 250, 90, 0, Math.PI, true); ctx.lineTo(ex - 90, GROUND);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(50,48,45,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (var k = 0; k <= 8; k++) { var an = Math.PI + k * Math.PI / 8; ctx.moveTo(ex + Math.cos(an) * 90, 250 + Math.sin(an) * 90); ctx.lineTo(ex + Math.cos(an) * 120, 250 + Math.sin(an) * 120); }
+      ctx.stroke();
+    });
+  }
+  // 川（2-4）：のりばから おりばまで 地面が 水に なる。波は ながれに そって 左へ
+  function drawRiverBed(st, camX) {
+    var rv = st.river;
+    var a = rv.x0 - camX, b = rv.x1 - camX;
+    if (b < -120 || a > viewW + 120) return;
+    var l = Math.max(a, -10), r = Math.min(b, viewW + 10);
+    if (r > l) {
+      ctx.fillStyle = '#6aa7cf';
+      ctx.fillRect(l, GROUND + 2, r - l, VH - GROUND);
+      ctx.fillStyle = '#5b97c0';
+      ctx.fillRect(l, GROUND + 40, r - l, VH - GROUND);
+      ctx.strokeStyle = 'rgba(240,248,255,0.85)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      var span = 80, flow = S.t * 140;
+      var i0 = Math.floor((camX + flow + l) / span) - 1, i1 = Math.floor((camX + flow + r) / span) + 1;
+      ctx.beginPath();
+      for (var i = i0; i <= i1; i++) {
+        var x = i * span - flow - camX + hash(i) * 30;
+        if (x < l || x > r - 20) continue;
+        var y = GROUND + 14 + hash(i + 3) * 90;
+        ctx.moveTo(x, y); ctx.lineTo(x + 18 + hash(i + 5) * 16, y);
+      }
+      ctx.stroke();
+    }
+    // のりば・おりば（木の さんばし）
+    [[a - 100, a + 14], [b - 14, b + 100]].forEach(function (d) {
+      if (d[1] < -20 || d[0] > viewW + 20) return;
+      ctx.fillStyle = '#8f6b4c';
+      ctx.fillRect(d[0] + 10, GROUND, 10, 60); ctx.fillRect(d[1] - 20, GROUND, 10, 60);
+      ctx.fillStyle = '#c29a70';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.fillRect(d[0], GROUND - 2, d[1] - d[0], 12); ctx.strokeRect(d[0], GROUND - 2, d[1] - d[0], 12);
+    });
+  }
+  // いかだ（のって いい もの）：まるたを ならべて なわで しばった もの
+  function drawRaft(st, camX, meX) {
+    var x = raftX(st, meX) - camX;
+    if (x < -RAFT_W || x > viewW + RAFT_W) return;
+    var y = GROUND + 1 + Math.sin(S.t * 3) * 2;
+    var l = x - RAFT_W / 2;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    ctx.fillStyle = '#b8875a';
+    roundRect(l, y, RAFT_W, 13, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#a07048';
+    roundRect(l + 6, y + 11, RAFT_W - 12, 11, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e6cfa6';
+    ctx.beginPath(); ctx.ellipse(l + 6, y + 6.5, 4, 6, 0, 0, 6.2832); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#e8d6a8';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(l + 30, y); ctx.lineTo(l + 30, y + 22); ctx.moveTo(l + RAFT_W - 30, y); ctx.lineTo(l + RAFT_W - 30, y + 22); ctx.stroke();
+    // まわりの しぶき
+    ctx.fillStyle = 'rgba(240,248,255,0.8)';
+    ctx.beginPath(); ctx.ellipse(l + RAFT_W + 4, y + 18, 12, 4, 0, 0, 6.2832); ctx.ellipse(l - 4, y + 18, 9, 3, 0, 0, 6.2832); ctx.fill();
+  }
+  // 川の 岩（よける もの）：こい はいいろ。水の ところに 白い あわ
+  function drawRiverRock(x, w, h) {
+    drawStone(x, w, h);
+    ctx.fillStyle = 'rgba(240,248,255,0.9)';
+    ctx.beginPath(); ctx.ellipse(x + w / 2, GROUND + 3, w / 2 + 10, 6, 0, 0, 6.2832); ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+  }
+
+  // よると トンネル（2-5）：くらく する。ひよこ・ほたる・アイテムの まわりは あかるい。
+  // くらい ところの しょうがいぶつは ふちが ひかる
+  var darkCv = null, darkCtx = null;
+  function drawNight(st, camX, meX, meY) {
+    if (!st || (!st.night && !st.tunnel)) return;
+    var nk = nightOf(st, meX), tk = tunnelDark(st, meX);
+    if (S.goal) tk = 0;
+    var a = Math.max(nk * 0.3, tk * 0.62);
+    if (a < 0.01) return;
+    var sc = 0.25, W = Math.ceil((viewW + 2) * sc), H = Math.ceil(VH * sc);
+    if (!darkCv) { darkCv = document.createElement('canvas'); darkCtx = darkCv.getContext('2d'); }
+    if (!darkCtx) return;
+    if (darkCv.width !== W || darkCv.height !== H) { darkCv.width = W; darkCv.height = H; }
+    var d = darkCtx;
+    d.setTransform(1, 0, 0, 1, 0, 0);
+    d.globalCompositeOperation = 'source-over';
+    d.clearRect(0, 0, W, H);
+    d.fillStyle = 'rgba(16,20,44,' + a.toFixed(3) + ')';
+    d.fillRect(0, 0, W, H);
+    d.globalCompositeOperation = 'destination-out';
+    d.setTransform(sc, 0, 0, sc, 0, 0);
+    function hole(x, y, r, k) {
+      if (x < -r || x > viewW + r) return;
+      var g = d.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(0,0,0,' + k + ')');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = g;
+      d.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    hole(meX - camX, meY - 30, 170, 0.85);
+    var fl = flyPos(st, camX);
+    fl.forEach(function (f) { hole(f.x, f.y, 70, 0.6); });
+    st.items.forEach(function (it) { if (!it.got && it.x > camX - 40 && it.x < camX + viewW + 40) hole(it.x - camX, it.y - (it.kind === 'maigo' ? 20 : 0), 46, 0.7); });
+    st.obs.forEach(function (o) { if (o.glow) hole(o.x + o.w / 2 - camX, GROUND - o.h / 2, 80, 0.45); });
+    hole(st.len - camX, GROUND - 70, 220, 0.85);
+    d.globalCompositeOperation = 'source-over';
+    ctx.drawImage(darkCv, 0, 0, W, H, 0, 0, W / sc, H / sc);
+
+    // ほたる と ひかる ふち
+    var vis = clamp(Math.max(nk * 1.3 - 0.3, tk * 1.5), 0, 1);
+    if (vis <= 0) return;
+    ctx.globalAlpha = vis;
+    ctx.lineJoin = 'round';
+    st.obs.forEach(function (o) {
+      if (!o.glow || o.x > camX + viewW + 40 || o.x + o.w < camX - 40) return;
+      ctx.strokeStyle = 'rgba(246,232,140,0.35)';
+      ctx.lineWidth = 9;
+      rimPath(o, o.x - camX); ctx.stroke();
+      ctx.strokeStyle = '#f6e88c';
+      ctx.lineWidth = 3;
+      rimPath(o, o.x - camX); ctx.stroke();
+    });
+    fl.forEach(function (f) {
+      ctx.fillStyle = 'rgba(246,236,140,0.3)';
+      ctx.beginPath(); ctx.arc(f.x, f.y, 11 + f.p * 4, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#fbf3b0';
+      ctx.beginPath(); ctx.arc(f.x, f.y, 3.5 + f.p, 0, 6.2832); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+  function flyPos(st, camX) {
+    var out = [], t = S.t;
+    for (var i = 0; i < st.flies.length; i++) {
+      var f = st.flies[i];
+      if (f.x < camX - 60 || f.x > camX + viewW + 60) continue;
+      out.push({ x: f.x - camX + Math.sin(t * f.sp + f.ph) * 18, y: f.y + Math.cos(t * f.sp * 1.3 + f.ph) * 12, p: 0.5 + 0.5 * Math.sin(t * 3 * f.sp + f.ph) });
+    }
+    return out;
+  }
+  // しょうがいぶつの ふちの 形（ひかる 線を かく ため）
+  function rimPath(o, x) {
+    var w = o.w, h = o.h;
+    ctx.beginPath();
+    if (o.kind === 'stone') {
+      ctx.moveTo(x + 2, GROUND);
+      ctx.bezierCurveTo(x - 2, GROUND - h * 0.7, x + w * 0.2, GROUND - h, x + w * 0.52, GROUND - h);
+      ctx.bezierCurveTo(x + w * 0.86, GROUND - h, x + w + 2, GROUND - h * 0.55, x + w - 1, GROUND);
+    } else if (o.kind === 'stump') {
+      ctx.moveTo(x - 5, GROUND); ctx.quadraticCurveTo(x + 2, GROUND - 6, x + 2, GROUND - h);
+      ctx.lineTo(x + w - 2, GROUND - h); ctx.quadraticCurveTo(x + w - 2, GROUND - 6, x + w + 5, GROUND);
+    } else {
+      ctx.ellipse(x + w / 2, GROUND + 4, w / 2, 10, 0, 0, 6.2832);
     }
   }
 
@@ -1796,6 +2199,7 @@
       if (o.kind === 'stone') drawStone(x, o.w, o.h);
       else if (o.kind === 'stump') drawStump(x, o.w, o.h);
       else if (o.kind === 'cow') drawCow(x, o.w, o.h, o.face, o.step || 0);
+      else if (o.kind === 'rrock') drawRiverRock(x, o.w, o.h);
       else drawPuddle(x, o.w);
     }
   }
@@ -2443,6 +2847,11 @@
       } else if (p.type === 'petal') {
         ctx.fillStyle = p.color;
         ctx.beginPath(); ctx.ellipse(x, y, 7, 4, p.rot, 0, 6.2832); ctx.fill();
+      } else if (p.type === 'fw') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(x, y, 3.5 + a * 2.5, 0, 6.2832); ctx.fill();
+        ctx.globalAlpha = a * 0.35;
+        ctx.beginPath(); ctx.arc(x - p.vx * 0.05, y - p.vy * 0.05, 2.5, 0, 6.2832); ctx.fill();
       } else if (p.type === 'word') {
         ctx.font = '700 34px ' + FONT;
         ctx.textAlign = 'center';
@@ -2813,48 +3222,16 @@
     skyTheme = -1;
     try {
       g.setTransform(sc, 0, 0, sc, 0, 0);
-      if (THEMES[n - 1]) drawBackdrop(THEMES[n - 1], n - 1, n * 530);
-      else paintWorld2(n);
+      if (n === 10) drawBackdrop(THEMES[9], 9, n * 530, { x0: n * 530 + viewW * 0.62, x1: n * 530 + viewW * 4 }, 0.55);
+      else drawBackdrop(THEMES[n - 1], n - 1, n * 530);
+      if (n === 9) {   // 川と いかだ
+        ctx.fillStyle = '#6aa7cf'; ctx.fillRect(0, GROUND + 2, viewW + 2, VH);
+        ctx.fillStyle = '#b8875a'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+        roundRect(viewW * 0.3 - 80, GROUND + 1, 160, 18, 8); ctx.fill(); ctx.stroke();
+      }
       drawChick(viewW * 0.3, GROUND, { phase: 1.2, air: false, vy: 0, squash: 0, star: 0, feather: 0, hit: null, alpha: 1, t: 0, s: 1.3 });
     } catch (e) {}
     ctx = keepCtx; viewW = keepW; skyGrad = keepGrad; skyTheme = keepSky;
-  }
-
-  // まだ あそべない ステージの けしき（小さな 絵）
-  function paintWorld2(n) {
-    var W = viewW + 2, i, x;
-    function sky(a, b) {
-      var gr = ctx.createLinearGradient(0, 0, 0, VH);
-      gr.addColorStop(0, a); gr.addColorStop(0.75, b);
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, VH);
-    }
-    function ground(top, dirt) {
-      ctx.fillStyle = top; ctx.fillRect(0, GROUND - 4, W, 16);
-      ctx.fillStyle = dirt; ctx.fillRect(0, GROUND + 10, W, VH);
-    }
-    if (n === 9) {          // いかだくだり
-      sky('#cfe3ec', '#eef2ea');
-      ctx.fillStyle = '#a99f92';
-      ctx.beginPath(); ctx.moveTo(0, 470); ctx.lineTo(0, 120); ctx.lineTo(260, 200); ctx.lineTo(380, 470); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(W, 470); ctx.lineTo(W, 100); ctx.lineTo(W - 300, 220); ctx.lineTo(W - 420, 470); ctx.fill();
-      ctx.fillStyle = '#7fae6a';
-      ctx.beginPath(); ctx.ellipse(120, 140, 160, 50, 0, 0, 6.28); ctx.ellipse(W - 140, 120, 180, 50, 0, 0, 6.28); ctx.fill();
-      ctx.fillStyle = '#6fa9cf'; ctx.fillRect(0, GROUND - 6, W, VH);
-      ctx.fillStyle = '#b07f55'; ctx.fillRect(viewW * 0.3 - 70, GROUND - 4, 140, 22);
-    } else {                // ほたるの トンネル
-      sky('#2d3655', '#6c5a78');
-      drawHills(0, '#3f4f4a', 400, 20, 0.005, 10, 0.014);
-      ctx.fillStyle = '#4a4a52';
-      ctx.beginPath(); ctx.moveTo(viewW * 0.55, GROUND); ctx.lineTo(viewW * 0.55, 300); ctx.arc(viewW * 0.55 + 170, 300, 170, Math.PI, 0); ctx.lineTo(viewW * 0.55 + 340, GROUND); ctx.fill();
-      ctx.fillStyle = '#1e2030';
-      ctx.beginPath(); ctx.moveTo(viewW * 0.55 + 40, GROUND); ctx.lineTo(viewW * 0.55 + 40, 310); ctx.arc(viewW * 0.55 + 170, 310, 130, Math.PI, 0); ctx.lineTo(viewW * 0.55 + 300, GROUND); ctx.fill();
-      ground('#3f5a44', '#4c4640');
-      for (i = 0; i < 16; i++) {
-        x = (i * 137) % W; var y = 180 + (i * 71) % 260;
-        ctx.fillStyle = 'rgba(246,236,140,0.35)'; ctx.beginPath(); ctx.arc(x, y, 18, 0, 6.28); ctx.fill();
-        ctx.fillStyle = '#f6ec8c'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.28); ctx.fill();
-      }
-    }
   }
 
   stagesEl.addEventListener('click', function (e) {

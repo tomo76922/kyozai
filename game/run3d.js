@@ -17,6 +17,7 @@
   var U = 0.1;            // ゲームの 長さ 1 → 3D の 0.1
   var GROUND = 470, VH = 600;
   var FOV = 30;
+  var RAFT_L = 13;   // いかだの ながさ（RAFT_W × U）
   var DIST = (VH / 2 * U) / Math.tan(FOV / 2 * Math.PI / 180);   // カメラから あそぶ 面までの きょり
   var CAM_Y = (GROUND - VH / 2) * U;                              // カメラの 高さ（がめんの まんなか）
   var INK = '#3d3a35';
@@ -92,7 +93,19 @@
       grass: '#88ad7d', grass2: '#749a6a', path: '#d8cbb0', pathDot: '#c4b391',
       tree: ['#5f8a66', '#6a9570', '#557f5d', '#73a078'], trunk: '#8c6b52', hill: '#8fb294', hill2: '#a0bfa2',
       mount: '#9fb3b0', snow: '#eef2f0',
-      hemi: ['#eef6ee', '#7c8f74', 1.7], dir: ['#fff3d8', 1.35] }
+      hemi: ['#eef6ee', '#7c8f74', 1.7], dir: ['#fff3d8', 1.35] },
+    // 2-4 いかだくだり（たかい がけの けいこく）／2-5 ほたるの トンネル（ゆうがた → よる）
+    { kind: 'gorge', sky: ['#bcd9ea', '#eef2ea'], sun: '#f8edc4', sunPos: [0.7, 0.86], sunR: 30,
+      grass: '#97bc87', grass2: '#7fa572', path: '#d9cdb3', pathDot: '#c7b996',
+      tree: ['#6f9a6c', '#7ca878', '#628d62', '#86b07e'], trunk: '#8c6b52', hill: '#a0bda3', hill2: '#b5c8bc',
+      mount: '#a3b8c2', snow: '#eef3f5', water: '#7fb6d8', water2: '#e3f1fa', cliff: ['#ab9f90', '#9a8f82', '#b8ad9f'],
+      hemi: ['#f2f6f4', '#85917f', 1.75], dir: ['#fff5e2', 1.45] },
+    { kind: 'hotaru', sky: ['#e3b4a3', '#f4d8bc'], night: ['#1d2444', '#3a3d60'], sun: '#f2c48d', sunPos: [0.8, 0.72], sunR: 46,
+      grass: '#8fa77a', grass2: '#7a926a', path: '#d8c6a6', pathDot: '#c4b08c',
+      tree: ['#6f8a62', '#7b9670', '#627d58', '#86a078'], trunk: '#86684f', hill: '#a3a483', hill2: '#b4b294',
+      mount: '#a996a6', snow: '#f1e2da',
+      hemi: ['#f6d4ba', '#6c6558', 1.6], dir: ['#ffc58e', 1.6],
+      nightHemi: ['#8d9ccc', '#2c2f40', 0.95], nightDir: ['#a9b8e8', 0.45], moon: '#f3efd2' }
   ];
   var FLOWER_COLORS = ['#f2b8c6', '#f3cf63', '#fffdf7', '#d9b8e0', '#f4c29a'];
 
@@ -240,7 +253,7 @@
     keep.push(groundMat, ground.geometry, pathMat, pathMesh.geometry, waterMat, water.geometry);
 
     // ---------- けしき（くりかえしの もよう。カメラに あわせて ずらす） ----------
-    var aspect = 1.4, builtAspect = 0, themeIdx = -1;
+    var aspect = 1.4, builtAspect = 0, themeIdx = -1, lastNight = -1;
     var layers = [], themeTrash = [];
     function visHalf(depth) { return Math.tan(FOV / 2 * Math.PI / 180) * (DIST + depth) * Math.max(aspect, 1.8); }
 
@@ -371,7 +384,8 @@
       sunMat.color.set(th.sun); haloMat.color.set(th.sun);
       groundMat.color.set(th.grass);
       pathMat.color.set(th.path);
-      water.visible = th.kind === 'river';
+      water.visible = th.kind === 'river' || th.kind === 'gorge';
+      lastNight = -1;
       if (th.water) waterMat.color.set(th.water);
       placeSky();
 
@@ -584,6 +598,41 @@
         treeRow(8, -110, -200, 1.2, 1.7, 0.1, 0.3);
         flowers(30, 16, 40, 0.9);
         tufts(30, -15, -22, 1.0);
+      } else if (th.kind === 'gorge') {
+        // けいこく：りょうがわに たかい がけ。がけの 上に 木。おくを 川が ながれる
+        var cliff = own(merge([
+          [lumpy(new T.BoxGeometry(1, 1, 1, 3, 4, 2), 0.16, 5).translate(0, 0.5, 0), th.cliff[0]],
+          [lumpy(new T.BoxGeometry(0.8, 0.25, 0.8, 2, 1, 2), 0.2, 6).translate(0.1, 0.98, 0), '#86ad78']
+        ]));
+        var Wcl = W_for(150);
+        layer(cliff, mFlat, scatter(r, Wcl, 14, -95, -130, function (r, x, z) {
+          return { x: x, z: z, y: -2, s: [26 + r() * 18, 26 + r() * 26, 18 + r() * 8], ry: (r() - 0.5) * 0.4 };
+        }), Wcl, 150);
+        var Wcl2 = W_for(280);
+        var cliffFar = own(merge([
+          [lumpy(new T.BoxGeometry(1, 1, 1, 3, 4, 2), 0.16, 8).translate(0, 0.5, 0), th.hill2],
+          [lumpy(new T.BoxGeometry(0.8, 0.25, 0.8, 2, 1, 2), 0.2, 9).translate(0.1, 0.98, 0), th.hill]
+        ]));
+        layer(cliffFar, mFlat, scatter(r, Wcl2, 16, -190, -260, function (r, x, z) {
+          return { x: x, z: z, y: -4, s: [45 + r() * 30, 60 + r() * 50, 30], ry: (r() - 0.5) * 0.3 };
+        }), Wcl2, 280);
+        var shine2 = own(merge([[new T.BoxGeometry(3, 0.05, 0.35), th.water2]]));
+        var Wr3 = W_for(75);
+        layer(shine2, mSoft, scatter(r, Wr3, 40, -35, -68, function (r, x, z) { return { x: x, y: 0.1, z: z, s: [0.7 + r(), 1, 1] }; }), Wr3, 75, 10);
+        var rock2 = own(merge([[lumpy(ico(1, 0), 0.25, 3).scale(1.3, 0.7, 1), '#b6b2a8']]));
+        layer(rock2, mFlat, scatter(r, Wr3, 24, -28, -32, function (r, x, z) { return { x: x, z: z, s: 0.7 + r() * 0.9, ry: r() * 6 }; }), Wr3, 75);
+        treeRow(18, -140, -170, 1.2, 1.7, 0.6);
+        tufts(40, -15, -26, 1.0);
+        flowers(20, 16, 40, 0.8);
+      } else if (th.kind === 'hotaru') {
+        // ほたるの さと：ゆうがたの 林と しずかな 田んぼの あぜ
+        treeRow(16, -26, -50, 1.0, 1.5, 0.3, 0.3);
+        treeRow(30, -70, -140, 1.2, 1.8, 0.4);
+        treeRow(40, -150, -230, 1.4, 2.0, 0.5);
+        var Wb2 = W_for(40);
+        layer(bush(th.tree[2]), mSoft, scatter(r, Wb2, 12, -16, -24, function (r, x, z) { return { x: x, z: z, s: 0.9 + r() * 0.5, ry: r() * 6 }; }), Wb2, 40);
+        tufts(50, -15, -24, 1.1);
+        tufts(40, 16, 30, 1.0);
       } else if (th.kind === 'sugi') {
         // すぎなみき：まっすぐ 高い すぎが ならぶ しずかな みち。こもれびと いしどうろう
         var cedar = own(merge([
@@ -917,6 +966,7 @@
       [sph(0.12, 4, 3).translate(0, -0.8, 0.6), '#f8e3a0'],
       [sph(0.12, 4, 3).translate(0.3, 0.45, 0.92), '#f8e3a0']
     ]);
+    G.foam = new T.RingGeometry(3.0, 4.2, 18).rotateX(-Math.PI / 2);
     G.lotus = merge([[sph(0.7, 8, 6).scale(1, 0.7, 1), '#f2b8c6'], [sph(0.3, 6, 4).translate(0, 0.3, 0), '#f3cf63']]);
     Object.keys(G).forEach(function (k) { keep.push(G[k]); });
     var M = {
@@ -930,18 +980,22 @@
       starGlow: new T.MeshBasicMaterial({ color: '#fdf0c4', transparent: true, opacity: 0.6, side: BACK, depthWrite: false }),
       arrow: new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 }),
       cloud: new T.MeshLambertMaterial({ vertexColors: true, emissive: '#3a3a3a' }),
+      rrock: new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: '#8f8a84' }),
+      foam: new T.MeshBasicMaterial({ color: '#f0f8ff', transparent: true, opacity: 0.85, depthWrite: false }),
       berryGlow: new T.MeshBasicMaterial({ color: '#fde0d8', transparent: true, opacity: 0.6, side: BACK, depthWrite: false })
     };
     Object.keys(M).forEach(function (k) { keep.push(M[k]); });
 
     // ---------- ステージの 物 ----------
     var stageGroup = null, curStage = null, itemObjs = [], house = null, springObjs = [], padObjs = [], cowObjs = [], cloudObjs = [];
+    var raftObj = null, riverShine = [];
     function clearStage() {
       if (stageGroup) {
         scene.remove(stageGroup);
         stageGroup.traverse(function (o) { if (o.userData.own) { o.geometry.dispose(); [].concat(o.material).forEach(function (m) { m.dispose(); }); } });
       }
       stageGroup = null; itemObjs = []; house = null; curStage = null; springObjs = []; padObjs = []; cowObjs = []; cloudObjs = [];
+      raftObj = null; riverShine = [];
     }
     function setStage(st) {
       clearStage();
@@ -980,6 +1034,19 @@
             stageGroup.add(cb);
           }
           cowObjs.push({ o: o, g: cg2, m: m, b: cb });
+          return;
+        }
+        if (o.kind === 'rrock') {
+          // 川の 岩（よける もの）：こい はいいろ。まわりに しろい あわ
+          m = new T.Mesh(G.stone, M.rrock);
+          m.rotation.y = (o.x % 7) * 0.4;
+          m.scale.set(1, 0.85, 1);
+          outline(m, 0.08);
+          m.position.set(cx, -0.3, 0);
+          stageGroup.add(m);
+          var foam = new T.Mesh(G.foam, M.foam);
+          foam.position.set(cx, 0.2, 0);
+          stageGroup.add(foam);
           return;
         }
         if (o.kind === 'stone') {
@@ -1076,8 +1143,100 @@
         stageGroup.add(g);
         itemObjs.push({ it: it, g: g, inner: inner });
       });
+      if (st.river) makeRiver(st.river);
+      if (st.tunnel) makeTunnel(st.tunnel);
       house = makeHouse(st.len * U);
       stageGroup.add(house.g);
+    }
+
+    function ownMesh(geo, mat, parent) {
+      var m = new T.Mesh(geo, mat);
+      m.userData.own = true;
+      (parent || stageGroup).add(m);
+      return m;
+    }
+    // 川（2-4）：みちの ところを 水に する。はしに 木の のりば。いかだに のって くだる
+    function makeRiver(rv) {
+      var x0 = rv.x0 * U, x1 = rv.x1 * U, w = x1 - x0;
+      var wm = ownMesh(new T.PlaneGeometry(w, 60).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#6aa7cf' }));
+      wm.position.set((x0 + x1) / 2, 0.12, -10);
+      var deep = ownMesh(new T.PlaneGeometry(w, 10).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#5b97c0' }));
+      deep.position.set((x0 + x1) / 2, 0.14, -3);
+      // ながれる しろい すじ
+      var sg = new T.BoxGeometry(2.2, 0.06, 0.3);
+      var smat = new T.MeshBasicMaterial({ color: '#eef6fb' });
+      var rr = rng(77), n = Math.max(6, Math.round(w / 3));
+      for (var i = 0; i < n; i++) {
+        var m = ownMesh(i ? sg : sg, i ? smat : smat);
+        if (i) m.userData.own = false;
+        var bx = rr() * w;
+        m.position.set(x0 + bx, 0.2, -30 + rr() * 46);
+        m.scale.x = 0.6 + rr();
+        riverShine.push({ m: m, bx: bx, w: w, x0: x0, sp: 12 + rr() * 6 });
+      }
+      // のりば・おりば
+      var dockMat = new T.MeshLambertMaterial({ color: '#c29a70' });
+      var postMat = new T.MeshLambertMaterial({ color: '#8f6b4c' });
+      [[x0 - 10, x0 + 1.4], [x1 - 1.4, x1 + 10]].forEach(function (d, k) {
+        var dk = ownMesh(new T.BoxGeometry(d[1] - d[0], 0.8, 22), k ? dockMat.clone() : dockMat);
+        dk.position.set((d[0] + d[1]) / 2, 0.4, 0);
+        outline(dk, 0.03);
+        [d[0] + 1, d[1] - 1].forEach(function (px) {
+          [-10, 10].forEach(function (pz) {
+            var pm = ownMesh(new T.CylinderGeometry(0.5, 0.5, 3.4, 6), k || px !== d[0] + 1 || pz !== -10 ? postMat.clone() : postMat);
+            pm.position.set(px, 0.9, pz);
+          });
+        });
+      });
+      // いかだ（のって いい もの：あかるい 木の 色）
+      var raft = new T.Group();
+      var logMat = new T.MeshLambertMaterial({ vertexColors: true });
+      var logs = [];
+      for (var j = 0; j < 5; j++) {
+        logs.push([new T.CylinderGeometry(0.9, 0.9, RAFT_L, 8).rotateZ(Math.PI / 2).translate(0, -0.55, -4.4 + j * 2.2), j % 2 ? '#b8875a' : '#c49463']);
+        logs.push([new T.CircleGeometry(0.9, 8).rotateY(-Math.PI / 2).translate(-RAFT_L / 2 - 0.01, -0.55, -4.4 + j * 2.2), '#e6cfa6']);
+        logs.push([new T.CircleGeometry(0.9, 8).rotateY(Math.PI / 2).translate(RAFT_L / 2 + 0.01, -0.55, -4.4 + j * 2.2), '#e6cfa6']);
+      }
+      logs.push([new T.BoxGeometry(0.7, 0.35, 11).translate(-RAFT_L / 2 + 2.6, 0.38, 0), '#e8d6a8']);
+      logs.push([new T.BoxGeometry(0.7, 0.35, 11).translate(RAFT_L / 2 - 2.6, 0.38, 0), '#e8d6a8']);
+      var rm = new T.Mesh(merge(logs), logMat);
+      rm.userData.own = true;
+      outline(rm, 0.03);
+      raft.add(rm);
+      var wake = new T.Mesh(new T.RingGeometry(0.75, 1, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#f0f8ff', transparent: true, opacity: 0.75, depthWrite: false }));
+      wake.userData.own = true;
+      wake.scale.set(RAFT_L * 0.62, 1, 7);
+      wake.position.y = 0.22;
+      raft.add(wake);
+      stageGroup.add(raft);
+      raftObj = { g: raft };
+    }
+    // トンネル（2-5）：うしろの いしの かべ・てんじょう・いりぐちと でぐちの アーチ
+    function makeTunnel(tn) {
+      var x0 = tn.x0 * U, x1 = tn.x1 * U, w = x1 - x0;
+      var wallMat = new T.MeshLambertMaterial({ color: '#4b4a52' });
+      var wall = ownMesh(new T.BoxGeometry(w, 44, 2), wallMat);
+      wall.position.set((x0 + x1) / 2, 22, -17);
+      var ceil = ownMesh(new T.BoxGeometry(w + 2, 3, 34), new T.MeshLambertMaterial({ color: '#3f3e46' }));
+      ceil.position.set((x0 + x1) / 2, 41, -2);
+      var floor = ownMesh(new T.PlaneGeometry(w, 30).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#8f877a' }));
+      floor.position.set((x0 + x1) / 2, 0.03, -1);
+      // いしの もよう（かべの すじ）
+      var lineMat = new T.MeshBasicMaterial({ color: '#3a3940' });
+      for (var y = 4.6; y < 40; y += 4.6) {
+        var ln = ownMesh(new T.BoxGeometry(w, 0.25, 0.1), y > 5 ? lineMat.clone() : lineMat);
+        ln.position.set((x0 + x1) / 2, y, -15.95);
+      }
+      // いりぐちと でぐちの いしの わく（おくの はしらと 上の はり。手前には おかない ので ひよこが かくれない）
+      var frameMat = new T.MeshLambertMaterial({ color: '#8d8a84' });
+      [x0, x1].forEach(function (ex, k) {
+        var pil = ownMesh(new T.BoxGeometry(3.2, 44, 10), k ? frameMat.clone() : frameMat);
+        pil.position.set(ex, 22, -13);
+        outline(pil, 0.02);
+        var lin = ownMesh(new T.BoxGeometry(3.2, 5, 34), frameMat.clone());
+        lin.position.set(ex, 38.5, -2);
+        outline(lin, 0.02);
+      });
     }
 
     // ゴールの おうち（ドアの まんなかが ゴール）
@@ -1138,10 +1297,32 @@
 
     // ---------- かく ----------
     // s：{ ti, st, camX, viewW, t, goal, chick: { x, y, phase, air, vy, squash, star, feather, hit, alpha, visible, t } }
+    // ゆうがた → よる（2-5）：空の 色と 光を だんだん かえる
+    var cA = new T.Color(), cB = new T.Color();
+    function applyNight(th, k) {
+      function mix(a, b) { return cA.set(a).lerp(cB.set(b), k).clone(); }
+      var top = mix(th.sky[0], th.night[0]), bot = mix(th.sky[1], th.night[1]);
+      [top, top, bot, bot, bot, bot].forEach(function (c, i) { skyCol[i * 3] = c.r; skyCol[i * 3 + 1] = c.g; skyCol[i * 3 + 2] = c.b; });
+      skyGeo.attributes.color.needsUpdate = true;
+      scene.fog.color.copy(bot);
+      hemi.color.copy(mix(th.hemi[0], th.nightHemi[0]));
+      hemi.groundColor.copy(mix(th.hemi[1], th.nightHemi[1]));
+      hemi.intensity = th.hemi[2] + (th.nightHemi[2] - th.hemi[2]) * k;
+      sun.color.copy(mix(th.dir[0], th.nightDir[0]));
+      sun.intensity = th.dir[1] + (th.nightDir[1] - th.dir[1]) * k;
+      sunMat.color.copy(mix(th.sun, th.moon));
+      haloMat.opacity = 0.35 * (1 - k * 0.6);
+    }
+
     function render(s) {
       if (lost) return;
       if (s.ti !== themeIdx) buildTheme(s.ti);
       if (s.st !== curStage) setStage(s.st);
+      var thn = THEMES[themeIdx];
+      if (thn.night) {
+        var nk = clamp(s.night || 0, 0, 1);
+        if (Math.abs(nk - lastNight) > 0.004) { lastNight = nk; applyNight(thn, nk); }
+      }
       var cx = (s.camX + s.viewW / 2) * U;
       camera.position.x = cx;
       ground.position.x = cx;
@@ -1207,6 +1388,17 @@
           house.flag.rotation.y = Math.sin(t * 3) * 0.25;
         }
       }
+      if (raftObj) {
+        raftObj.g.visible = s.raft != null;
+        if (s.raft != null) {
+          raftObj.g.position.set(s.raft * U, 0.25 + Math.sin(t * 3) * 0.2, 0);
+          raftObj.g.rotation.z = Math.sin(t * 2.2) * 0.02;
+        }
+      }
+      riverShine.forEach(function (rs) {
+        var bx = ((rs.bx - t * rs.sp) % rs.w + rs.w) % rs.w;
+        rs.m.position.x = rs.x0 + bx;
+      });
       chick.pose(s.chick);
       poseMinis(s.minis);
       renderer.render(scene, camera);

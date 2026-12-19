@@ -105,7 +105,7 @@
   //   order：'high' は 大きいほど 上、'low' は 小さいほど 上（めくった かいすう → じかん）
   var GAMES = {
     piyo: {
-      name: 'ぴよぴよ ラン', order: 'high', stages: 8, unit: 'こ',   // 1〜5：1-1〜1-5・6〜：2-1〜
+      name: 'ぴよぴよ ラン', order: 'high', stages: 10, unit: 'こ',   // 1〜5：1-1〜1-5・6〜：2-1〜
       diffs: [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']]
     },
     catch: {
