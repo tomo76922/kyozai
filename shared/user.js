@@ -1483,6 +1483,8 @@
   api.markTaken = function (c, a) { return taken(c, a); };
   // 教材の ページで「だれが やる？」を ひらく（ひとを かえる）
   api.switchUser = function () { if (page && who !== 'none') askSwitch(false); };
+  // いまの 人の まま、ほかの 教材の ページへ うつる（このあと すぐ その ページを ひらく）
+  api.passTo = function (to) { commit(currentIds().slice(0, 1), to); };
   api.progressHtml = progressHtml;
   api.progStyle = progStyle;
   api.readPref = readPref;

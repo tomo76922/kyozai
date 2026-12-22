@@ -847,7 +847,41 @@
     return built;
   }
 
+  // ---------- 絵を canvas に かく ----------
+  // 400×400 の ますめで かく（大きさは さきに g.scale で きめておく）。
+  // clear：余白を すきとおらせる（「うごく おえかき」に わたす とき）。
+  //   うしろ（0ばん）は かかない。よこ いっぱいの じめんは、いろを ぬって いない ときだけ かかない
+  //   ほかの ぬって いない ところ（白い かお など）は 白の まま のこす
+  var GROUND = ['じめん', 'ゆか', 'たたみ', 'いけ', 'あまのがわ', 'かわ', 'かわらの みち', 'くさ', 'のはら', 'おか', 'ゆき', 'はたけ', 'くさはら'];
+  function wide(g, path) {
+    function touch(x) { for (var y = 4; y < 400; y += 4) if (g.isPointInPath(path, x, y)) return true; return false; }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    var r = touch(12) && touch(388);
+    g.restore();
+    return r;
+  }
+  function paint(g, pic, fills, clear) {
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.strokeStyle = INK;
+    pic.regions.forEach(function (d, i) {
+      var p = new Path2D(d), c = fills && fills[i];
+      if (clear && (i === 0 || (!c && GROUND.indexOf(pic.names[i]) >= 0 && wide(g, p)))) return;
+      g.fillStyle = c || '#ffffff';
+      g.fill(p);
+      g.lineWidth = pic.lw || 5;
+      g.stroke(p);
+    });
+    pic.deco.forEach(function (x) {
+      var p = new Path2D(x.d);
+      if (x.f) { g.fillStyle = x.f; g.fill(p); }
+      var w = x.w == null ? 4 : x.w;
+      if (w) { g.lineWidth = w; g.stroke(p); }
+    });
+  }
+
   window.NurieArt = {
+    paint: paint,
     INK: INK,
     COLORS14: COLORS14,
     COLORS24: COLORS24,
