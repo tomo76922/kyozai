@@ -171,22 +171,7 @@
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, size, size);
     g.scale(size / 400, size / 400);
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    g.strokeStyle = INK;
-    pic.regions.forEach(function (d, i) {
-      var p = new Path2D(d);
-      g.fillStyle = (fills && fills[i]) || '#ffffff';
-      g.fill(p);
-      g.lineWidth = pic.lw || 5;
-      g.stroke(p);
-    });
-    pic.deco.forEach(function (x) {
-      var p = new Path2D(x.d);
-      if (x.f) { g.fillStyle = x.f; g.fill(p); }
-      var w = x.w == null ? 4 : x.w;
-      if (w) { g.lineWidth = w; g.stroke(p); }
-    });
+    ART.paint(g, pic, fills);
     return cv.toDataURL('image/png');
   }
 
@@ -221,6 +206,17 @@
     openOverlay($('photoEl'));
   }
   $('photoClose').addEventListener('click', function () { closeOverlay($('photoEl')); $('photoImg').removeAttribute('src'); });
+
+  // ---------- うごかす（「うごく おえかき」へ わたす） ----------
+  // わたすのは「どの えを なにいろで ぬったか」だけ（画像は つくらない）。うけとった ほうで すぐ けす
+  function goMove(pic, fills) {
+    try { sessionStorage.setItem('ugoku-nurie', JSON.stringify({ pic: pic.id, fills: fills })); }
+    catch (e) { toast('いまは うごかせないよ'); return; }
+    hush();
+    stopEye();
+    KUser.passTo('ugoku');       // おなじ 人の まま ひらく（「だれが やる？」を もういちど きかない）
+    location.href = '../ugoku/';
+  }
 
   // ---------- ダイアログ ----------
   var overlays = [];
@@ -609,6 +605,7 @@
     return true;
   }
   $('donePhotoBtn').addEventListener('click', function () { if (P) savePhoto(P.pic, P.fills); });
+  $('doneMoveBtn').addEventListener('click', function () { if (P) goMove(P.pic, P.fills); });
   $('doneMoreBtn').addEventListener('click', function () {
     closeOverlay($('doneEl'));
     if (E.on) enterStep(1, { reorder: true });
@@ -1068,6 +1065,7 @@
   }
   $('viewCloseBtn').addEventListener('click', function () { closeOverlay($('viewEl')); viewing = null; });
   $('viewPhotoBtn').addEventListener('click', function () { if (viewing) savePhoto(ART.get(viewing.pic), viewing.fills); });
+  $('viewMoveBtn').addEventListener('click', function () { if (viewing) goMove(ART.get(viewing.pic), viewing.fills); });
   $('viewEditBtn').addEventListener('click', function () {
     if (!viewing) return;
     var w = viewing;

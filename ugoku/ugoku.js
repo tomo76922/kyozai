@@ -1,5 +1,6 @@
 // うごく おえかき
 // ・えを いれる（とる／えらぶ）→ つかう ところを かこむ → きりぬく（kiri.js）→ はいけい（haikei.js）の なかで うごく（ugoki.js）
+// ・「ぬりえ」の「うごかす」からは、しゃしん なしで えを うけとる
 // ・えは 10まいまで。はいけいと うごきを えらべる。さわると はねたり まわったり して 音が 出る
 // ・しゃしんと きりぬいた えは、この ページの メモリの 中だけに ある。iPad に 保存しない。外にも 送らない。
 //   「おわる」・ページを とじる・ほかの ページへ いく と きえる
@@ -34,6 +35,7 @@
   var rect = null;         // わく（しゃしんの px）
   var cutState = null;     // { flat, keep, edit, out, undo, rect }
   var live = null;         // いま きりぬいて いる えが、もう うごいて いる ときは その え（きりぬきを なおせる）
+  var getting = false;     // 「ぬりえ」から うけとって いる とちゅう
   var ticket = 0;          // よみこみの とちゅうで「おわる」を おしたら、その けっかを すてる
   var sea = window.UgokuUgoki.create($('seaBack'), $('seaFront'));
   sea.setSpeed(rec.speed); sea.setBack(rec.back); sea.setMove(rec.move);
@@ -50,6 +52,7 @@
   }
   function wipe() {
     ticket++;
+    getting = false;
     stroke = null; grab = null;
     sea.stop();
     sea.clear();
@@ -63,7 +66,7 @@
   }
   // えが ある あいだは、新しい 版へ きりかわっても よみなおさない
   window.kyozaiBusy = function () { return hasPic(); };
-  function hasPic() { return !!photo || sea.count() > 0; }
+  function hasPic() { return !!photo || getting || sea.count() > 0; }
   // ほかの ページへ いく・とじる ときは かならず けす（「もどる」で もどって きても のこって いない）
   window.addEventListener('pagehide', wipe);
 
@@ -624,5 +627,57 @@
   });
   $('setClose').addEventListener('click', function () { closeOverlay($('setEl')); });
 
+  // ---------- 「ぬりえ」から うけとる ----------
+  // 「どの えを なにいろで ぬったか」を うけとり（すぐ けす）、ここで 余白の すきとおった えに する
+  var NURIE_KEY = 'ugoku-nurie';
+  var LOOK_R = ['piyo', 'niwatori', 'katatsumuri'];           // みぎむきに かかれて いる え
+  function takeNurie() {
+    var d = null;
+    try { d = JSON.parse(sessionStorage.getItem(NURIE_KEY) || 'null'); sessionStorage.removeItem(NURIE_KEY); } catch (e) {}
+    if (!d || typeof d.pic !== 'string' || !Array.isArray(d.fills)) return false;
+    var my = ++ticket, files = ['art.js', 'art-tsuki.js', 'art-more.js'], left = files.length;
+    getting = true;
+    $('waitEl').hidden = false;
+    function fail() {
+      if (my !== ticket) return;
+      wipe();
+      toast('ぬりえの えを うけとれなかったよ。もういちど やってみてね');
+    }
+    // ぬりえの 線画は、うけとる ときだけ よみこむ
+    files.forEach(function (f) {
+      var s = document.createElement('script');
+      s.src = '../nurie/' + f;
+      s.async = false;
+      s.onload = function () {
+        if (--left || my !== ticket) return;
+        try { putNurie(d); } catch (e) { fail(); }
+      };
+      s.onerror = fail;
+      document.body.appendChild(s);
+    });
+    return true;
+  }
+  function putNurie(d) {
+    var A = window.NurieArt, art = A.get(d.pic), size = 900;
+    var fills = d.fills.map(function (c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : null; });
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var g = c.getContext('2d', { willReadFrequently: true });
+    g.scale(size / 400, size / 400);
+    A.paint(g, art, fills, true);
+    var b = K.bounds(g.getImageData(0, 0, size, size));
+    var out = document.createElement('canvas');
+    out.width = b.w; out.height = b.h;
+    out.getContext('2d').drawImage(c, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+    kill(c);
+    show('sea');
+    var p = sea.add(out);
+    if (LOOK_R.indexOf(d.pic) >= 0) sea.turnPic(p);
+    getting = false;
+    $('waitEl').hidden = true;
+    renderBar();
+  }
+
   show('start');
+  takeNurie();
 })();
