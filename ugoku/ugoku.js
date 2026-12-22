@@ -1,8 +1,9 @@
-// うごく おえかき（1かいめ：えを いれて、うみで およぐ ところまで）
-// ・えを いれる（とる／えらぶ）→ つかう ところを かこむ → きりぬく（kiri.js）→ うみで およぐ（umi.js）
+// うごく おえかき
+// ・えを いれる（とる／えらぶ）→ つかう ところを かこむ → きりぬく（kiri.js）→ はいけい（haikei.js）の なかで うごく（ugoki.js）
+// ・えは 10まいまで。はいけいと うごきを えらべる。さわると はねたり まわったり して 音が 出る
 // ・しゃしんと きりぬいた えは、この ページの メモリの 中だけに ある。iPad に 保存しない。外にも 送らない。
 //   「おわる」・ページを とじる・ほかの ページへ いく と きえる
-// ・保存する のは「うごきの はやさ」だけ（ユーザーごと。shared/user.js）
+// ・保存する のは はいけい・うごき・はやさ・おとの せってい だけ（ユーザーごと。shared/user.js）
 (function () {
   'use strict';
 
@@ -14,65 +15,75 @@
   var BRUSH = { s: 0.022, l: 0.06 };    // ふでの 半径（長い ほうの 辺に たいして）
   var UNDO_MAX = 8;
 
-  // ---------- せってい（はやさだけ 保存） ----------
-  var speed = 'slow';
+  // ---------- せってい（しゃしんや えは 入れない） ----------
+  var rec = { back: 'umi', move: 'oyogu', speed: 'slow', sound: true };
+  function has(list, id) { return list.some(function (x) { return x.id === id; }); }
   try {
-    var saved = JSON.parse(window.KUser.store.getItem(STORE_KEY) || 'null');
-    if (saved && saved.speed === 'normal') speed = 'normal';
+    var saved = JSON.parse(window.KUser.store.getItem(STORE_KEY) || 'null') || {};
+    if (has(window.UgokuHaikei.list, saved.back)) rec.back = saved.back;
+    if (has(window.UgokuUgoki.list, saved.move)) rec.move = saved.move;
+    if (saved.speed === 'normal') rec.speed = 'normal';
+    if (saved.sound === false) rec.sound = false;
   } catch (e) {}
-  function saveSpeed() {
-    try { window.KUser.store.setItem(STORE_KEY, JSON.stringify({ speed: speed })); } catch (e) {}
+  function save() {
+    try { window.KUser.store.setItem(STORE_KEY, JSON.stringify(rec)); } catch (e) {}
   }
 
   // ---------- しゃしんと え（メモリの 中だけ） ----------
   var photo = null;        // とりこんだ しゃしん（ちいさく した canvas）
   var rect = null;         // わく（しゃしんの px）
   var cutState = null;     // { flat, keep, edit, out, undo, rect }
-  var pic = null;          // きりぬいた え（canvas）
+  var live = null;         // いま きりぬいて いる えが、もう うごいて いる ときは その え（きりぬきを なおせる）
   var ticket = 0;          // よみこみの とちゅうで「おわる」を おしたら、その けっかを すてる
-  var sea = window.UgokuUmi.create($('seaBack'), $('seaFront'));
-  sea.setSpeed(speed);
+  var sea = window.UgokuUgoki.create($('seaBack'), $('seaFront'));
+  sea.setSpeed(rec.speed); sea.setBack(rec.back); sea.setMove(rec.move);
 
   function kill(c) { if (c) { c.width = 0; c.height = 0; } }
   function dropCut() {
     cutState = null;
     kill($('cutCv')); kill($('ghostCv'));
   }
-  function dropPic() { kill(pic); pic = null; sea.clear(); }
+  function dropPhoto() {
+    dropCut();
+    kill(photo); photo = null; rect = null; live = null;
+    kill($('cropCv'));
+  }
   function wipe() {
     ticket++;
     stroke = null; grab = null;
     sea.stop();
-    dropPic();
-    dropCut();
-    kill(photo); photo = null; rect = null;
-    kill($('cropCv'));
+    sea.clear();
+    dropPhoto();
+    setEdit(false); setView(false);
     closePhoto();
     $('takeFile').value = ''; $('pickFile').value = '';
     $('waitEl').hidden = true;
-    closeOverlay($('askEl')); closeOverlay($('setEl'));
+    ['askEl', 'setEl', 'backsEl', 'movesEl'].forEach(function (id) { closeOverlay($(id)); });
     show('start');
   }
   // えが ある あいだは、新しい 版へ きりかわっても よみなおさない
-  window.kyozaiBusy = function () { return !!photo; };
+  window.kyozaiBusy = function () { return hasPic(); };
+  function hasPic() { return !!photo || sea.count() > 0; }
   // ほかの ページへ いく・とじる ときは かならず けす（「もどる」で もどって きても のこって いない）
   window.addEventListener('pagehide', wipe);
 
   // ---------- がめんの きりかえ ----------
   var mode = 'start';
   var screens = { start: $('startEl'), crop: $('cropEl'), cut: $('cutEl'), sea: $('seaEl') };
+  var viewing = false, editing = false;
   var titles = { start: 'うごく おえかき', crop: 'わくで かこむ', cut: 'きりぬき', sea: 'うごく おえかき' };
   function show(m) {
     mode = m;
     Object.keys(screens).forEach(function (k) { screens[k].hidden = k !== m; });
     $('title').textContent = titles[m];
-    $('endBtn').hidden = m === 'start';
+    $('endBtn').hidden = !hasPic();
+    $('backBtn').hidden = !(sea.count() && (m === 'start' || m === 'crop'));
     $('recropBtn').hidden = m !== 'cut';
-    $('recutBtn').hidden = m !== 'sea';
     $('nextBtn').hidden = m !== 'crop' && m !== 'cut';
     $('nextText').textContent = m === 'crop' ? 'きりぬく' : 'うごかす';
-    document.body.classList.toggle('has-pic', m !== 'start');
+    document.body.classList.toggle('has-pic', hasPic());
     $('gearHint').hidden = true;
+    if (m === 'sea') renderBar();
     layout();
     if (m === 'sea') sea.start(); else sea.stop();
   }
@@ -127,6 +138,7 @@
           g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
           g.imageSmoothingQuality = 'high';
           g.drawImage(img, 0, 0, c.width, c.height);
+          live = null;
           setPhoto(c);
           show('crop');
         } catch (e) { toast('この しゃしんは つかえなかったよ'); }
@@ -314,37 +326,195 @@
     $('undoBtn').disabled = !cutState.undo.length;
   });
 
-  // ---------- 4. うみへ ----------
+  // ---------- 4. うごかす ----------
   function toSea() {
     if (recutRaf) { cancelAnimationFrame(recutRaf); recutRaf = 0; recut(); }
     var b = K.bounds(cutState.out);
     if (!b || b.w < 8 || b.h < 8) { toast('えが なくなって いるよ。「けす つよさ」を よわく してみてね'); return; }
-    dropPic();
-    pic = document.createElement('canvas');
-    pic.width = b.w; pic.height = b.h;
-    pic.getContext('2d').drawImage($('cutCv'), b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-    sea.setPic(pic);
-    show('sea');
+    var c = document.createElement('canvas');
+    c.width = b.w; c.height = b.h;
+    c.getContext('2d').drawImage($('cutCv'), b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+    var isNew = !live;
+    if (live) sea.swap(live, c);
+    show('sea');                       // さきに 画面の 大きさを きめてから 入れる
+    if (isNew) { live = sea.add(c); renderBar(); }
   }
 
   $('nextBtn').addEventListener('click', function () { if (mode === 'crop') beginCut(); else if (mode === 'cut') toSea(); });
   $('recropBtn').addEventListener('click', function () { show('crop'); });
-  $('recutBtn').addEventListener('click', function () { show('cut'); });
+  // えを ふやすのを やめて もどる
+  $('backBtn').addEventListener('click', function () {
+    ticket++;
+    $('waitEl').hidden = true;
+    if (mode === 'crop' && !live) dropPhoto();
+    show('sea');
+  });
+
+  function renderBar() {
+    var full = sea.count() >= sea.MAX;
+    $('addBtn').querySelector('span').textContent = full ? '10まい' : 'えを ふやす';
+    $('addBtn').disabled = full;
+    $('editBtn').disabled = !sea.count();
+    $('playBar').hidden = editing;
+    $('editBar').hidden = !editing;
+    var p = editing ? sea.selected() : null;
+    $('editHint').hidden = !editing || !!p;
+    document.querySelectorAll('[data-edit]').forEach(function (b) {
+      var k = b.dataset.edit;
+      // きりぬきを なおせるのは、しゃしんが まだ ある えだけ（さいごに 入れた え）
+      b.disabled = !p || (k === 'recut' && p !== live) || (k === 'small' && p.scale <= 0.41) || (k === 'big' && p.scale >= 2.19);
+    });
+  }
+  $('addBtn').addEventListener('click', function () { show('start'); });
+
+  // えを なおす（1まいずつ 大きさ・むき）。あいだは みんな とまって まつ
+  function setEdit(on) { editing = on; sea.setEdit(on); renderBar(); }
+  $('editBtn').addEventListener('click', function () { setEdit(true); if (sea.count() === 1 && live) sea.select(live); renderBar(); });
+  $('editDone').addEventListener('click', function () { setEdit(false); });
+  document.querySelectorAll('[data-edit]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var p = sea.selected(), k = b.dataset.edit;
+      if (!p) return;
+      if (k === 'small') sea.resizePic(p, p.scale / 1.2);
+      if (k === 'big') sea.resizePic(p, p.scale * 1.2);
+      if (k === 'turn') sea.turnPic(p);
+      if (k === 'recut') { setEdit(false); show('cut'); return; }
+      if (k === 'del') {
+        ask('この えを けしますか？', 'ほかの えは のこります。', 'けす', function () {
+          sea.remove(p);
+          if (p === live) dropPhoto();
+          setEdit(sea.count() > 0);
+          if (!sea.count()) show('start');
+        });
+      }
+      renderBar();
+    });
+  });
+
+  // さわると はねたり まわったり
+  $('seaFront').addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    var r = $('seaFront').getBoundingClientRect(), p = sea.hit(e.clientX - r.left, e.clientY - r.top);
+    if (editing) { sea.select(p); renderBar(); return; }
+    if (p) { wakeAudio(); play(sea.react(p), p.slot); }
+    else if (viewing) showViewBack();
+  });
+
+  // みるだけ：ボタンを かくす。なにも ない ところを さわると、「もどる」が しばらく 出る
+  var viewTimer = 0, lock = null;
+  function showViewBack() {
+    $('viewBack').hidden = false;
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(function () { $('viewBack').hidden = true; }, 4000);
+  }
+  function setView(on) {
+    viewing = on;
+    $('toast').hidden = true;
+    document.body.classList.toggle('is-view', on);
+    clearTimeout(viewTimer);
+    $('viewBack').hidden = true;
+    if (on) { toast('えの ない ところを さわると「もどる」が でるよ'); keepAwake(); }
+    else if (lock) { try { lock.release(); } catch (e) {} lock = null; }
+    layout();
+  }
+  // 見て いる あいだ、画面が くらく ならない ように する（つかえない iPad では なにも しない）
+  function keepAwake() {
+    if (!navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (l) { if (viewing) lock = l; else l.release(); }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (viewing && document.visibilityState === 'visible') keepAwake(); });
+  $('viewBtn').addEventListener('click', function () { setView(true); });
+  $('viewBack').addEventListener('click', function () { setView(false); });
+
+  // ---------- はいけい・うごきを えらぶ ----------
+  function mark(sel, key, id) {
+    document.querySelectorAll(sel).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset[key] === id)); });
+  }
+  function pickMove(id) { rec.move = id; sea.setMove(id); save(); mark('[data-move]', 'move', id); }
+  function pickBack(id) {
+    rec.back = id;
+    sea.setBack(id);
+    mark('[data-back]', 'back', id);
+    pickMove(window.UgokuHaikei.get(id).move);      // はいけいに あう うごきに する
+  }
+  function moveName(id) { return window.UgokuUgoki.list.filter(function (m) { return m.id === id; })[0].name; }
+  var drawnBacks = false;
+  $('backsBtn').addEventListener('click', function () {
+    if (!drawnBacks) {
+      drawnBacks = true;
+      window.UgokuHaikei.list.forEach(function (h) {
+        var b = document.createElement('button'), c = document.createElement('canvas');
+        b.type = 'button'; b.className = 'card'; b.dataset.back = h.id;
+        c.width = 400; c.height = 260;
+        var g = c.getContext('2d');
+        h.back(g, 400, 260);
+        if (h.behind) h.behind(g, h.setup(400, 260, 2.6), 400, 260, 0);
+        b.appendChild(c);
+        b.appendChild(document.createTextNode(h.name));
+        b.addEventListener('click', function () {
+          pickBack(h.id);
+          closeOverlay($('backsEl'));
+          toast('うごきは「' + moveName(rec.move) + '」に なったよ');
+        });
+        $('backs').appendChild(b);
+      });
+    }
+    mark('[data-back]', 'back', rec.back);
+    openOverlay($('backsEl'));
+  });
+  window.UgokuUgoki.list.forEach(function (m) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'card'; b.dataset.move = m.id;
+    b.textContent = m.name;
+    b.addEventListener('click', function () { pickMove(m.id); closeOverlay($('movesEl')); });
+    $('moves').appendChild(b);
+  });
+  $('movesBtn').addEventListener('click', function () { mark('[data-move]', 'move', rec.move); openOverlay($('movesEl')); });
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { closeOverlay($(b.dataset.close)); }); });
+
+  // ---------- おと（ページの 中で つくる） ----------
+  var AC = window.AudioContext || window.webkitAudioContext, ctx = null;
+  var NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 392, 440, 1174.66, 329.63];    // えごとに ちがう たかさ
+  function wakeAudio() {
+    if (!AC || !rec.sound) return;
+    try { if (!ctx) ctx = new AC(); if (ctx.state !== 'running') ctx.resume(); } catch (e) {}
+  }
+  function tone(at, f0, f1, len, vol) {
+    var o = ctx.createOscillator(), v = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(f1, at + len * 0.6);
+    v.gain.setValueAtTime(0.0001, at);
+    v.gain.linearRampToValueAtTime(vol, at + 0.015);
+    v.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(v); v.connect(ctx.destination);
+    o.start(at); o.stop(at + len + 0.05);
+  }
+  function play(kind, slot) {
+    if (!rec.sound || !ctx) return;
+    try {
+      var t = ctx.currentTime + 0.01, f = NOTES[slot];
+      if (kind === 'hop') { tone(t, f * 0.7, f * 1.25, 0.26, 0.2); tone(t + 0.5, f * 0.8, f * 1.35, 0.22, 0.12); }
+      else [1, 1.25, 1.5, 2].forEach(function (k, i) { tone(t + i * 0.13, f * k, f * k, 0.3, 0.13); });
+    } catch (e) {}
+  }
 
   // ---------- おわる ----------
   var askFn = null;
-  function askEnd(sub, fn) {
-    $('askTitle').textContent = 'えは きえます';
+  function ask(title, sub, yes, fn) {
+    $('askTitle').textContent = title;
     $('askSub').textContent = sub;
+    $('askYes').textContent = yes;
     askFn = fn;
     openOverlay($('askEl'));
     $('askNo').focus({ preventScroll: true });
   }
+  function askEnd(sub, fn) { ask('えは きえます', sub, 'おわる', fn); }
   $('askNo').addEventListener('click', function () { closeOverlay($('askEl')); });
   $('askYes').addEventListener('click', function () { closeOverlay($('askEl')); if (askFn) askFn(); });
   $('endBtn').addEventListener('click', function () { askEnd('おわっても いいですか？', wipe); });
   $('homeBtn').addEventListener('click', function (e) {
-    if (!photo) return;
+    if (!hasPic()) return;
     e.preventDefault();
     askEnd('もくじに もどっても いいですか？', function () { var to = $('homeBtn').href; wipe(); location.href = to; });
   });
@@ -428,19 +598,28 @@
   gearBtn.addEventListener('keyup', function (e) { if (e.key === 'Enter' || e.key === ' ') endHold(); });
 
   function renderSettings() {
-    document.querySelectorAll('[data-speed]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.speed === speed)); });
+    mark('[data-speed]', 'speed', rec.speed);
+    mark('[data-sound]', 'sound', rec.sound ? '1' : '0');
     $('photoBtn').disabled = mode !== 'sea';
     $('photoNote').textContent = mode === 'sea'
-      ? 'いまの うみの がめんを、写真アプリに ほぞん できます。ほぞん した がぞうは「おわる」を おしても のこります。'
-      : 'えが うみで およいで いる ときに つかえます。';
+      ? 'いまの がめんを、写真アプリに ほぞん できます。ほぞん した がぞうは「おわる」を おしても のこります。'
+      : 'えが うごいて いる ときに つかえます。';
   }
   function openSettings() { renderSettings(); openOverlay($('setEl')); }
   document.querySelectorAll('[data-speed]').forEach(function (b) {
     b.addEventListener('click', function () {
-      speed = b.dataset.speed;
-      sea.setSpeed(speed);
-      saveSpeed();
+      rec.speed = b.dataset.speed;
+      sea.setSpeed(rec.speed);
+      save();
       renderSettings();
+    });
+  });
+  document.querySelectorAll('[data-sound]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      rec.sound = b.dataset.sound === '1';
+      save();
+      renderSettings();
+      if (rec.sound) { wakeAudio(); play('hop', 0); }
     });
   });
   $('setClose').addEventListener('click', function () { closeOverlay($('setEl')); });
