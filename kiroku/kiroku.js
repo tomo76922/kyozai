@@ -56,7 +56,8 @@
     { id: 'unten', name: 'うんてんし' },
     { id: 'nurie', name: 'ぬりえ' },
     { id: 'gakki', name: 'がっき' },
-    { id: 'kazari', name: 'かざりつけ' }
+    { id: 'kazari', name: 'かざりつけ' },
+    { id: 'ugoku', name: 'うごく おえかき' }
   ];
   var MAT = {};
   MATS.forEach(function (m) { MAT[m.id] = m; });

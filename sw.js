@@ -2,7 +2,7 @@
 // ファイルを更新したら CACHE_VERSION の数字を上げてください。
 // 教材をふやしたら、そのファイルを ASSETS に足してください。
 // 教材を追加・修正したら、news.json に おしらせを1件 足してください（くわしくは CLAUDE.md）。
-var CACHE_VERSION = 'v83';
+var CACHE_VERSION = 'v84';
 var CACHE_PREFIX = 'hiragana-cards-';   // 以前の版の保存を消せるように、名前はそのまま
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -179,6 +179,13 @@ var ASSETS = [
   './kazari/kazari.css',
   './kazari/art.js',
   './kazari/kazari.js',
+  // うごく おえかき
+  './ugoku/',
+  './ugoku/index.html',
+  './ugoku/ugoku.css',
+  './ugoku/kiri.js',
+  './ugoku/umi.js',
+  './ugoku/ugoku.js',
   // がっき
   './gakki/',
   './gakki/index.html',
