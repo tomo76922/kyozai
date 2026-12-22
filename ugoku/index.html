@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>うごく おえかき</title>
+  <meta name="description" content="かいた えを しゃしんに とって、はいけいの なかで うごかす きょうざい">
+  <meta name="theme-color" content="#f3efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="きょうざい">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="./ugoku.css">
+  <script src="../shared/user.js" data-page="ugoku" data-who="one"></script>
+</head>
+<body>
+  <header class="header">
+    <a class="home-btn" id="homeBtn" href="../" aria-label="もくじに もどる">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+      <span class="home-text">もくじ</span>
+    </a>
+    <h1 class="title" id="title">うごく おえかき</h1>
+    <button type="button" class="btn end-btn" id="endBtn" hidden>おわる</button>
+    <button type="button" class="btn" id="recropBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v16h16M2 6h16v16"/></svg><span>わくを なおす</span></button>
+    <button type="button" class="btn" id="recutBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 20 3.5 15a1.5 1.5 0 0 1 0-2.1l8.9-8.9a1.5 1.5 0 0 1 2.1 0l5.5 5.5a1.5 1.5 0 0 1 0 2.1L11.6 20z"/><path d="M8 8.5l7.5 7.5M7 20h14"/></svg><span>きりぬきを なおす</span></button>
+    <button type="button" class="btn next-btn" id="nextBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg><span id="nextText"></span></button>
+
+    <!-- 先生用：ながおし したときだけ ひらく -->
+    <button type="button" class="gear" id="gearBtn" aria-label="せってい（ながおしで ひらく）">せってい</button>
+    <p class="gear-hint" id="gearHint" role="status" hidden>ながく おして ください</p>
+  </header>
+
+  <!-- 1. えを いれる -->
+  <main class="screen start" id="startEl">
+    <p class="lead">かいた えが、うみの なかを およぐよ。</p>
+    <div class="ways">
+      <button type="button" class="way" id="takeBtn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3.5l1.6-2.6h5.8L16.5 8H20a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.3" r="3.7"/></svg><span>しゃしんを とる</span></button>
+      <button type="button" class="way" id="pickBtn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg><span>しゃしんから えらぶ</span></button>
+    </div>
+    <ul class="tips">
+      <li>しろい かみに かいた えを、まうえから とってね。</li>
+      <li>えの まわりに しろい ところが あると、きれいに ぬけるよ。</li>
+      <li>とった しゃしんと えは、おわると きえます。どこにも おくりません。</li>
+    </ul>
+    <!-- その ばで とった しゃしんは、写真アプリには はいらない -->
+    <input type="file" id="takeFile" accept="image/*" capture="environment" hidden>
+    <input type="file" id="pickFile" accept="image/*" hidden>
+  </main>
+
+  <!-- 2. つかう ところを かこむ -->
+  <main class="screen work" id="cropEl" hidden>
+    <div class="stage" id="cropStage">
+      <div class="pic-box" id="cropBox">
+        <canvas id="cropCv"></canvas>
+        <div class="frame" id="frame" role="group" aria-label="つかう ところの わく">
+          <i class="knob" data-k="nw"></i><i class="knob" data-k="ne"></i><i class="knob" data-k="sw"></i><i class="knob" data-k="se"></i>
+          <i class="knob bar" data-k="n"></i><i class="knob bar" data-k="s"></i><i class="knob bar side" data-k="w"></i><i class="knob bar side" data-k="e"></i>
+        </div>
+      </div>
+    </div>
+    <div class="tools">
+      <p class="say">えだけ はいる ように、わくを うごかしてね。</p>
+      <p class="say">なまえや つくえは、わくの そとに だしてね。</p>
+      <button type="button" class="btn" id="rotBtn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 3v4.5h-4.5"/></svg><span>まわす</span></button>
+    </div>
+  </main>
+
+  <!-- 3. きりぬく -->
+  <main class="screen work" id="cutEl" hidden>
+    <div class="stage" id="cutStage">
+      <div class="pic-box see-through" id="cutBox">
+        <canvas id="ghostCv" aria-hidden="true"></canvas>
+        <canvas id="cutCv" role="img" aria-label="きりぬいた え"></canvas>
+        <div class="ring" id="ring" hidden></div>
+      </div>
+    </div>
+    <div class="tools">
+      <p class="say warn" id="cutWarn" role="status" hidden></p>
+      <div class="power">
+        <label for="power">けす つよさ</label>
+        <div class="power-row"><span>よわい</span><input type="range" id="power" min="0" max="100" step="2" value="50"><span>つよい</span></div>
+      </div>
+      <div class="group">
+        <p class="group-h">ゆびで なおす</p>
+        <div class="pair" role="group" aria-label="ゆびで なおす">
+          <button type="button" class="btn tog" data-brush="erase" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 20 3.5 15a1.5 1.5 0 0 1 0-2.1l8.9-8.9a1.5 1.5 0 0 1 2.1 0l5.5 5.5a1.5 1.5 0 0 1 0 2.1L11.6 20z"/><path d="M8 8.5l7.5 7.5M7 20h14"/></svg><span>けす</span></button>
+          <button type="button" class="btn tog" data-brush="back" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z"/><path d="M14 6.5l3.5 3.5"/></svg><span>もどす</span></button>
+        </div>
+        <div class="pair" role="group" aria-label="ふとさ">
+          <button type="button" class="btn tog" data-size="s" aria-pressed="false"><i class="dot dot-s"></i><span>ほそい</span></button>
+          <button type="button" class="btn tog" data-size="l" aria-pressed="true"><i class="dot dot-l"></i><span>ふとい</span></button>
+        </div>
+        <button type="button" class="btn" id="undoBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>ひとつ まえに</span></button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 4. うごく -->
+  <main class="sea" id="seaEl" hidden>
+    <canvas id="seaBack" aria-hidden="true"></canvas>
+    <canvas id="seaFront" role="img" aria-label="うみの なかを およぐ え"></canvas>
+  </main>
+
+  <!-- がぞうに する（iPad の「共有」が つかえない ときの かわり） -->
+  <div class="overlay" id="photoEl" hidden>
+    <div class="dlg photo-dlg" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
+      <p class="dlg-title" id="photoTitle">がぞうに する</p>
+      <p class="dlg-sub">えを ながく おして「“写真”に保存」を えらんでね。</p>
+      <img class="photo-img" id="photoImg" alt="うみの なかの え">
+      <div class="dlg-btns">
+        <a class="btn" id="photoDl" download="ugoku.png">ファイルに ほぞん</a>
+        <button type="button" class="btn btn-main" id="photoClose">とじる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- かくにん -->
+  <div class="overlay" id="askEl" hidden>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+      <p class="dlg-title" id="askTitle"></p>
+      <p class="dlg-sub" id="askSub"></p>
+      <div class="dlg-btns">
+        <button type="button" class="btn" id="askNo">やめない</button>
+        <button type="button" class="btn btn-warn" id="askYes">おわる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- せってい（せんせい よう） -->
+  <div class="overlay" id="setEl" hidden>
+    <div class="dlg set-dlg" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <p class="dlg-title" id="setTitle">せってい（せんせい よう）</p>
+      <h3 class="set-h">うごきの はやさ</h3>
+      <div class="opts">
+        <button type="button" class="btn opt-btn" data-speed="slow" aria-pressed="true">ゆっくり</button>
+        <button type="button" class="btn opt-btn" data-speed="normal" aria-pressed="false">ふつう</button>
+      </div>
+      <h3 class="set-h">えを のこす</h3>
+      <div class="opts">
+        <button type="button" class="btn opt-btn" id="photoBtn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg><span>がぞうに する</span></button>
+      </div>
+      <p class="set-note" id="photoNote"></p>
+      <div class="dlg-btns">
+        <button type="button" class="btn btn-main" id="setClose">とじる</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay wait" id="waitEl" role="status" hidden><p class="wait-text">じゅんび ちゅう…</p></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="./kiri.js"></script>
+  <script src="./umi.js"></script>
+  <script src="./ugoku.js"></script>
+  <script src="../pwa.js"></script>
+</body>
+</html>
