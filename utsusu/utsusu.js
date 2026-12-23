@@ -16,7 +16,7 @@
   var QR_HEAD = 'KYU1';
   var CHUNK = 400;          // QRコード 1まいに いれる もじの かず
   // 「せってい だけ」の ときに いれない もの（きろく）
-  var RECORD_KEYS = [KU.rec.KEY, 'kyozai-scores-v1', 'nazori-done', 'nazori-eigo-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1', 'takara-cards'];
+  var RECORD_KEYS = [KU.rec.KEY, 'kyozai-scores-v1', 'nazori-done', 'nazori-eigo-done', 'kanji-done', 'keisan-progress', 'okane-progress', 'dotchi-log-v1', 'takara-cards', 'nazori-jozu'];
 
   // ---------- がめんの きりかえ ----------
   function setView(v) {
@@ -62,10 +62,16 @@
     return { kind: KIND, v: 1, at: Date.now(), what: what, u: p.u, d: p.d };
   }
 
+  // なぞりがきの「じょうずに かけた もじ」は 大きいので、QRコードでは おくらない（ファイルでは おくる）
+  function forQr(p) {
+    if (p) delete p.d['nazori-jozu'];
+    return p;
+  }
+
   var sizeId = 0;
   function drawSize() {
     var my = ++sizeId;
-    var p = selUser ? pack() : null;
+    var p = selUser ? forQr(pack()) : null;
     if (!p) { $('size').textContent = ''; return; }
     toQrText(p).then(function (t) {
       if (my !== sizeId) return;
@@ -157,7 +163,7 @@
   $('qrPlay').addEventListener('click', function () { show.play = !show.play; drawQr(); });
   $('qrSlow').addEventListener('click', function () { show.slow = !show.slow; drawQr(); });
   $('qrEnd').addEventListener('click', function () { clearTimeout(show.timer); $('qrShow').hidden = true; $('qrBtn').focus({ preventScroll: true }); });
-  $('qrBtn').addEventListener('click', function () { var p = pack(); if (p) openQr(p); });
+  $('qrBtn').addEventListener('click', function () { var p = forQr(pack()); if (p) openQr(p); });
 
   // ---------- ファイルで おくる ----------
   $('fileBtn').addEventListener('click', function () {

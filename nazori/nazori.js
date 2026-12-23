@@ -483,6 +483,7 @@
     linesG.innerHTML = '';
     hiliteG.innerHTML = '';
     letters = [];
+    wrote = [];
     li = 0;
     cur = 0;
     finished = false;
@@ -962,6 +963,7 @@
     }
 
     if (r.ok && !wrongOrder) {
+      keepStroke(user, strokes[cur]);
       if (strokes[cur].dot) {
         // 点は、かいた 線の かわりに きれいな 点を おく
         d.path.setAttribute('d', pathD([strokes[cur].pts[0]]));
@@ -969,6 +971,7 @@
       }
       cur++;
       if (cur >= strokes.length) {
+        keepLetter();
         if (li + 1 < letters.length) nextLetter();
         else finish();
       } else {
@@ -993,6 +996,38 @@
     d.path.setAttribute('class', 'is-ng');
     setTimeout(function () { if (d.path.parentNode) d.path.parentNode.removeChild(d.path); }, 1000);
     setMsg('もういちど', 'retry', sub);
+  }
+
+  // ---------- じょうずに かけた もじを のこす（jozu.js） ----------
+  // いま かいて いる もじの、かけた 画 [{ pts（109の マスの ざひょう）, err（線からの ずれ）, len }]
+  var wrote = [];
+  // アルファベットは、もじの ざひょう（4本線）を 109の マスに おさまる 大きさに なおす
+  var ABC_K = 0.33 / KS;
+  function keepStroke(user, s) {
+    var L = letters[li];
+    var k = L.box ? ABC_K : 1;
+    var toCell = function (p) { return L.box ? { x: (p.x - L.ox) * k, y: (p.y - L.y0) * k + 8 } : { x: p.x, y: p.y }; };
+    var err;
+    if (s.dot) {
+      var c = { x: mean(user.map(function (p) { return p.x; })), y: mean(user.map(function (p) { return p.y; })) };
+      wrote.push({ pts: [toCell(c)], err: dist(c, s.pts[0]) * k, len: 5 });
+      return;
+    }
+    var us = resample(user, 60);
+    var off = mean(us.map(function (p) { return distToPoly(p, s.pts); }));      // 線から はみだした ぶん
+    var miss = mean(s.pts.map(function (p) { return distToPoly(p, us); }));     // かいて いない ぶん
+    var ends = dist(user[0], s.pts[0]) + dist(user[user.length - 1], s.pts[s.pts.length - 1]);
+    var extra = Math.max(0, polyLen(user) / s.len - 1.1) * 10;                  // ぐにゃぐにゃ した ぶん
+    err = ((off + miss) / 2 + ends * 0.1 + extra) * k;
+    wrote.push({ pts: user.map(toCell), err: err, len: s.len * k });
+  }
+  function keepLetter() {
+    var w = wrote;
+    wrote = [];
+    if (!window.NazoriJozu || w.length !== strokes.length) return;
+    var sum = 0, len = 0;
+    w.forEach(function (x) { sum += x.err * x.len; len += x.len; });
+    NazoriJozu.add(kyozaiStore, letters[li].ch, w.map(function (x) { return x.pts; }), sum / len);
   }
 
   // たんごの つぎの もじへ
@@ -1631,8 +1666,11 @@
     return sec;
   }
 
+  var jozuSec = null;
   if (window.Mondai) {
     var setWrap = document.createElement('div');
+    jozuSec = window.NazoriJozu ? NazoriJozu.section({ parse: parseInput, hasData: hasData }) : null;
+    if (jozuSec) setWrap.appendChild(jozuSec);
     var s1 = settingsSection();
     var s2 = EG ? eigoSettingsSection() : null;
     setWrap.appendChild(s1);
@@ -2016,7 +2054,7 @@
 
   // なぞっている とちゅう・いれた もじで れんしゅう している 間は、新しい版への 切り替えで 再読み込みしない
   window.kyozaiBusy = function () {
-    return !!seq || isWaiting() || !!wset || (!traceView.hidden && (cur > 0 || li > 0) && !finished);
+    return !!seq || (!!jozuSec && jozuSec.isOpen()) || isWaiting() || !!wset || (!traceView.hidden && (cur > 0 || li > 0) && !finished);
   };
 
   // ほかの画面に切り替えたら、おてほんを止める
