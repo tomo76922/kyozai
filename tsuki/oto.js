@@ -93,12 +93,14 @@
     if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice);
     else synth.onvoiceschanged = pickVoice;
   }
+  // nagara：true なら 鳴って いる 間も 入力を とめない（「こえ」の ときは つかわない）
   // ふし：[[なんびょう後, 高さ, ながさ, 大きさ, 音色, とちゅうで かわる 高さ], …]
   var narasu = [];
-  function fushi(ns) {
+  function fushi(ns, nagara) {
     if (!on || !ns.length) return;
     try {
-      narasu = ns.map(function (n) { return tone(n[1], n[0], n[2], n[3], n[4], n[5]); });
+      narasu = narasu.concat(ns.map(function (n) { return tone(n[1], n[0], n[2], n[3], n[4], n[5]); }).filter(Boolean)).slice(-200);
+      if (nagara) return;
       hold(Math.max.apply(null, ns.map(function (n) { return n[0] + n[2]; })));
     } catch (e) {}
   }
