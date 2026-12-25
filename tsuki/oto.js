@@ -42,6 +42,7 @@
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(g); g.connect(master);
     o.start(t); o.stop(t + d + 0.05);
+    return o;
   }
   function noise(at, d, v, freq) {
     var a = audio();
@@ -92,6 +93,24 @@
     if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice);
     else synth.onvoiceschanged = pickVoice;
   }
+  // ふし：[[なんびょう後, 高さ, ながさ, 大きさ, 音色, とちゅうで かわる 高さ], …]
+  var narasu = [];
+  function fushi(ns) {
+    if (!on || !ns.length) return;
+    try {
+      narasu = ns.map(function (n) { return tone(n[1], n[0], n[2], n[3], n[4], n[5]); });
+      hold(Math.max.apply(null, ns.map(function (n) { return n[0] + n[2]; })));
+    } catch (e) {}
+  }
+
+  // とちゅうで もどった とき・おとを けした とき に、ふしを とめる
+  function tomeru() {
+    if (!narasu.length) return;
+    narasu.forEach(function (o) { try { o.stop(); } catch (e) {} });
+    narasu = [];
+    if (!speaking) busyUntil = Math.min(busyUntil, now() + TAIL);
+  }
+
   function say(text) {
     quiet();
     if (!on || !synth || !text) return;
@@ -128,11 +147,13 @@
 
   window.TsukiOto = {
     play: play,
+    fushi: fushi,
+    tomeru: tomeru,
     say: say,
     quiet: quiet,
     speaking: function () { return speaking; },
     busy: function () { return speaking || now() < busyUntil; },
-    setOn: function (v) { on = !!v; if (!on) quiet(); },
+    setOn: function (v) { on = !!v; if (!on) { quiet(); tomeru(); } },
     setSlow: function (v) { slow = !!v; },
     unlock: function () {
       if (!on) return;

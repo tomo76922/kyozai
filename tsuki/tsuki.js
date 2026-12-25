@@ -56,6 +56,7 @@
   function show(name) {
     endGame();
     OTO.quiet();
+    OTO.tomeru();
     screen = name;
     ['home', 'list', 'play'].forEach(function (s) { $('scr-' + s).hidden = s !== name; });
     $('backBtn').hidden = name === 'home';
@@ -214,6 +215,7 @@
       // まいこま fn(dt, t)
       each: function (fn) { r.ticks.push(fn); },
       oto: OTO.play,
+      fushi: OTO.fushi,
       // 画面の 上の 文と よみあげ（say：よみあげる 文。null なら よまない）
       text: live(function (t, say) {
         $('question').textContent = t;
@@ -506,6 +508,7 @@
 
   function openSet() {
     OTO.quiet();
+    OTO.tomeru();
     renderSet();
     $('setEl').hidden = false;
     $('setEl').querySelector('.dlg').scrollTop = 0;
@@ -596,7 +599,7 @@
   }
   requestAnimationFrame(frame);
 
-  document.addEventListener('visibilitychange', function () { if (document.hidden) OTO.quiet(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { OTO.quiet(); OTO.tomeru(); } });
   // とちゅうで ページを 読みなおさない
   window.kyozaiBusy = function () { return screen !== 'home' || !$('setEl').hidden; };
 
