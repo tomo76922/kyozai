@@ -413,13 +413,8 @@
       });
     }
     function topping(m, i) {
-      var xs = [185, 500, 815];
-      var card = g.add(R(-1500, -1500, 4000, 4000, 0, '#fbf3e4', 0).replace('/>', ' opacity="0.9"/>') +
-        KAKERU.map(function (k, j) { return plate(xs[j], 250, 135) + G(T(xs[j], 254, 1.35), k.pic) + text(xs[j], 450, 46, k.name); }).join(''), 'top');
       g.text('なにを つける？');
-      g.erabu({ items: xs.map(function (x) { return { x: x, y: 250, r: 135 }; }), onPick: function (j) {
-        card.remove();
-        g.oto('kimaru');
+      g.choose({ y: 250, cards: KAKERU.map(function (k) { return { name: k.name, pic: k.pic, s: 1.35 }; }), onPick: function (j) {
         m.top.innerHTML = KAKERU[j].on();
         m.face.innerHTML = K.face(0, 8, 2);
         if (j === 2) m.face.innerHTML = G('translate(0 6)', E(0, 0, 25, 15, MOCHI, 3) + K.face(0, -3, 1.5, { blush: false }));

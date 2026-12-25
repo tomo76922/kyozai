@@ -65,6 +65,8 @@
     pyon: [0.3, function () { tone(330, 0, 0.26, 0.15, 'triangle', 720); }],
     pushu: [1.1, function () { noise(0, 1.1, 0.12, 1500); tone(300, 0, 0.9, 0.05, 'sine', 120); }],
     fuwa: [0.7, function () { noise(0, 0.7, 0.07, 700); }],
+    // わっはっは（ひくめで やさしい 笑い声）
+    warau: [1.3, function () { [392, 440, 415, 392, 349].forEach(function (f, i) { tone(f, i * 0.23, 0.2, 0.12, 'triangle', f * 0.8); }); }],
     dekita: [1.5, function () {
       [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.17, 0.5, 0.11, 'triangle'); });
       tone(784, 0.72, 0.75, 0.07); tone(1047, 0.72, 0.75, 0.07);

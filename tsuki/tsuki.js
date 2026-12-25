@@ -60,6 +60,7 @@
     ['home', 'list', 'play'].forEach(function (s) { $('scr-' + s).hidden = s !== name; });
     $('backBtn').hidden = name === 'home';
     $('title').textContent = name === 'home' || !month ? 'まいつきの あそび' : name === 'list' ? month.m + 'がつの あそび' : game.name;
+    $('title').classList.toggle('is-long', $('title').textContent.length > 11);      // ながい 名前は すこし 小さく
     document.body.classList.toggle('is-play', name === 'play');
     window.scrollTo(0, 0);
   }
@@ -222,6 +223,24 @@
       aizu: live(function (x) { x.onFire = live(x.onFire); input.aizu(x); }),
       nobasu: live(function (x) { x.onDone = live(x.onDone); input.nobasu(x); }),
       erabu: live(function (x) { x.onPick = live(x.onPick); input.erabu(x); }),
+      // カードを 2つか 3つ 大きく ならべて えらぶ（まえの 絵は しばらく かくす。光と 輪は カードに かさなって 見える）
+      // x：{ y, cards: [{ name, pic, s }], onPick(i) }（pic は 200×200 くらいの 絵。まんなかが 0,0）
+      choose: live(function (x) {
+        var xs = x.cards.length === 2 ? [250, 750] : [185, 500, 815];
+        var hid = Array.prototype.slice.call(LY.main.children);
+        hid.forEach(function (e) { e.setAttribute('visibility', 'hidden'); });
+        var els = [g.add('<rect x="-1500" y="-1500" width="4000" height="4000" fill="#fbf3e4" opacity="0.9"/>', null, LY.bg)];
+        els.push(g.add(x.cards.map(function (c, i) {
+          return K.C(xs[i], x.y, 135, '#fffdf7', 5) + '<g transform="translate(' + xs[i] + ' ' + x.y + ') scale(' + (c.s || 1) + ')">' + c.pic + '</g>' +
+            '<text x="' + xs[i] + '" y="' + (x.y + 196) + '" font-size="44" text-anchor="middle" fill="' + K.INK + '">' + c.name + '</text>';
+        }).join('')));
+        g.erabu({ items: x.cards.map(function (c, i) { return { x: xs[i], y: x.y, r: 135 }; }), onPick: function (i) {
+          els.forEach(function (e) { e.remove(); });
+          hid.forEach(function (e) { e.removeAttribute('visibility'); });
+          OTO.play('kimaru');
+          x.onPick(i);
+        } });
+      }),
       // あそびごとの 小さな おぼえ（なんかい あそんだか など）
       memo: function (v) {
         var d = readObj(GAME_KEY);

@@ -22,6 +22,7 @@
     BACK: 0.4,         // みつめる：目を そらした とき、輪が もどる 速さ（すすむ 速さの 何倍か）
     MENU_DWELL: 2,     // あそびえらび・できあがりの ボタンは、みつめる 長さを 何倍に するか
     MENU_MIN: 1.5,       // 〃 みじかくても これだけ（びょう）
+    MENU_KOE: 2,       // 〃 出て すぐは、この 時間だけ 声を うけつけない（あそびの つづきの 声で きまらない ように。びょう）
     TASUKE_STEP: 0.34, // おたすけ：のばすを 1回に すすめる わりあい
     HIT: 1.35          // えらぶ：さわった ところが 物の 半径の 何倍まで なら 当たりか
   };
@@ -108,7 +109,7 @@
     }
     function erabu(x) {
       begin({ type: 'erabu', items: x.items, dirs: DIRS[x.items.length], held: x.items.map(function () { return 0; }),
-        lit: -1, litT: 0, look: -1, rest: undefined, onPick: x.onPick, onLook: x.onLook, anyTap: x.anyTap, slow: !!x.slow });
+        lit: -1, litT: 0, look: -1, rest: undefined, onPick: x.onPick, onLook: x.onLook, anyTap: x.anyTap, slow: !!x.slow, quiet: x.slow ? N.MENU_KOE : 0 });
     }
 
     function fire() {
@@ -158,7 +159,7 @@
 
     // ---------- こえ ----------
     function onKoe() {   // koe-switch.js が「声が 1回 出た」と きめた とき
-      if (!op || o.how() !== 'koe' || locked() || o.busy()) return;
+      if (!op || o.how() !== 'koe' || locked() || op.quiet > 0 || o.busy()) return;
       if (op.type === 'aizu') fire();
       else if (op.type === 'erabu' && op.lit >= 0) pick(op.lit);
     }
@@ -183,6 +184,7 @@
       var k = how === 'koe' ? o.koe() : null, eye = how === 'me' ? o.eye() : null;
       if (k && !k.isRunning()) k = null;
       if (eye && !eye.isRunning()) eye = null;
+      if (k && op.quiet > 0) { op.quiet -= dt; lk = true; }
       // 自分の 音が 鳴って いる 間は 声を うけつけない
       if (k && (busy || lk)) { k.ignoreFor(120); koeHold = 0; koeOver = 0; koeOn = true; }
       var st = eye ? eye.getStatus() : '';
