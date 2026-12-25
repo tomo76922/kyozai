@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>まいつきの あそび</title>
+  <meta name="description" content="つきごとの ちいさな あそび。ゆび・こえ・めの どれでも あそべる">
+  <meta name="theme-color" content="#f3efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="きょうざい">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="../shared/mondai.css">
+  <link rel="stylesheet" href="./tsuki.css">
+  <script src="../shared/user.js" data-page="tsuki" data-who="one"></script>
+</head>
+<body>
+  <header class="header">
+    <a class="home-btn" href="../" aria-label="もくじに もどる">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+      <span class="home-text">もくじ</span>
+    </a>
+    <button type="button" class="btn back-btn" id="backBtn" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+      <span>もどる</span>
+    </button>
+    <h1 class="title" id="title">まいつきの あそび</h1>
+    <button type="button" class="btn oto-btn" id="otoBtn" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg><span id="otoText">おと あり</span></button>
+    <!-- 先生用：2びょう ながおし したときだけ ひらく -->
+    <button type="button" class="md-gear" id="gearBtn" aria-label="せってい（2びょう ながおしで ひらく）"><span>せってい</span></button>
+    <p class="md-gear-hint" id="gearHint" role="status" hidden>ながく おして ください</p>
+  </header>
+
+  <main>
+    <!-- 月を えらぶ -->
+    <section class="screen" id="scr-home">
+      <div class="how-btns" role="group" aria-label="あそびかた">
+        <button type="button" class="how-btn" data-how="yubi" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5"/><path d="M12 10V8.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15.5a1.5 1.5 0 0 1 2.3-1.9L9 16V11"/></svg><span>ゆび</span></button>
+        <button type="button" class="how-btn" data-how="koe" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>こえ</span></button>
+        <button type="button" class="how-btn" data-how="me" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>め</span></button>
+      </div>
+      <p class="how-note" id="howNote"></p>
+      <div class="months" id="months"></div>
+    </section>
+
+    <!-- あそびを えらぶ -->
+    <section class="screen" id="scr-list" hidden>
+      <div class="games" id="games"></div>
+      <p class="state" id="listState" aria-live="polite"></p>
+      <div class="cal" id="cal"></div>
+    </section>
+
+    <!-- あそぶ・できあがり -->
+    <section class="screen play" id="scr-play" hidden>
+      <div class="q-row">
+        <p class="question" id="question" aria-live="polite"></p>
+        <button type="button" class="btn listen-btn" id="listenBtn" aria-label="もういちど よみあげる"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+        <button type="button" class="btn btn-main" id="imgBtn" hidden>がぞうに する</button>
+      </div>
+      <div class="stage" id="stage">
+        <svg id="svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <defs>
+            <radialGradient id="tkGlow">
+              <stop offset="0" stop-color="#ffd24a" stop-opacity="0.95"/>
+              <stop offset="0.62" stop-color="#ffdc6b" stop-opacity="0.75"/>
+              <stop offset="1" stop-color="#ffe9a6" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <g id="lyBg"></g><g id="lyGlow"></g><g id="lyMain"></g><g id="lyRing"></g><g id="lyTop"></g>
+        </svg>
+      </div>
+      <div class="foot">
+        <div class="play-foot" id="playFoot">
+          <div class="meter" id="koeMeter" hidden aria-hidden="true"><span class="meter-fill" id="meterFill"></span><span class="meter-line" id="meterLine"></span></div>
+          <p class="state" id="stateMsg"></p>
+        </div>
+        <div class="end-btns" id="endBtns" hidden>
+          <button type="button" class="btn end-btn btn-main" id="againBtn"><span>もういちど</span></button>
+          <button type="button" class="btn end-btn" id="otherBtn"><span>ほかの<wbr> あそび</span></button>
+          <button type="button" class="btn end-btn" id="quitBtn"><span>おわる</span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="cam-prev" id="camPrev" hidden></div>
+
+  <!-- マイクを つかう まえの せつめい・つかえない ときの しらせ -->
+  <div class="overlay" id="micAsk" hidden>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="micTitle">
+      <p class="dlg-title" id="micTitle"></p>
+      <p class="dlg-sub" id="micText"></p>
+      <p class="dlg-err" id="micErr" role="alert" hidden></p>
+      <div class="dlg-btns">
+        <button type="button" class="btn btn-main" id="micOkBtn"></button>
+        <button type="button" class="btn" id="micYubiBtn">ゆびで あそぶ</button>
+        <button type="button" class="btn" id="micNoBtn">やめる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- がぞう（共有が つかえない とき） -->
+  <div class="overlay" id="photoEl" hidden>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
+      <p class="dlg-title" id="photoTitle">がぞうに する</p>
+      <p class="dlg-sub">えを ながく おして「"写真"に保存」を えらんで ください。</p>
+      <img class="photo-img" id="photoImg" alt="できた え">
+      <div class="dlg-btns">
+        <a class="btn" id="photoDl" download="fukuwarai.png">ファイルに ほぞん</a>
+        <button type="button" class="btn btn-main" id="photoClose">とじる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- せってい（せんせい よう） -->
+  <div class="overlay" id="setEl" hidden>
+    <div class="dlg set-dlg" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <div class="set-top">
+        <p class="dlg-title" id="setTitle">せってい（せんせい よう）</p>
+        <button type="button" class="btn btn-main" id="setClose">とじる</button>
+      </div>
+      <section class="set-sec">
+        <h3 class="set-h">おたすけ（その じかん なにも ないと、すこしだけ 自動で すすむ）</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-set="tasuke" data-v="0" aria-pressed="false">なし</button>
+          <button type="button" class="btn opt-btn" data-set="tasuke" data-v="10" aria-pressed="false">10びょう</button>
+          <button type="button" class="btn opt-btn" data-set="tasuke" data-v="20" aria-pressed="false">20びょう</button>
+          <button type="button" class="btn opt-btn" data-set="tasuke" data-v="40" aria-pressed="false">40びょう</button>
+        </div>
+        <h3 class="set-h">きまった あとの まちじかん（つづけて きまるのを ふせぐ）</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-set="wait" data-v="0.5" aria-pressed="false">0.5びょう</button>
+          <button type="button" class="btn opt-btn" data-set="wait" data-v="1" aria-pressed="false">1びょう</button>
+          <button type="button" class="btn opt-btn" data-set="wait" data-v="2" aria-pressed="false">2びょう</button>
+          <button type="button" class="btn opt-btn" data-set="wait" data-v="3" aria-pressed="false">3びょう</button>
+        </div>
+        <h3 class="set-h">うごきの はやさ</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-set="slow" data-v="0" aria-pressed="false">ふつう</button>
+          <button type="button" class="btn opt-btn" data-set="slow" data-v="1" aria-pressed="false">ゆっくり</button>
+        </div>
+      </section>
+      <section class="set-sec">
+        <h3 class="set-h">こえ：ひかりが うつる はやさ（えらぶ とき）</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-set="hikari" data-v="1.5" aria-pressed="false">1.5びょう</button>
+          <button type="button" class="btn opt-btn" data-set="hikari" data-v="2" aria-pressed="false">2びょう</button>
+          <button type="button" class="btn opt-btn" data-set="hikari" data-v="3" aria-pressed="false">3びょう</button>
+          <button type="button" class="btn opt-btn" data-set="hikari" data-v="4" aria-pressed="false">4びょう</button>
+          <button type="button" class="btn opt-btn" data-set="hikari" data-v="5" aria-pressed="false">5びょう</button>
+        </div>
+        <h3 class="set-h">こえ：こえの せん（この せんを こえた こえに 反応する）</h3>
+        <div class="meter meter-big" id="testMeter" aria-hidden="true"><span class="meter-fill" id="testFill"></span><span class="meter-line" id="testLine"></span></div>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" id="koeTestBtn" aria-pressed="false">こえテスト</button>
+          <button type="button" class="btn opt-btn" id="thDownBtn" aria-label="ちいさい こえでも はんのう">−</button>
+          <span class="th-value" id="thValue"></span>
+          <button type="button" class="btn opt-btn" id="thUpBtn" aria-label="おおきい こえで はんのう">＋</button>
+          <span class="lamp" id="testLamp">まってるよ</span>
+        </div>
+        <p class="set-note">マイクは こえの 大きさだけを みます。ろくおんも ほぞんも しません（こえを つかう ほかの 教材とも 共通の せってい）。</p>
+      </section>
+      <section class="set-sec">
+        <h3 class="set-h">め：みつめる ながさ（輪が 1しゅう する じかん）</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-set="dwell" data-v="0.3" aria-pressed="false">0.3びょう</button>
+          <button type="button" class="btn opt-btn" data-set="dwell" data-v="0.5" aria-pressed="false">0.5びょう</button>
+          <button type="button" class="btn opt-btn" data-set="dwell" data-v="0.8" aria-pressed="false">0.8びょう</button>
+          <button type="button" class="btn opt-btn" data-set="dwell" data-v="1" aria-pressed="false">1びょう</button>
+          <button type="button" class="btn opt-btn" data-set="dwell" data-v="1.5" aria-pressed="false">1.5びょう</button>
+        </div>
+        <h3 class="set-h">め：あわせる・しせんテスト</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" id="eyeCalBtn">あわせなおす</button>
+          <button type="button" class="btn opt-btn" id="eyeTestBtn">しせんテスト</button>
+        </div>
+        <h3 class="set-h">め：はんだんに つかう もの</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-set="src" data-v="eye" aria-pressed="false">め</button>
+          <button type="button" class="btn opt-btn" data-set="src" data-v="face" aria-pressed="false">かお</button>
+          <button type="button" class="btn opt-btn" data-set="src" data-v="both" aria-pressed="false">りょうほう</button>
+        </div>
+        <h3 class="set-h">め：あわせる とき 1つの まるを みる じかん</h3>
+        <div class="opts">
+          <button type="button" class="btn opt-btn" data-ss-cal="5" aria-pressed="true">ふつう<small>5びょう</small></button>
+          <button type="button" class="btn opt-btn" data-ss-cal="8" aria-pressed="false">ゆっくり<small>8びょう</small></button>
+          <button type="button" class="btn opt-btn" data-ss-cal="12" aria-pressed="false">とても ゆっくり<small>12びょう</small></button>
+        </div>
+        <div data-ss-look data-ss-pre="め："></div>
+        <p class="set-note">カメラの えいぞうは この ページの 中だけで つかい、ほぞんも そうしんも しません。「め」の せっていは、たべもの キャッチなど ほかの 教材とも 共通です。</p>
+      </section>
+      <section class="set-sec">
+        <h3 class="set-h">だす あそび（おすと「だす」「ださない」が かわる）</h3>
+        <div id="dasuBox"></div>
+        <p class="set-note">たべものが 出る あそびには「たべもの」と 書いて あります。</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="../shared/koe-switch.js"></script>
+  <script src="../shared/shisen.js"></script>
+  <script src="../kisetsu/e-kit.js"></script>
+  <script src="./ichiran.js"></script>
+  <script src="./oto.js"></script>
+  <script src="./nyuryoku.js"></script>
+  <script src="./tsuki.js"></script>
+  <script src="../pwa.js"></script>
+</body>
+</html>

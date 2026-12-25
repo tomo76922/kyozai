@@ -1,0 +1,170 @@
+/* まいつきの あそび（色・文字・もくじボタンは ../common.css、せってい ボタンは ../shared/mondai.css） */
+:root { --gap: clamp(10px, 1.8vw, 18px); --lit: #f0b429; --ng: #c8504f; }
+
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+/* あそんで いる 間は 画面を うごかさない */
+body.is-play { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+
+/* ---------- 上の帯 ---------- */
+.header {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  width: 100%; max-width: 1240px; margin: 0 auto; padding: 12px var(--side) 6px; flex: none;
+}
+.title {
+  flex: 1 1 auto; min-width: 0; margin: 0; font-size: clamp(22px, 3.4vw, 36px); font-weight: 700;
+  letter-spacing: 0.04em; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 60px; padding: 6px 22px; font: inherit; font-size: clamp(20px, 2.6vw, 26px); font-weight: 700;
+  color: var(--text); background: var(--btn); border: 3px solid var(--btn-border); border-radius: 999px;
+  cursor: pointer; white-space: nowrap; text-decoration: none;
+}
+.btn:active, .btn[aria-pressed="true"] { background: var(--btn-on); }
+.btn:focus-visible, .how-btn:focus-visible, .month:focus-visible, .game:focus-visible { outline: 4px solid var(--active-border); outline-offset: 3px; }
+.btn svg { width: 1.1em; height: 1.1em; flex: none; }
+.back-btn { background: var(--card); border-color: var(--card-border); padding: 6px 20px 6px 12px; }
+.btn-main { background: #e3efe2; border-color: #8fb58c; }
+.oto-btn { padding: 6px 16px; font-size: clamp(17px, 2vw, 21px); }
+.oto-btn[aria-pressed="false"] { background: var(--card); border-color: var(--card-border); color: var(--muted); }
+.oto-btn[aria-pressed="false"] svg path + path { display: none; }
+.md-gear { flex: none; white-space: nowrap; align-self: center; }
+.md-gear-hint { top: 100%; z-index: 5; }
+
+main {
+  flex: 1 1 auto; display: flex; flex-direction: column; width: 100%; max-width: 1240px;
+  margin: 0 auto; padding: 6px var(--side) 14px; min-height: 0;
+}
+.screen { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; }
+
+/* ---------- 月を えらぶ ---------- */
+.how-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.how-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 76px; padding: 6px 10px;
+  font: inherit; font-size: clamp(22px, 3vw, 30px); font-weight: 700; color: var(--text);
+  background: var(--card); border: 3px solid var(--card-border); border-radius: 20px; cursor: pointer;
+}
+.how-btn svg { width: 1.4em; height: 1.4em; flex: none; }
+.how-btn[aria-pressed="true"] { background: #dbe8f3; border-color: #6f97b8; box-shadow: inset 0 0 0 2px #6f97b8; }
+.how-note { margin: 0 4px; font-size: clamp(16px, 2vw, 19px); color: var(--muted); line-height: 1.6; }
+.months { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--gap); }
+.month {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 150px; padding: 12px;
+  font: inherit; color: var(--text); border: 4px solid var(--card-border); border-radius: 26px; box-shadow: var(--shadow); cursor: pointer;
+}
+.month-name { font-size: clamp(26px, 3.6vw, 36px); font-weight: 700; }
+.month-tag { padding: 2px 18px; font-size: 20px; font-weight: 700; background: #fff6d6; border: 3px solid var(--lit); border-radius: 999px; }
+.month-pics { display: flex; justify-content: center; gap: 6px; width: 100%; }
+.month-pics svg { width: 30%; max-width: 70px; }
+.month.is-big { grid-column: 1 / -1; min-height: min(46vh, 380px); border-color: var(--active-border); }
+.month.is-big .month-name { font-size: clamp(44px, 7vw, 72px); line-height: 1.2; }
+.month.is-big .month-pics { gap: 24px; }
+.month.is-big .month-pics svg { width: 28%; max-width: 190px; }
+.none { font-size: 22px; font-weight: 700; color: var(--muted); }
+
+/* ---------- あそびを えらぶ ---------- */
+.games { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: clamp(14px, 4vw, 48px); }
+.game, .end-btn { position: relative; --ring: 0; }
+.game {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px 12px;
+  font: inherit; color: var(--text); background: var(--card); border: 5px solid var(--card-border); border-radius: 28px;
+  box-shadow: var(--shadow); cursor: pointer;
+}
+.game svg { width: 100%; max-width: min(200px, 26vh); }
+.game-name { font-size: clamp(20px, 3vw, 32px); font-weight: 700; line-height: 1.3; text-align: center; }
+.game-desc { font-size: clamp(14px, 1.8vw, 18px); color: var(--muted); font-weight: 700; text-align: center; }
+.is-lit { border-color: var(--lit); background: #fff6d6; box-shadow: 0 0 0 8px rgba(243, 201, 58, 0.5), var(--shadow); }
+/* みつめて いる とき：まわりに 輪が すこしずつ のびる */
+.game::after, .end-btn::after {
+  content: ""; position: absolute; inset: -13px; border-radius: 38px; pointer-events: none; padding: 9px;
+  background: conic-gradient(#e58a2e calc(var(--ring) * 360deg), transparent 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.end-btn::after { border-radius: 999px; }
+
+.cal { max-width: 760px; width: 100%; margin: 0 auto; padding: 10px 14px 14px; background: var(--card); border: 3px solid var(--card-border); border-radius: 22px; }
+.cal-h { margin: 0 0 6px; font-size: clamp(20px, 2.6vw, 26px); font-weight: 700; text-align: center; }
+.cal-h small { font-size: 0.7em; color: var(--muted); margin-left: 10px; }
+.cal-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.cal-day {
+  position: relative; height: clamp(44px, 7vh, 72px); font-size: 14px; font-weight: 700; color: var(--muted); padding: 2px 6px;
+  background: var(--bg); border-radius: 10px; display: flex; justify-content: center;
+}
+.cal-day b { position: absolute; left: 6px; top: 2px; font-weight: 700; }
+.cal-day svg { height: 100%; max-width: 100%; }
+.cal-day.is-new { background: #fff6d6; box-shadow: inset 0 0 0 3px var(--lit); }
+
+/* ---------- あそぶ ---------- */
+.play { gap: 8px; touch-action: none; }
+.q-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex: none; }
+.question { margin: 0; font-size: clamp(22px, 3.4vw, 36px); font-weight: 700; letter-spacing: 0.03em; line-height: 1.35; text-align: center; min-height: 1.35em; }
+.listen-btn { min-width: 60px; padding: 6px 12px; background: var(--card); border-color: var(--card-border); flex: none; }
+.stage { flex: 1 1 0; min-height: 0; border-radius: 28px; overflow: hidden; border: 4px solid var(--card-border); background: var(--card); touch-action: none; }
+.stage svg { width: 100%; height: 100%; display: block; overflow: hidden; }
+.stage text { font-weight: 700; }
+.foot { flex: none; height: 84px; display: flex; align-items: center; justify-content: center; }
+.play-foot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 20px; }
+.end-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 8vw, 110px); width: 100%; padding: 0 14px 0 34px; }
+.end-btn { min-height: 64px; padding: 4px 8px; font-size: clamp(18px, 2.8vw, 28px); white-space: normal; line-height: 1.15; }
+.end-btn.is-lit { background: #fff6d6; border-color: var(--lit); }
+.end-btn::after { inset: -12px; }
+.state { margin: 0; font-size: clamp(18px, 2.4vw, 24px); font-weight: 700; color: var(--muted); text-align: center; }
+#listState { min-height: 1.5em; }
+
+.meter { position: relative; width: min(280px, 60vw); height: 20px; border-radius: 999px; background: var(--card); border: 3px solid var(--card-border); overflow: hidden; }
+.meter-big { width: 100%; height: 28px; margin: 6px 0; }
+.meter-fill { position: absolute; inset: 0; background: #a9cfa5; transform-origin: left center; transform: scaleX(0); }
+.meter.is-over .meter-fill { background: var(--lit); }
+.meter-line { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--text); left: 50%; }
+
+.cam-prev { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 10; width: 140px; border-radius: 12px; overflow: hidden; border: 2px solid var(--card-border); pointer-events: none; }
+.cam-prev video { width: 100%; height: auto; display: block; }
+
+/* ---------- ダイアログ ---------- */
+.overlay { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(61, 58, 53, 0.45); }
+.dlg {
+  display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(640px, 100%); max-height: 100%;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 24px 22px; background: var(--card);
+  border: 3px solid var(--card-border); border-radius: 28px; box-shadow: 0 6px 0 #d9d2c3; text-align: center;
+}
+.dlg-title { margin: 0; font-size: clamp(26px, 3.6vw, 34px); font-weight: 700; }
+.dlg-sub { margin: 0; font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); line-height: 1.6; }
+.dlg-err { margin: 0; font-size: 18px; font-weight: 700; color: var(--ng); line-height: 1.5; }
+.dlg-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; }
+.photo-img { max-width: 100%; max-height: 52vh; border: 3px solid var(--card-border); border-radius: 16px; -webkit-touch-callout: default; }
+
+.set-dlg { width: min(860px, 100%); align-items: stretch; text-align: left; }
+.set-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.set-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 2px solid var(--card-border); }
+.set-h { margin: 6px 0 0; font-size: clamp(17px, 2vw, 20px); color: var(--muted); font-weight: 700; }
+.set-note { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.6; }
+.opts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.opt-btn { min-height: 54px; padding: 4px 18px; font-size: clamp(17px, 2.1vw, 21px); background: var(--card); border-color: var(--card-border); }
+.opt-btn small { font-size: 0.75em; color: var(--muted); margin-left: 4px; }
+.opt-btn[aria-pressed="true"] { background: var(--active); border-color: var(--active-border); }
+.th-value { min-width: 2.5em; text-align: center; font-size: 22px; font-weight: 700; }
+.lamp { padding: 6px 14px; border-radius: 999px; background: var(--bg); border: 2px solid var(--card-border); font-size: 18px; font-weight: 700; }
+.lamp.is-on { background: #fde9a8; border-color: var(--lit); }
+.dasu-m { margin: 8px 0 4px; font-size: 18px; font-weight: 700; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 90; transform: translateX(-50%); max-width: calc(100vw - 32px); margin: 0;
+  padding: 12px 24px; font-size: clamp(17px, 2.1vw, 21px); font-weight: 700; text-align: center;
+  background: var(--card); border: 3px solid var(--card-border); border-radius: 16px; box-shadow: var(--shadow);
+}
+
+/* ---------- せまい 画面・たての 画面 ---------- */
+@media (max-width: 900px) {
+  .header { gap: 8px; }
+  body.is-play .title { display: none; }
+  body.is-play .oto-btn { margin-left: auto; }
+}
+@media (max-width: 700px) {
+  :root { --side: 12px; }
+  .oto-btn span { display: none; }
+  .how-btn { flex-direction: column; gap: 2px; }
+  .cal-grid { grid-template-columns: repeat(7, 1fr); }
+  .game-desc { display: none; }
+}

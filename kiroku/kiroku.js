@@ -54,6 +54,7 @@
     { id: 'oumu', name: 'おうむがえし' },
     { id: 'sugoroku', name: 'とちぎ たび' },
     { id: 'unten', name: 'うんてんし' },
+    { id: 'tsuki', name: 'まいつき' },
     { id: 'nurie', name: 'ぬりえ' },
     { id: 'gakki', name: 'がっき' },
     { id: 'kazari', name: 'かざりつけ' },
