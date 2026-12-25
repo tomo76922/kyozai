@@ -158,6 +158,26 @@
               L('M100 6 V44', '#a8805c', 5) + P('M84 106 Q70 150 42 176 Q60 172 70 186 Q86 174 100 188 Q114 174 130 186 Q140 172 158 176 Q130 150 116 106Z', '#fffdf7') + C(100, 76, 38, '#fffdf7') + K.face(100, 76, 2) + P('M76 106 Q100 116 124 106 L122 118 Q100 128 78 118Z', '#f2a0ba') + P('M100 114 L78 104 V128Z M100 114 L122 104 V128Z', '#f2a0ba', 3);
           } }
       ]
+    },
+    {
+      m: 7, file: './m07.js', bg: '#e6eaf8', disc: '#f6e6b8',
+      games: [
+        { id: 'hanabi', name: 'はなび どーん', desc: 'はなびを うちあげる', food: false,
+          icon: function () {
+            function h(x, y, r, n, c) { var s = ''; for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2; s += L('M' + (x + Math.cos(a) * r * 0.4) + ' ' + (y + Math.sin(a) * r * 0.4) + ' L' + (x + Math.cos(a) * r * 0.86) + ' ' + (y + Math.sin(a) * r * 0.86), c, 4.5) + C(x + Math.cos(a) * r, y + Math.sin(a) * r, 4.5, c, 0); } return s; }
+            return K.R(14, 14, 172, 172, 26, '#3f5380') + h(108, 74, 48, 14, '#f8c766') + h(108, 74, 20, 8, '#f58f86') + h(52, 122, 26, 10, '#8fcbf2') + h(154, 134, 24, 10, '#f7a3bd') + L('M108 128 V170', '#fbe9b0', 4);
+          } },
+        { id: 'hoshi', name: 'たなばたの ほしつなぎ', desc: 'ほしを つないで えにする', food: false,
+          icon: function () {
+            var p = [[100, 164], [38, 92], [62, 40], [100, 66], [138, 40], [162, 92]];
+            function st(q) { var s = ''; for (var i = 0; i < 10; i++) { var r = i % 2 ? 7 : 14, a = Math.PI * i / 5 - Math.PI / 2; s += (i ? 'L' : 'M') + (q[0] + Math.cos(a) * r).toFixed(1) + ' ' + (q[1] + Math.sin(a) * r).toFixed(1); } return P(s + 'Z', '#f8dc72', 3); }
+            return K.R(14, 14, 172, 172, 26, '#4b5d92') + P('M100 164 Q60 130 38 92 Q32 52 62 40 Q88 34 100 66 Q112 34 138 40 Q168 52 162 92 Q140 130 100 164Z', '#f5a0b6', 0) + L('M' + p.map(function (q) { return q.join(' '); }).join(' L') + 'Z', '#fbe9a8', 5) + K.face(100, 98, 2) + p.map(st).join('');
+          } },
+        { id: 'suikawari', name: 'すいかわり', desc: 'ぼうで すいかを わる', food: true,
+          icon: function () {
+            return E(100, 172, 84, 14, '#f6e2b4') + E(92, 122, 62, 54, '#6fb95e') + [-38, -13, 13, 38].map(function (x) { return L('M' + (92 + x * 0.35) + ' 72 Q' + (92 + x * 1.5) + ' 122 ' + (92 + x * 0.35) + ' 172', '#3f7f45', 7); }).join('') + E(92, 122, 62, 54, 'none') + K.face(92, 124, 2) + K.O('M104 56 L176 22', '#d8a868', 13);
+          } }
+      ]
     }
   ];
 
