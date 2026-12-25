@@ -8,6 +8,7 @@
 // target・items の 1つは { x, y, r, dir }（絵の 中の ばしょ。dir は 目で 見る むき。ないと まんなか）。
 //   ばしょは うごいて よい（まいこま 読む）。items は ボタン { el } でも よい。
 //   目で えらぶ むきは、2つ なら ひだり・みぎ、3つ なら ひだり・まんなか・みぎ（ならび順）。
+//   のこりが「ひだりと まんなか」の ような ときは dirs: ['left', 'center'] と わたす。
 //
 // ゆび：shared/ の 部品は いらない。こえ：shared/koe-switch.js。め：shared/shisen.js。
 // どの あそび方でも、画面の タップは いつも つかえる。
@@ -108,7 +109,7 @@
       begin({ type: 'nobasu', target: x.target, need: x.need, done: 0, help: 0, onMove: x.onMove, onDone: x.onDone });
     }
     function erabu(x) {
-      begin({ type: 'erabu', items: x.items, dirs: DIRS[x.items.length], held: x.items.map(function () { return 0; }),
+      begin({ type: 'erabu', items: x.items, dirs: x.dirs || DIRS[x.items.length], held: x.items.map(function () { return 0; }),
         lit: -1, litT: 0, look: -1, rest: undefined, onPick: x.onPick, onLook: x.onLook, anyTap: x.anyTap, slow: !!x.slow, quiet: x.slow ? N.MENU_KOE : 0 });
     }
 

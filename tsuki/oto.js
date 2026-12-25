@@ -67,6 +67,8 @@
     fuwa: [0.7, function () { noise(0, 0.7, 0.07, 700); }],
     // わっはっは（ひくめで やさしい 笑い声）
     warau: [1.3, function () { [392, 440, 415, 392, 349].forEach(function (f, i) { tone(f, i * 0.23, 0.2, 0.12, 'triangle', f * 0.8); }); }],
+    // でんしゃの しゅっぱつ（やさしい チャイム）
+    chime: [0.9, function () { [659, 523, 784].forEach(function (f, i) { tone(f, i * 0.2, 0.42, 0.1, 'triangle'); }); }],
     dekita: [1.5, function () {
       [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.17, 0.5, 0.11, 'triangle'); });
       tone(784, 0.72, 0.75, 0.07); tone(1047, 0.72, 0.75, 0.07);
