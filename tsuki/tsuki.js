@@ -232,7 +232,7 @@
         var els = [g.add('<rect x="-1500" y="-1500" width="4000" height="4000" fill="#fbf3e4" opacity="0.9"/>', null, LY.bg)];
         els.push(g.add(x.cards.map(function (c, i) {
           return K.C(xs[i], x.y, 135, '#fffdf7', 5) + '<g transform="translate(' + xs[i] + ' ' + x.y + ') scale(' + (c.s || 1) + ')">' + c.pic + '</g>' +
-            '<text x="' + xs[i] + '" y="' + (x.y + 196) + '" font-size="44" text-anchor="middle" fill="' + K.INK + '">' + c.name + '</text>';
+            '<text x="' + xs[i] + '" y="' + (x.y + 196) + '" font-size="' + Math.min(44, 272 / c.name.replace(/ /g, '').length).toFixed(1) + '" text-anchor="middle" fill="' + K.INK + '">' + c.name + '</text>';
         }).join('')));
         g.erabu({ items: x.cards.map(function (c, i) { return { x: xs[i], y: x.y, r: 135 }; }), onPick: function (i) {
           els.forEach(function (e) { e.remove(); });

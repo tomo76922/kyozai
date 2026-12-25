@@ -54,7 +54,21 @@
     return o;
   }
 
+  // はるの 花の あたま（まんなかが 0,0）。n：なまえ、h：え
+  function tulip(c, d) { return P('M-34 -28 Q-40 28 0 32 Q40 28 34 -28 L16 -10 L0 -36 L-16 -10Z', c, 4.5) + P('M-16 -10 Q-18 18 0 30 Q18 18 16 -10 L0 -36Z', d, 3.5); }
+  function maru(n, rx, ry, r, c, m, mr) { return K.ring(0, 0, n, function () { return E(0, -r, rx, ry, c, 3.5); }) + C(0, 0, mr, m, 3.5); }
+  var HANA = [
+    { n: 'あかい チューリップ', h: tulip('#e8736b', '#f09a90') },
+    { n: 'たんぽぽ', h: maru(14, 7, 17, 22, '#f9d34a', '#f3b43c', 14) },
+    { n: 'しろい マーガレット', h: maru(11, 9, 18, 24, '#fffdf7', '#f3c94f', 13) },
+    { n: 'あおい ネモフィラ', h: maru(5, 18, 19, 19, '#8dbbe8', '#fffdf7', 14) + K.ring(0, 0, 5, function () { return C(0, -8, 2.6, '#4a4a78', 0); }) },
+    { n: 'きいろい チューリップ', h: tulip('#f6cf56', '#fbe28d') },
+    { n: 'れんげそう', h: maru(9, 9, 17, 20, '#e79ac4', '#fbe3ef', 13) },
+    { n: 'オレンジの ポピー', h: maru(4, 25, 21, 18, '#f3a052', '#f8e07a', 13) },
+    { n: 'むらさきの すみれ', h: E(-15, -16, 16, 19, '#a58bd0', 3.5, -24) + E(15, -16, 16, 19, '#a58bd0', 3.5, 24) + E(-20, 8, 16, 13, '#b9a2dd', 3.5, 20) + E(20, 8, 16, 13, '#b9a2dd', 3.5, -20) + E(0, 16, 17, 20, '#c9b6e6', 3.5) + C(0, 2, 7, '#f8dc7a', 2.5) }
+  ];
+
   window.TsukiBuhin = {
-    pair: pair, at: at, NAKAMA: NAKAMA, PANDA: PANDA, HITSUJI: HITSUJI, KAERU: KAERU, KUMA: KUMA, mkCho: mkCho
+    pair: pair, at: at, NAKAMA: NAKAMA, PANDA: PANDA, HITSUJI: HITSUJI, KAERU: KAERU, KUMA: KUMA, mkCho: mkCho, HANA: HANA
   };
 })();
